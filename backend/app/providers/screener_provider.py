@@ -8,7 +8,9 @@ from bs4 import BeautifulSoup
 from app.core.cache import cache
 from app.providers.base import MarketDataProvider, now_iso
 
-_SCR_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+import time
+
+_SCR_EXECUTOR = ThreadPoolExecutor(max_workers=10)
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9",
@@ -172,6 +174,9 @@ class ScreenerProvider(MarketDataProvider):
             with httpx.Client(timeout=8.0, follow_redirects=True, headers=_HEADERS) as client:
                 for u in urls_to_try:
                     resp = client.get(u)
+                    if resp.status_code == 429:
+                        time.sleep(0.6)
+                        resp = client.get(u)
                     if resp.status_code == 200 and 'id="top-ratios"' in resp.text:
                         # If consolidated has empty profit-loss sales, try standalone
                         if u.endswith("/consolidated/") and 'id="profit-loss"' in resp.text:
@@ -182,6 +187,26 @@ class ScreenerProvider(MarketDataProvider):
                         html = resp.text
                         used_url = str(resp.url)
                         break
+
+                # Fallback: resolve Screener company URL via Screener search API (e.g. ZOMATO -> /company/ETERNAL/)
+                if not html:
+                    sr = client.get("https://www.screener.in/api/company/search/", params={"q": sym})
+                    if sr.status_code == 200:
+                        for item in (sr.json() or [])[:3]:
+                            upath = item.get("url") or ""
+                            if not upath.startswith("/company/"):
+                                continue
+                            cand_urls = [f"https://www.screener.in{upath}"]
+                            if upath.endswith("/consolidated/"):
+                                cand_urls.append(f"https://www.screener.in{upath.replace('/consolidated/', '/')}")
+                            for cu in cand_urls:
+                                resp = client.get(cu)
+                                if resp.status_code == 200 and 'id="top-ratios"' in resp.text:
+                                    html = resp.text
+                                    used_url = str(resp.url)
+                                    break
+                            if html:
+                                break
         except Exception:
             return None
 
@@ -467,8 +492,11 @@ class ScreenerProvider(MarketDataProvider):
 
         future = _SCR_EXECUTOR.submit(self._fetch_sync, sym)
         try:
-            res = future.result(timeout=10.0)
-            cache.set(cache_key, res if res is not None else "__NONE__", ttl_seconds=600 if res else 60)
+            res = future.result(timeout=12.0)
+            if res is not None:
+                cache.set(cache_key, res, ttl_seconds=900)
+            else:
+                cache.set(cache_key, "__NONE__", ttl_seconds=5)
             return res
         except Exception:
             return None

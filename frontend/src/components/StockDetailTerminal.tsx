@@ -114,6 +114,7 @@ export function StockDetailTerminal({
   const [ratioCategory, setRatioCategory] = useState<string>("All");
   const [watchlistMsg, setWatchlistMsg] = useState("");
   const [showMatchTable, setShowMatchTable] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
   const navBtnRefs = useRef<Partial<Record<StockTabKey, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
@@ -169,7 +170,7 @@ export function StockDetailTerminal({
       })
       .catch((err) => setError(err?.message || "Failed to load stock data"))
       .finally(() => setLoading(false));
-  }, [symbol, tryLive]);
+  }, [symbol, tryLive, reloadTick]);
 
   const scrollToSection = (key: StockTabKey) => {
     setActiveNav(key);
@@ -215,8 +216,15 @@ export function StockDetailTerminal({
 
   if (error || !data) {
     return (
-      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-500">
-        {error || "Stock not found"}
+      <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 flex flex-wrap items-center justify-between gap-3 text-sm text-rose-500">
+        <span>{error || "Stock not found"}</span>
+        <button
+          type="button"
+          onClick={() => setReloadTick((n) => n + 1)}
+          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:opacity-90 transition"
+        >
+          {lang === "hi" ? "Dobara Try Karein" : "Retry"}
+        </button>
       </div>
     );
   }

@@ -64,11 +64,18 @@ def get_full_stock_analysis(
 
     peer_bundles: List[Dict[str, Any]] = []
     if merged_peer_syms:
-        futures = [
-            (p_sym, _PEER_EXECUTOR.submit(provider_chain.get_company_bundle, p_sym, try_live))
-            for p_sym in merged_peer_syms
-        ]
-        deadline = time.monotonic() + 7.5
+        curated_set = set(provider_chain.list_symbols())
+        live_peer_budget = 2
+        futures = []
+        for p_sym in merged_peer_syms:
+            # Avoid rate-limiting Screener on cloud IPs by using instant snapshots for reference peers
+            # and capping live non-reference peer lookups to 2 per request.
+            use_live_peer = bool(try_live and p_sym not in curated_set and live_peer_budget > 0)
+            if use_live_peer:
+                live_peer_budget -= 1
+            futures.append((p_sym, _PEER_EXECUTOR.submit(provider_chain.get_company_bundle, p_sym, use_live_peer)))
+
+        deadline = time.monotonic() + 5.5
         for p_sym, fut in futures:
             remaining = max(0.15, deadline - time.monotonic())
             try:
@@ -217,7 +224,8 @@ def search_stocks_enriched(
     results = []
     seen_symbols = set()
     for comp in matches:
-        analysis = get_full_stock_analysis(comp["symbol"], try_live=try_live)
+        # Keep search cards fast using cached/snapshot fundamentals without triggering 60+ peer scrapes
+        analysis = get_full_stock_analysis(comp["symbol"], try_live=False)
         if not analysis:
             continue
         c = analysis["company"]

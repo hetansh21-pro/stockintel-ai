@@ -10,7 +10,7 @@ from app.providers.base import MarketDataProvider, now_iso
 from app.providers.sector_peers import resolve_sector_peers
 
 
-_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+_EXECUTOR = ThreadPoolExecutor(max_workers=12)
 
 
 def _to_cr(val: Any) -> Optional[float]:
@@ -92,6 +92,47 @@ class YahooFinanceProvider(MarketDataProvider):
         return s
 
     def _fetch_sync(self, ticker_symbol: str) -> Optional[Dict[str, Any]]:
+        # Fast lightweight v8 chart endpoint first (avoids heavy yfinance crumb flow on cloud IPs)
+        try:
+            r = httpx.get(
+                f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker_symbol}",
+                params={"range": "5d", "interval": "1d"},
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"},
+                timeout=3.0,
+            )
+            if r.status_code == 200:
+                payload = r.json()
+                res_list = ((payload.get("chart") or {}).get("result") or [])
+                if res_list:
+                    res = res_list[0]
+                    meta = res.get("meta") or {}
+                    closes_raw = ((((res.get("indicators") or {}).get("quote") or [{}])[0]).get("close") or [])
+                    closes = [_safe_float(x) for x in closes_raw if _safe_float(x) is not None and _safe_float(x) > 0]
+                    last_close = _safe_float(meta.get("regularMarketPrice")) or (closes[-1] if closes else None)
+                    prev_close = (
+                        closes[-2]
+                        if len(closes) >= 2
+                        else (_safe_float(meta.get("chartPreviousClose")) or _safe_float(meta.get("previousClose")) or last_close)
+                    )
+                    if last_close and last_close > 0:
+                        if not prev_close or prev_close <= 0:
+                            prev_close = last_close
+                        change = round(last_close - prev_close, 2)
+                        change_pct = round(((last_close - prev_close) / prev_close) * 100.0, 2) if prev_close else 0.0
+                        return {
+                            "price": last_close,
+                            "prev_close": prev_close,
+                            "change": change,
+                            "change_pct": change_pct,
+                            "week_52_high": _safe_float(meta.get("fiftyTwoWeekHigh")),
+                            "week_52_low": _safe_float(meta.get("fiftyTwoWeekLow")),
+                            "data_mode": "live_delayed",
+                            "source": f"Yahoo Finance ({ticker_symbol}, Delayed/EOD)",
+                            "retrieved_at": now_iso(),
+                        }
+        except Exception:
+            pass
+
         try:
             import yfinance as yf  # type: ignore
 

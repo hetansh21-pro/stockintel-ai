@@ -7,7 +7,7 @@ from app.providers.screener_provider import ScreenerProvider
 from app.providers.sector_peers import resolve_sector_peers
 from app.providers.yahoo_provider import YahooFinanceProvider, _infer_sector_model
 
-_CHAIN_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+_CHAIN_EXECUTOR = ThreadPoolExecutor(max_workers=12)
 
 
 def _pct_diff(a: Optional[float], b: Optional[float]) -> Optional[float]:
@@ -284,22 +284,30 @@ class ProviderChain:
             )
             return ref_record
 
-        # Live mode: query Screener.in and Yahoo Finance in parallel
+        # Live mode: query Screener.in and fast Yahoo v8 quote in parallel
         fut_scr = _CHAIN_EXECUTOR.submit(self.screener.fetch_company_data, sym)
-        if ref_record:
-            fut_yf = _CHAIN_EXECUTOR.submit(self.yahoo.get_quote, sym, ref_record.get("exchange", "NSE"))
-            scr = fut_scr.result()
-            live_q = fut_yf.result()
-            yf_bundle = None
-        else:
-            fut_yf_bundle = _CHAIN_EXECUTOR.submit(self.yahoo.fetch_dynamic_company_bundle, sym)
-            scr = fut_scr.result()
-            yf_bundle = fut_yf_bundle.result()
-            live_q = (
-                {"price": yf_bundle["current_price"], "source": yf_bundle.get("_dynamic_source", f"Yahoo Finance ({sym})")}
-                if yf_bundle
-                else None
-            )
+        exch = ref_record.get("exchange", "NSE") if ref_record else ("BSE" if sym.isdigit() else "NSE")
+        fut_yf_q = _CHAIN_EXECUTOR.submit(self.yahoo.get_quote, sym, exch)
+
+        scr = fut_scr.result()
+        try:
+            live_q = fut_yf_q.result(timeout=4.0)
+        except Exception:
+            live_q = None
+
+        yf_bundle = None
+        if not ref_record and (not scr or len(scr.get("annual_pnl", [])) < 2):
+            # Only run heavy yfinance statement download when Screener didn't cover it (e.g. global stocks)
+            yf_bundle = self.yahoo.fetch_dynamic_company_bundle(sym)
+            if yf_bundle and not live_q:
+                live_q = {
+                    "price": yf_bundle["current_price"],
+                    "prev_close": yf_bundle.get("prev_close"),
+                    "change_pct": yf_bundle.get("daily_change_pct"),
+                    "week_52_high": yf_bundle.get("week_52_high"),
+                    "week_52_low": yf_bundle.get("week_52_low"),
+                    "source": yf_bundle.get("_dynamic_source", f"Yahoo Finance ({sym})"),
+                }
 
         if not ref_record and not yf_bundle and not scr:
             return None
