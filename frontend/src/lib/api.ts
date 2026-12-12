@@ -1,9 +1,10 @@
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 
 export function getApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL;
+    return process.env.NEXT_PUBLIC_API_URL.trim().replace(/\/+$/, "");
   }
   if (typeof window !== "undefined") {
     return `${window.location.protocol}//${window.location.hostname}:8000`;
@@ -16,6 +17,7 @@ export async function apiFetch<T = any>(
   options: RequestInit = {},
   token?: string | null
 ): Promise<T> {
+  const cleanPath = `/${path.replace(/^\/+/, "")}`;
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> | undefined),
   };
@@ -26,7 +28,7 @@ export async function apiFetch<T = any>(
     headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${getApiBase()}${path}`, {
+  const res = await fetch(`${getApiBase()}${cleanPath}`, {
     ...options,
     headers,
   });

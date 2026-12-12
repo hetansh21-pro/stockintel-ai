@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import time
 from typing import Any, Dict, List, Optional
 
 from app.core.cache import cache
@@ -64,14 +65,16 @@ def get_full_stock_analysis(
     peer_bundles: List[Dict[str, Any]] = []
     if merged_peer_syms:
         futures = [
-            _PEER_EXECUTOR.submit(provider_chain.get_company_bundle, p_sym, try_live)
+            (p_sym, _PEER_EXECUTOR.submit(provider_chain.get_company_bundle, p_sym, try_live))
             for p_sym in merged_peer_syms
         ]
-        for fut in futures:
+        deadline = time.monotonic() + 7.5
+        for p_sym, fut in futures:
+            remaining = max(0.15, deadline - time.monotonic())
             try:
-                pb = fut.result(timeout=18.0)
+                pb = fut.result(timeout=remaining)
             except Exception:
-                pb = None
+                pb = provider_chain.get_company_bundle(p_sym, try_live=False)
             if not pb:
                 continue
             if primary_group != "general":
