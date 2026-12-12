@@ -104,3 +104,16 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(stocks.router)
 app.include_router(portfolio.router)
+
+
+@app.get("/")
+@app.get("/health")
+def root_status():
+    return {
+        "status": "ok",
+        "app": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+        "health": "/api/health",
+        "docs": "/docs",
+        "message": "StockIntel AI Backend API is live. Connect your Vercel frontend via NEXT_PUBLIC_API_URL.",
+    }
