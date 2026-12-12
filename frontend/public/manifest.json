@@ -1,0 +1,10 @@
+{
+  "name": "AI Stock Intelligence",
+  "short_name": "StockIntel AI",
+  "description": "AI-Powered Indian Stock Research, Fundamental Analysis & DCF Valuation Terminal",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#0ea5e9",
+  "icons": []
+}

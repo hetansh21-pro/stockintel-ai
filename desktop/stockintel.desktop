@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=StockIntel AI
+GenericName=Stock Research & Fundamental Terminal
+Comment=AI-Powered Indian Stock Research, Fundamental Analysis & Valuation Platform
+Exec="/home/hetansh-patel/Projects/Company Analyses/desktop/launch-stockintel.sh"
+Icon=stockintel
+Terminal=false
+StartupWMClass=StockIntel
+Categories=Finance;Office;Network;
+StartupNotify=true
+Keywords=Stock;NSE;BSE;Screener;Valuation;Finance;

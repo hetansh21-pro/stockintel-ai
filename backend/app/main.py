@@ -1,0 +1,106 @@
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import auth, portfolio, stocks
+from app.core.config import get_settings
+from app.core.database import SessionLocal, init_db
+from app.core.rate_limit import RateLimitMiddleware
+from app.core.security import hash_password
+from app.models.db_models import AlertEvent, PortfolioHolding, User, WatchlistItem
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("ai_stock_intelligence")
+
+
+def _seed_demo_account():
+    db = SessionLocal()
+    try:
+        if db.query(User).count() > 0:
+            return
+        demo_user = User(
+            email="demo@aistockintelligence.in",
+            full_name="Demo Investor",
+            password_hash=hash_password("DemoPass@123"),
+            role="analyst",
+            preferred_language="en",
+            preferred_theme="dark",
+        )
+        db.add(demo_user)
+        db.commit()
+        db.refresh(demo_user)
+
+        starter_holdings = [
+            PortfolioHolding(user_id=demo_user.id, symbol="TCS", exchange="NSE", company_name="Tata Consultancy Services Limited", quantity=15, avg_buy_price=3420.0, buy_date="2024-06-15"),
+            PortfolioHolding(user_id=demo_user.id, symbol="HDFCBANK", exchange="NSE", company_name="HDFC Bank Limited", quantity=35, avg_buy_price=1610.0, buy_date="2024-07-10"),
+            PortfolioHolding(user_id=demo_user.id, symbol="ITC", exchange="NSE", company_name="ITC Limited", quantity=120, avg_buy_price=432.0, buy_date="2024-09-01"),
+            PortfolioHolding(user_id=demo_user.id, symbol="SUNPHARMA", exchange="NSE", company_name="Sun Pharmaceutical Industries Limited", quantity=25, avg_buy_price=1540.0, buy_date="2024-08-20"),
+        ]
+        starter_watchlist = [
+            WatchlistItem(user_id=demo_user.id, symbol="INFY", exchange="NSE", target_price_below=1600.0, target_pe_below=25.0, min_fundamental_score=70.0),
+            WatchlistItem(user_id=demo_user.id, symbol="ICICIBANK", exchange="NSE", target_price_below=1280.0, min_fundamental_score=72.0),
+            WatchlistItem(user_id=demo_user.id, symbol="RELIANCE", exchange="NSE", target_pe_below=26.0, max_debt_to_equity=0.6),
+            WatchlistItem(user_id=demo_user.id, symbol="IDEA", exchange="NSE", min_fundamental_score=60.0, max_debt_to_equity=1.0),
+        ]
+        starter_alerts = [
+            AlertEvent(
+                user_id=demo_user.id,
+                symbol="INFY",
+                alert_type="VALUATION_THRESHOLD",
+                severity="Low",
+                title_en="Infosys entered target price watch zone",
+                title_hi="Infosys aapke target price zone mein aa gaya hai",
+                detail_en="Reference price Rs 1,570.65 is below your watchlist alert threshold of Rs 1,600.",
+                detail_hi="Reference price Rs 1,570.65 aapke Rs 1,600 threshold ke neeche hai.",
+            ),
+            AlertEvent(
+                user_id=demo_user.id,
+                symbol="IDEA",
+                alert_type="RED_FLAG_ALERT",
+                severity="High",
+                title_en="High-Risk Financial Red Flags Active on IDEA",
+                title_hi="IDEA par High-Risk Financial Red Flags Active Hain",
+                detail_en="Negative equity, high borrowings, and going-concern audit emphasis flagged in FY25 review.",
+                detail_hi="Negative equity, bhaari karz aur auditor going-concern note FY25 mein flag hua hai.",
+            ),
+        ]
+        db.add_all(starter_holdings + starter_watchlist + starter_alerts)
+        db.commit()
+        logger.info("Initialized default demo account (demo@aistockintelligence.in).")
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    _seed_demo_account()
+    yield
+
+
+settings = get_settings()
+app = FastAPI(
+    title=settings.APP_NAME,
+    version=settings.APP_VERSION,
+    description="AI-Powered Stock Research, Fundamental Analysis & Investment Intelligence Platform",
+    lifespan=lifespan,
+)
+
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$|^https://[a-zA-Z0-9-]+\.vercel\.app$",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router)
+app.include_router(stocks.router)
+app.include_router(portfolio.router)
