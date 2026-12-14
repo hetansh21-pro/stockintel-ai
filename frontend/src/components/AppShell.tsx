@@ -66,6 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [compactSearchOpen, setCompactSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -108,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const clean = symbol.trim().toUpperCase();
     openStockTab(clean, shortName || clean);
     setDropdownOpen(false);
+    setCompactSearchOpen(false);
     setQuery("");
     router.push(`/stocks/${clean}`);
   };
@@ -135,15 +137,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="sticky top-0 z-40 border-b"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
       >
-        <div className="max-w-[1360px] mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-4">
-          {/* Left: Brand + Screener-style Uppercase Nav */}
-          <div className="flex items-center gap-6 min-w-0">
+        <div className="max-w-[1400px] mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-3">
+          {/* Left: Brand + Clean Nav (never compresses onto right controls) */}
+          <div className="flex items-center gap-3 xl:gap-5 shrink-0">
             <Link href="/" className="flex items-center gap-2 shrink-0">
               <span className="text-base font-bold tracking-tight">stockintel</span>
               <ScreenerBarsIcon className="w-4 h-4" />
             </Link>
 
-            <nav className="hidden lg:flex items-center gap-1">
+            <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
               {TOP_NAV.map((item) => {
                 const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 const Icon = item.icon;
@@ -151,7 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition touch-manipulation"
+                    className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition touch-manipulation whitespace-nowrap shrink-0"
                     style={
                       active
                         ? { background: "rgba(79,70,229,0.12)", color: "var(--accent)" }
@@ -166,64 +168,77 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          {/* Right: Compact Search (on inner pages) + Mode + EN/Hinglish + Theme + Login/Account */}
-          <div className="flex items-center gap-2 flex-1 justify-end">
+          {/* Right: Non-overlapping Search + Mode + EN/Hinglish + Theme + Login/Account */}
+          <div className="flex items-center gap-1.5 xl:gap-2 min-w-0 justify-end">
             {!isHome && (
-              <div className="relative hidden md:block flex-1 max-w-xs" ref={searchRef}>
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
-                <input
-                  ref={inputRef}
-                  value={query}
-                  onFocus={() => setDropdownOpen(true)}
-                  onKeyDown={handleSearchKeyDown}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setDropdownOpen(true);
-                  }}
-                  placeholder={lang === "hi" ? "Company search karein..." : "Search for a company..."}
-                  className="w-full rounded-lg border pl-8 pr-3 py-1.5 text-xs bg-transparent focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
-                  style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
-                />
-                {dropdownOpen && (searchResults.length > 0 || query.trim().length >= 2) && (
-                  <div
-                    className="absolute right-0 left-0 sm:left-auto sm:w-[400px] mt-1.5 rounded-xl border shadow-xl max-h-96 overflow-y-auto z-50"
-                    style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
-                  >
-                    {searchResults.map((s) => (
-                      <button
-                        key={s.symbol}
-                        onClick={() => handleSelectStock(s.symbol, s.short_name)}
-                        className="w-full text-left px-3.5 py-2.5 border-b last:border-b-0 flex items-center justify-between gap-3 transition hover:opacity-85"
-                        style={{ borderColor: "var(--border-subtle)" }}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <CompanyLogo symbol={s.symbol} website={s.website} initials={s.logo_initials} size="md" />
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold truncate">
-                              {s.company_name} <span className="font-mono font-normal" style={{ color: "var(--text-muted)" }}>({s.symbol})</span>
-                            </div>
-                            <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
-                              {s.exchange} · {s.industry}
+              <>
+                <button
+                  type="button"
+                  onClick={() => setCompactSearchOpen((v) => !v)}
+                  className="xl:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition shrink-0"
+                  style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
+                  title={lang === "hi" ? "Company search karein" : "Search company"}
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{lang === "hi" ? "Search" : "Search"}</span>
+                </button>
+
+                <div className="relative hidden xl:block w-48 2xl:w-64 shrink-0" ref={searchRef}>
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
+                  <input
+                    ref={inputRef}
+                    value={query}
+                    onFocus={() => setDropdownOpen(true)}
+                    onKeyDown={handleSearchKeyDown}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setDropdownOpen(true);
+                    }}
+                    placeholder={lang === "hi" ? "Company search..." : "Search company..."}
+                    className="w-full rounded-lg border pl-8 pr-3 py-1.5 text-xs bg-transparent focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                    style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
+                  />
+                  {dropdownOpen && (searchResults.length > 0 || query.trim().length >= 2) && (
+                    <div
+                      className="absolute right-0 w-[400px] mt-1.5 rounded-xl border shadow-xl max-h-96 overflow-y-auto z-50"
+                      style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+                    >
+                      {searchResults.map((s) => (
+                        <button
+                          key={s.symbol}
+                          onClick={() => handleSelectStock(s.symbol, s.short_name)}
+                          className="w-full text-left px-3.5 py-2.5 border-b last:border-b-0 flex items-center justify-between gap-3 transition hover:opacity-85"
+                          style={{ borderColor: "var(--border-subtle)" }}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <CompanyLogo symbol={s.symbol} website={s.website} initials={s.logo_initials} size="md" />
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold truncate">
+                                {s.company_name} <span className="font-mono font-normal" style={{ color: "var(--text-muted)" }}>({s.symbol})</span>
+                              </div>
+                              <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>
+                                {s.exchange} · {s.industry}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        <div className="text-right shrink-0 tabular-nums">
-                          {s.current_price !== null && s.current_price !== undefined ? (
-                            <>
-                              <div className="text-sm font-semibold">{formatINR(s.current_price)}</div>
-                              <div className={`text-xs ${s.daily_change_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                                {formatPct(s.daily_change_pct)} · {formatCr(s.market_cap_cr)}
-                              </div>
-                            </>
-                          ) : (
-                            <span className="text-xs font-medium" style={{ color: "var(--accent)" }}>Analyze →</span>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                          <div className="text-right shrink-0 tabular-nums">
+                            {s.current_price !== null && s.current_price !== undefined ? (
+                              <>
+                                <div className="text-sm font-semibold">{formatINR(s.current_price)}</div>
+                                <div className={`text-xs ${s.daily_change_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                  {formatPct(s.daily_change_pct)} · {formatCr(s.market_cap_cr)}
+                                </div>
+                              </>
+                            ) : (
+                              <span className="text-xs font-medium" style={{ color: "var(--accent)" }}>Analyze →</span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
             )}
 
             <button
@@ -297,7 +312,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
                 <button
                   onClick={() => setAuthModalOpen(true)}
-                  className="hidden sm:inline-flex px-3 py-1.5 rounded-lg border text-xs font-semibold tracking-wide transition"
+                  className="hidden 2xl:inline-flex px-3 py-1.5 rounded-lg border text-xs font-semibold tracking-wide transition"
                   style={{ borderColor: "var(--accent)", color: "var(--accent)", background: "transparent" }}
                 >
                   GET FREE ACCOUNT
@@ -306,6 +321,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </div>
+
+        {/* Clean Expandable Search Drawer for <1280px screens (zero header overlap) */}
+        {!isHome && compactSearchOpen && (
+          <div className="xl:hidden border-t px-4 py-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+            <div className="max-w-xl mx-auto relative">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
+              <input
+                value={query}
+                autoFocus
+                onKeyDown={handleSearchKeyDown}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setDropdownOpen(true);
+                }}
+                placeholder={lang === "hi" ? "Company ya symbol search karein (e.g. TCS, VEDL)..." : "Search company or symbol (e.g. TCS, VEDL)..."}
+                className="w-full rounded-lg border pl-9 pr-9 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                style={{ borderColor: "var(--border-strong)", background: "var(--bg-card)" }}
+              />
+              <button
+                type="button"
+                onClick={() => setCompactSearchOpen(false)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded"
+                aria-label="Close search"
+              >
+                <X className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+              </button>
+              {searchResults.length > 0 && query.trim().length >= 1 && (
+                <div
+                  className="mt-2 rounded-xl border shadow-xl max-h-72 overflow-y-auto"
+                  style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+                >
+                  {searchResults.map((s) => (
+                    <button
+                      key={s.symbol}
+                      onClick={() => handleSelectStock(s.symbol, s.short_name)}
+                      className="w-full text-left px-3.5 py-2.5 border-b last:border-b-0 flex items-center justify-between gap-3"
+                      style={{ borderColor: "var(--border-subtle)" }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <CompanyLogo symbol={s.symbol} website={s.website} initials={s.logo_initials} size="sm" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold truncate">{s.company_name} ({s.symbol})</div>
+                          <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>{s.exchange} · {s.industry}</div>
+                        </div>
+                      </div>
+                      <span className="text-xs font-semibold shrink-0" style={{ color: "var(--accent)" }}>
+                        {s.current_price ? formatINR(s.current_price) : "Analyze →"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Always-visible Touch & Tablet Tab Bar (<1024px) */}
         <nav

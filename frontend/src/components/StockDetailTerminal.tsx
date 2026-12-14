@@ -6,6 +6,7 @@ import {
   AlertOctagon,
   ArrowUpRight,
   BookmarkPlus,
+  Bot,
   Calculator,
   CheckCircle2,
   ExternalLink,
@@ -19,6 +20,7 @@ import {
   TrendingUp,
   Users,
   Wallet,
+  XCircle,
 } from "lucide-react";
 import {
   Area,
@@ -247,6 +249,72 @@ export function StockDetailTerminal({
     { name: "DII", value: management.shareholding.dii_pct },
     { name: "Public", value: management.shareholding.public_pct },
   ].filter((d) => d.value > 0);
+
+  const recentAnnual = (fundamentals.annual_pnl || []).slice(-6);
+  const annualProfitRows = recentAnnual.map((row: any, idx: number) => {
+    const prev = idx > 0 ? recentAnnual[idx - 1] : null;
+    const rev = row.revenue ?? null;
+    const np = row.net_profit ?? null;
+    const prevNp = prev?.net_profit ?? null;
+    const yoyPct =
+      np !== null && prevNp !== null && Math.abs(prevNp) > 0
+        ? Math.round(((np - prevNp) / Math.abs(prevNp)) * 1000) / 10
+        : null;
+    const per100 =
+      rev !== null && rev > 0 && np !== null
+        ? Math.round((np / rev) * 1000) / 10
+        : row.npm_pct ?? null;
+    return {
+      period: row.period,
+      revenue: rev,
+      net_profit: np,
+      yoy_pct: yoyPct,
+      per100,
+    };
+  });
+  const maxAbsProfit = Math.max(
+    1,
+    ...annualProfitRows.map((r: any) => Math.abs(r.net_profit || 0))
+  );
+  const latestYr = annualProfitRows[annualProfitRows.length - 1];
+  const firstYr = annualProfitRows[0];
+  const profitGrewOverall =
+    latestYr?.net_profit != null &&
+    firstYr?.net_profit != null &&
+    latestYr.net_profit > firstYr.net_profit;
+
+  const dcf = valuation?.dcf || {};
+  const fairVal = dcf.intrinsic_value_per_share ?? dcf.base_value ?? null;
+  const mosPct = dcf.margin_of_safety_pct ?? null;
+  const stance = ai_report?.investment_stance || "WATCHLIST";
+  const topStanceMap: Record<string, { badgeCls: string; headlineEn: string; headlineHi: string }> = {
+    "BUY CANDIDATE": {
+      badgeCls: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30",
+      headlineEn: "YES — Strong Buy Candidate (Good Quality + Attractive/Fair Value)",
+      headlineHi: "HAAN — Kharidne ke liye achha stock hai (Fundamentals strong hain aur price sahi hai)",
+    },
+    "WAIT FOR BETTER VALUATION": {
+      badgeCls: "bg-amber-500/15 text-amber-600 border-amber-500/30",
+      headlineEn: "HOLD / WAIT — Good Business, Wait for Lower Price Before Buying",
+      headlineHi: "RUKEN / INTEZAAR KAREIN — Company achhi hai, par abhi price mehenga hai; girawat par dekhein",
+    },
+    WATCHLIST: {
+      badgeCls: "bg-indigo-500/15 text-indigo-600 border-indigo-500/30",
+      headlineEn: "WATCHLIST — Decent Fundamentals; Track Next Quarterly Results",
+      headlineHi: "WATCHLIST — Company theek hai; kharidne se pehle agle quarterly nateeje track karein",
+    },
+    "AVOID / HIGH RISK": {
+      badgeCls: "bg-rose-500/15 text-rose-600 border-rose-500/30",
+      headlineEn: "NO / AVOID — Elevated Financial, Debt or Governance Risk",
+      headlineHi: "NAHI / BACHEIN — High risk dikh raha hai (karz, loss ya red flags); abhi door rahein",
+    },
+    "INSUFFICIENT DATA": {
+      badgeCls: "bg-slate-500/15 text-slate-500 border-slate-500/30",
+      headlineEn: "WAIT — Complete Financial Data Not Yet Available",
+      headlineHi: "ABHI DATA POORA NAHI HAI — Poori jankari aane par hi decision lein",
+    },
+  };
+  const topVerdict = topStanceMap[stance] || topStanceMap.WATCHLIST;
 
   return (
     <div className="space-y-6">
@@ -506,8 +574,182 @@ export function StockDetailTerminal({
         </div>
       </section>
 
-      {/* SECTION 1: OVERVIEW + COLORED RADAR DIAGRAM + VERDICT + PROS/CONS */}
+      {/* SECTION 1: TOP AI CONCLUSION + YEARLY PROFIT SUMMARY + OVERVIEW */}
       <section id="sec-overview" className="scroll-mt-32 space-y-5">
+        {/* TOP BEGINNER SUMMARY: AI CONCLUSION (BUY OR NOT) + EVERY YEAR PROFIT */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Card 1: AI Equity Research Conclusion (7 cols) */}
+          <div className="lg:col-span-7 rounded-2xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                  <Bot className="w-4 h-4" />
+                  <span>{lang === "hi" ? "AI Equity Research Conclusion — Kharidna Chahiye Ya Nahi?" : "AI Equity Research Conclusion — Buy or Not?"}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wide ${topVerdict.badgeCls}`}>
+                    {stance}
+                  </span>
+                  <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
+                    {ai_report.research_label}
+                  </span>
+                  <span className="text-xs px-2 py-0.5 rounded-md font-semibold" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                    Score: {score.overall_score}/100
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => scrollToSection("ai_research")}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition hover:opacity-90 shrink-0"
+                style={{ background: "var(--accent)", color: "#ffffff" }}
+              >
+                {lang === "hi" ? "Poora AI Report ↓" : "Full AI Report ↓"}
+              </button>
+            </div>
+
+            <div className={`rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${topVerdict.badgeCls}`}>
+              {lang === "hi" ? topVerdict.headlineHi : topVerdict.headlineEn}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
+              <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Abhi Ka Price" : "Current Price"}</div>
+                <div className="text-sm font-bold mt-0.5">{formatINR(company.current_price)}</div>
+              </div>
+              <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Sahi Price (Fair Value)" : "Fair Value (DCF)"}</div>
+                <div className="text-sm font-bold mt-0.5">{fairVal != null ? formatINR(fairVal, 0) : "N/A"}</div>
+              </div>
+              <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Sasta / Mehenga" : "Margin of Safety"}</div>
+                <div className={`text-sm font-bold mt-0.5 ${mosPct != null && mosPct >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
+                  {mosPct != null ? `${mosPct > 0 ? "+" : ""}${mosPct}%` : "N/A"}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-600 uppercase">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{lang === "hi" ? "Kyun Kharidein (Positives)" : "Why Consider Buying"}</span>
+                </div>
+                <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  {(ai_report.why_consider_buying?.[lang] || []).slice(0, 2).map((pt: string, i: number) => (
+                    <li key={i}>• {pt}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-rose-500 uppercase">
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>{lang === "hi" ? "Kyun Bachein (Risks)" : "Why Not / Risks"}</span>
+                </div>
+                <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  {(ai_report.why_not_buy?.[lang] || []).slice(0, 2).map((pt: string, i: number) => (
+                    <li key={i}>• {pt}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          {/* Card 2: Every Year Profit Simple Summary (5 cols) */}
+          <div className="lg:col-span-5 rounded-2xl border p-5 shadow-xs space-y-3.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold">
+                  {lang === "hi" ? "Har Saal Kitna Profit Deti Hai?" : "Every Year Profit (Simple View)"}
+                </h2>
+                <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                  {lang === "hi"
+                    ? "Company har saal kitni bikri (Sales) aur kitna asli munafa (Net Profit) kamati hai"
+                    : "Annual Sales vs Net Profit earned by the company each year"}
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                ₹ in Crores
+              </span>
+            </div>
+
+            {latestYr && (
+              <div className="rounded-xl border px-3 py-2 text-xs leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                {lang === "hi" ? (
+                  <>
+                    <strong>{latestYr.period}</strong> mein company ne{" "}
+                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>
+                      {formatCr(latestYr.net_profit)}
+                    </strong>{" "}
+                    asli profit kamaya ({firstYr?.period}: {formatCr(firstYr?.net_profit)}).{" "}
+                    {latestYr.per100 != null && (
+                      <span>Har ₹100 ki kamai par <strong>₹{latestYr.per100}</strong> profit bacha.</span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    In <strong>{latestYr.period}</strong>, the company earned{" "}
+                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>
+                      {formatCr(latestYr.net_profit)}
+                    </strong>{" "}
+                    net profit ({profitGrewOverall ? "up" : "vs"} {firstYr?.period}: {formatCr(firstYr?.net_profit)}).{" "}
+                    {latestYr.per100 != null && (
+                      <span>Keeps <strong>₹{latestYr.per100}</strong> profit per ₹100 of sales.</span>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="space-y-2.5 tabular-nums">
+              {annualProfitRows.map((yr: any) => {
+                const isProfit = (yr.net_profit || 0) >= 0;
+                const barPct = Math.max(4, Math.min(100, Math.round((Math.abs(yr.net_profit || 0) / maxAbsProfit) * 100)));
+                return (
+                  <div key={yr.period} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono font-bold px-2 py-0.5 rounded text-[11px]" style={{ background: "var(--bg-elevated)" }}>
+                          {yr.period}
+                        </span>
+                        <span className="truncate" style={{ color: "var(--text-muted)" }}>
+                          {lang === "hi" ? "Bikri:" : "Sales:"} {yr.revenue != null ? `₹${yr.revenue.toLocaleString("en-IN")} Cr` : "N/A"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {yr.yoy_pct !== null && (
+                          <span
+                            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${
+                              yr.yoy_pct >= 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-rose-500/10 text-rose-500"
+                            }`}
+                          >
+                            {yr.yoy_pct > 0 ? `+${yr.yoy_pct}%` : `${yr.yoy_pct}%`}
+                          </span>
+                        )}
+                        <span className={`font-bold ${isProfit ? "text-emerald-600" : "text-rose-500"}`}>
+                          {yr.net_profit != null ? `₹${yr.net_profit.toLocaleString("en-IN")} Cr` : "N/A"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                        <div
+                          className={`h-full rounded-full ${isProfit ? "bg-emerald-500" : "bg-rose-500"}`}
+                          style={{ width: `${barPct}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] w-16 text-right" style={{ color: "var(--text-muted)" }}>
+                        {yr.per100 != null ? `${yr.per100}% margin` : ""}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Score Card + Radar Chart (5 cols) */}
           <div className="lg:col-span-5 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
