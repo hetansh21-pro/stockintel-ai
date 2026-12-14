@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Lock, X } from "lucide-react";
 import { useApp } from "@/context/AppContext";
+import { pick4 } from "@/lib/i18n";
 
 export function AuthModal() {
   const { authModalOpen, setAuthModalOpen, login, register, demoLogin, lang } = useApp();
@@ -55,8 +56,8 @@ export function AuthModal() {
             <Lock className="w-4 h-4" style={{ color: "var(--text-secondary)" }} />
             <h2 className="text-base font-semibold">
               {mode === "login"
-                ? lang === "hi" ? "Account Login Karein" : "Sign in"
-                : lang === "hi" ? "Naya Account Banayein" : "Create account"}
+                ? pick4(lang, "Sign in", "Account Login Karein", "खाते में लॉगिन करें", "એકાઉન્ટમાં લોગિન કરો")
+                : pick4(lang, "Create account", "Naya Account Banayein", "नया खाता बनाएं", "નવું એકાઉન્ટ બનાવો")}
             </h2>
           </div>
           <button
@@ -69,9 +70,13 @@ export function AuthModal() {
         </div>
 
         <p className="text-xs mb-4 leading-relaxed" style={{ color: "var(--text-muted)" }}>
-          {lang === "hi"
-            ? "Aapka personal portfolio, watchlist aur saved screens private session mein rehte hain."
-            : "Your portfolio, watchlist alerts, and saved screens remain private to your account."}
+          {pick4(
+            lang,
+            "Your portfolio, watchlist alerts, and saved screens remain private to your account.",
+            "Aapka personal portfolio, watchlist aur saved screens private session mein rehte hain.",
+            "आपका पोर्टफोलियो, वॉचलिस्ट अलर्ट और सेव स्क्रीन आपके खाते में निजी रहते हैं।",
+            "તમારું પોર્ટફોલિયો, વોચલિસ્ટ એલર્ટ અને સેવ કરેલી સ્ક્રીન તમારા ખાતામાં ખાનગી રહે છે."
+          )}
         </p>
 
         {error && (
@@ -84,7 +89,7 @@ export function AuthModal() {
           {mode === "register" && (
             <div>
               <label className="block text-xs mb-1" style={{ color: "var(--text-secondary)" }}>
-                {lang === "hi" ? "Poora Naam" : "Full Name"}
+                {pick4(lang, "Full Name", "Poora Naam", "पूरा नाम", "પૂરું નામ")}
               </label>
               <input
                 required
@@ -143,17 +148,17 @@ export function AuthModal() {
           className="w-full rounded-lg border font-medium py-2 text-xs transition hover:opacity-90"
           style={{ background: "var(--bg-elevated)", borderColor: "var(--border-strong)", color: "var(--text-primary)" }}
         >
-          {lang === "hi" ? "1-Click Demo Investor Account" : "Continue with Demo Investor Account"}
+          {pick4(lang, "Continue with Demo Investor Account", "1-Click Demo Investor Account", "1-क्लिक डेमो अकाउंट से शुरू करें", "1-ક્લિક ડેમો એકાઉન્ટથી શરૂ કરો")}
         </button>
 
         <div className="mt-4 text-center text-xs" style={{ color: "var(--text-muted)" }}>
           {mode === "login" ? (
             <button onClick={() => setMode("register")} className="hover:underline" style={{ color: "var(--text-secondary)" }}>
-              {lang === "hi" ? "Naya account banana hai? Register karein" : "New here? Create an account"}
+              {pick4(lang, "New here? Create an account", "Naya account banana hai? Register karein", "नए हैं? नया खाता बनाएं", "નવા છો? નવું એકાઉન્ટ બનાવો")}
             </button>
           ) : (
             <button onClick={() => setMode("login")} className="hover:underline" style={{ color: "var(--text-secondary)" }}>
-              {lang === "hi" ? "Pehle se account hai? Login karein" : "Already have an account? Sign in"}
+              {pick4(lang, "Already have an account? Sign in", "Pehle se account hai? Login karein", "पहले से खाता है? साइन इन करें", "પહેલાંથી એકાઉન્ટ છે? સાઇન ઇન કરો")}
             </button>
           )}
         </div>

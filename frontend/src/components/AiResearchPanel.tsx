@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatINR, getApiBase } from "@/lib/api";
-import { pickBi, tr } from "@/lib/i18n";
+import { pick4, pickBi, tr } from "@/lib/i18n";
 
 function renderFormattedChat(text: string) {
   return text.split("\n").map((line, idx) => {
@@ -98,7 +98,23 @@ export function AiResearchPanel({
   };
 
   const quickQuestions =
-    lang === "hi"
+    lang === "hindi"
+      ? [
+          "इस कंपनी को आसान भाषा में समझाइए",
+          "इसका P/E भाव सस्ता है या महंगा?",
+          "क्या इस कंपनी का कर्ज बढ़ रहा है?",
+          "ताजा तिमाही नतीजे कैसे रहे?",
+          "इसमें सबसे बड़े जोखिम क्या हैं?",
+        ]
+      : lang === "gu"
+      ? [
+          "આ કંપનીને સરળ ભાષામાં સમજાવો",
+          "તેનો P/E ભાવ સસ્તો છે કે મોંઘો?",
+          "શું કંપનીનું દેવું વધી રહ્યું છે?",
+          "તાજા ત્રિમાસિક પરિણામો કેવા રહ્યા?",
+          "સૌથી મોટા જોખમો કયા છે?",
+        ]
+      : lang === "hi"
       ? [
           "Is company ko beginner ki tarah simple bhasha mein samjhao",
           "Iska P/E kyun high ya low hai?",
@@ -160,7 +176,7 @@ export function AiResearchPanel({
               style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
             >
               <History className="w-3.5 h-3.5" />
-              {lang === "hi" ? "Save Snapshot" : "Save Snapshot"}
+              {pick4(lang, "Save Snapshot", "Save Snapshot", "स्नैपशॉट सेव करें", "સ્નેપશોટ સેવ કરો")}
             </button>
           </div>
         </div>
@@ -174,7 +190,7 @@ export function AiResearchPanel({
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-5">
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-3">
             <CheckCircle2 className="w-4 h-4" />
-            {lang === "hi" ? "Kharidne Par Kyun Vichar Karein" : "Why Consider Buying"}
+            {pick4(lang, "Why Consider Buying", "Kharidne Par Kyun Vichar Karein", "क्यों खरीदें (मजबूत पक्ष)", "કેમ ખરીદવું (મજબૂત પાસાં)")}
           </h4>
           <ul className="space-y-2 text-xs leading-relaxed">
             {((report.why_consider_buying as any)?.[lang] || report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).map((item: string, idx: number) => (
@@ -189,7 +205,7 @@ export function AiResearchPanel({
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-5">
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-rose-400 mb-3">
             <XCircle className="w-4 h-4" />
-            {lang === "hi" ? "Kharidne Se Kyun Bachein" : "Why Not Buy / Key Cautions"}
+            {pick4(lang, "Why Not Buy / Key Cautions", "Kharidne Se Kyun Bachein", "क्यों बचें (सावधानी व जोखिम)", "કેમ બચવું (સાવચેતી અને જોખમો)")}
           </h4>
           <ul className="space-y-2 text-xs leading-relaxed">
             {((report.why_not_buy as any)?.[lang] || report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).map((item: string, idx: number) => (
@@ -220,7 +236,7 @@ export function AiResearchPanel({
         <div className="rounded-xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-2.5">
             <TrendingUp className="w-4 h-4" />
-            {lang === "hi" ? "Kya Sudharna Chahiye" : "What Should Improve"}
+            {pick4(lang, "What Should Improve", "Kya Sudharna Chahiye", "कंपनी में क्या सुधरना चाहिए", "કંપનીમાં શું સુધરવું જોઈએ")}
           </h4>
           <ul className="space-y-1.5 text-xs" style={{ color: "var(--text-secondary)" }}>
             {report.what_should_improve.map((item: any, idx: number) => (
@@ -231,7 +247,7 @@ export function AiResearchPanel({
         <div className="rounded-xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-2.5">
             <ShieldAlert className="w-4 h-4" />
-            {lang === "hi" ? "Aage Kya Monitor Karein" : "What To Monitor"}
+            {pick4(lang, "What To Monitor", "Aage Kya Monitor Karein", "आगे किन बातों पर नजर रखें", "આગળ કઈ બાબતો પર નજર રાખવી")}
           </h4>
           <ul className="space-y-1.5 text-xs" style={{ color: "var(--text-secondary)" }}>
             {report.what_to_monitor.map((item: any, idx: number) => (
@@ -249,9 +265,13 @@ export function AiResearchPanel({
             <span>AI Financial Chat ({symbol})</span>
           </h4>
           <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Verified numbers par aadharit koi bhi sawaal poochein."
-              : "Ask anything about financial health, valuation, debt, or competitors — grounded strictly in retrieved data."}
+            {pick4(
+              lang,
+              "Ask anything about financial health, valuation, debt, or competitors — grounded strictly in retrieved data.",
+              "Verified numbers par aadharit koi bhi sawaal poochein.",
+              "असली वित्तीय आंकड़ों पर आधारित कोई भी सवाल पूछें — जवाब आपकी चुनी भाषा में मिलेगा।",
+              "અસલી નાણાકીય ડેટા પર આધારિત કોઈપણ પ્રશ્ન પૂછો — જવાબ તમારી પસંદ કરેલી ભાષામાં મળશે."
+            )}
           </p>
         </div>
 
@@ -300,7 +320,7 @@ export function AiResearchPanel({
           <input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={lang === "hi" ? "Apna sawaal likhein..." : "Ask a question about this stock..."}
+            placeholder={pick4(lang, "Ask a question about this stock...", "Apna sawaal likhein...", "इस शेयर के बारे में सवाल लिखें...", "આ શેર વિશે તમારો પ્રશ્ન લખો...")}
             className="flex-1 rounded-lg border px-3.5 py-2 text-xs bg-transparent focus:outline-none"
             style={{ borderColor: "var(--border-strong)" }}
           />
@@ -311,7 +331,7 @@ export function AiResearchPanel({
             style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
           >
             <Send className="w-3.5 h-3.5" />
-            <span>{chatLoading ? "..." : "Ask"}</span>
+            <span>{chatLoading ? "..." : pick4(lang, "Ask", "Poochein", "पूछें", "પૂછો")}</span>
           </button>
         </form>
       </div>
@@ -320,13 +340,17 @@ export function AiResearchPanel({
       <div className="rounded-xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
           <History className="w-4 h-4" />
-          <span>Research History</span>
+          <span>{pick4(lang, "Research History", "Research History", "रिसर्च इतिहास (Saved)", "રિસર્ચ ઇતિહાસ (Saved)")}</span>
         </h4>
         {historyItems.length === 0 ? (
           <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Abhi koi snapshot save nahi hai. Upar 'Save Snapshot' click karein."
-              : "No saved snapshots yet. Click 'Save Snapshot' above to archive this analysis."}
+            {pick4(
+              lang,
+              "No saved snapshots yet. Click 'Save Snapshot' above to archive this analysis.",
+              "Abhi koi snapshot save nahi hai. Upar 'Save Snapshot' click karein.",
+              "अभी कोई स्नैपशॉट सेव नहीं है। विश्लेषण सुरक्षित करने के लिए ऊपर 'स्नैपशॉट सेव करें' दबाएं।",
+              "હજુ સુધી કોઈ સ્નેપશોટ સેવ નથી. વિશ્લેષણ સાચવવા ઉપર 'સ્નેપશોટ સેવ કરો' દબાવો."
+            )}
           </p>
         ) : (
           <div className="overflow-x-auto">

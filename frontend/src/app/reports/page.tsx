@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Download, FileText, GitCompare, Search, Upload } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, getApiBase } from "@/lib/api";
-import { pickBi } from "@/lib/i18n";
+import { pick4, pickBi } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { StockSearchInput, StockSearchResult } from "@/components/StockSearchInput";
 
@@ -73,23 +73,29 @@ export default function ReportsPage() {
         <div>
           <h1 className="text-xl font-bold flex items-center gap-2">
             <FileText className="w-5 h-5 text-indigo-600" />
-            <span>{lang === "hi" ? "Investment Research PDF Reports" : "Investment Research PDF Reports"}</span>
+            <span>{pick4(lang, "Investment Research PDF Reports", "Investment Research PDF Reports", "निवेश रिसर्च PDF रिपोर्ट", "રોકાણ રિસર્ચ PDF રિપોર્ટ")}</span>
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Kisi bhi NSE/BSE company ko search karke English ya Hinglish mein poora equity research PDF download karein."
-              : "Search any NSE/BSE listed company below to generate and download its equity research PDF in English or Hinglish."}
+            {pick4(
+              lang,
+              "Search any NSE/BSE listed company below to generate and download its equity research PDF in English or Hinglish.",
+              "Kisi bhi NSE/BSE company ko search karke English ya Hinglish mein poora equity research PDF download karein.",
+              "किसी भी NSE/BSE कंपनी को खोजकर पूरी इक्विटी रिसर्च PDF रिपोर्ट डाउनलोड करें।",
+              "કોઈપણ NSE/BSE કંપની શોધીને તેની સંપૂર્ણ ઇક્વિટી રિસર્ચ PDF રિપોર્ટ ડાઉનલોડ કરો."
+            )}
           </p>
         </div>
 
         <div className="max-w-xl">
           <StockSearchInput
             onSelect={(stock) => setReportStock(stock)}
-            placeholder={
-              lang === "hi"
-                ? "PDF report ke liye company search karein (e.g. TCS, VEDL, SBIN)..."
-                : "Search company for PDF report (e.g. TCS, VEDL, SBIN, RELIANCE)..."
-            }
+            placeholder={pick4(
+              lang,
+              "Search company for PDF report (e.g. TCS, VEDL, SBIN, RELIANCE)...",
+              "PDF report ke liye company search karein (e.g. TCS, VEDL, SBIN)...",
+              "PDF रिपोर्ट के लिए कंपनी खोजें (जैसे TCS, VEDL, SBIN)...",
+              "PDF રિપોર્ટ માટે કંપની શોધો (જેમ કે TCS, VEDL, SBIN)..."
+            )}
           />
         </div>
 
@@ -126,7 +132,7 @@ export default function ReportsPage() {
                 className="px-3.5 py-2 rounded-lg border text-sm font-semibold hover:opacity-85"
                 style={{ borderColor: "var(--border-strong)", background: "var(--bg-card)" }}
               >
-                {lang === "hi" ? "Open Analysis" : "Open Full Analysis"}
+                {pick4(lang, "Open Full Analysis", "Open Analysis", "पूरा विश्लेषण खोलें", "સંપૂર્ણ વિશ્લેષણ ખોલો")}
               </Link>
               <a
                 href={`${getApiBase()}/api/reports/${reportStock.symbol}/pdf?lang=en`}
@@ -153,12 +159,16 @@ export default function ReportsPage() {
           >
             <Search className="w-6 h-6 mx-auto opacity-50" />
             <div className="text-sm font-semibold">
-              {lang === "hi" ? "Koi company select nahi hai" : "No company selected yet"}
+              {pick4(lang, "No company selected yet", "Koi company select nahi hai", "अभी कोई कंपनी चुनी नहीं गई है", "હજુ સુધી કોઈ કંપની પસંદ કરી નથી")}
             </div>
             <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "Upar search box mein company ka naam ya symbol likhein."
-                : "Type any NSE/BSE company name or ticker above to generate an English or Hinglish PDF report."}
+              {pick4(
+                lang,
+                "Type any NSE/BSE company name or ticker above to generate an English or Hinglish PDF report.",
+                "Upar search box mein company ka naam ya symbol likhein.",
+                "PDF रिपोर्ट बनाने के लिए ऊपर सर्च बॉक्स में कंपनी का नाम लिखें।",
+                "PDF રિપોર્ટ બનાવવા માટે ઉપર સર્ચ બોક્સમાં કંપનીનું નામ લખો."
+              )}
             </p>
           </div>
         )}
@@ -168,12 +178,16 @@ export default function ReportsPage() {
         <form onSubmit={handleUpload} className="rounded-xl border p-5 space-y-3.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <h2 className="text-base font-bold flex items-center gap-2">
             <Upload className="w-4 h-4 text-indigo-600" />
-            <span>Annual Report & PDF Intelligence</span>
+            <span>Annual Report &amp; PDF Intelligence</span>
           </h2>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Annual report ya transcript PDF upload karein — AI tables, risks aur page citations nikalega."
-              : "Upload Annual Reports, Quarterly Filings, or Transcripts (PDF) to extract tables, risks, and page citations."}
+            {pick4(
+              lang,
+              "Upload Annual Reports, Quarterly Filings, or Transcripts (PDF) to extract tables, risks, and page citations.",
+              "Annual report ya transcript PDF upload karein — AI tables, risks aur page citations nikalega.",
+              "वार्षिक रिपोर्ट या ट्रांसक्रिप्ट PDF अपलोड करें — AI मुख्य जोखिम और सारांश निकालेगा।",
+              "વાર્ષિક રિપોર્ટ કે ટ્રાન્સક્રિપ્ટ PDF અપલોડ કરો — AI મુખ્ય જોખમો અને સારાંશ કાઢશે."
+            )}
           </p>
 
           {error && <div className="text-sm text-rose-500">{error}</div>}

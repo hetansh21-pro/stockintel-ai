@@ -6,7 +6,7 @@ import { AlertTriangle, Award, CheckCircle2, GitCompare, ShieldAlert, TrendingUp
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
-import { pickBi } from "@/lib/i18n";
+import { pick4, pickBi } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { ScoreRing } from "@/components/ScoreRing";
 import { StockSearchInput, StockSearchResult } from "@/components/StockSearchInput";
@@ -112,7 +112,7 @@ export default function ComparePage() {
     metrics: { label: string; render: (r: any) => string; bestKey?: string; higherBetter?: boolean }[];
   }[] = [
     {
-      group: lang === "hi" ? "Scale & Market Data" : "Scale & Market Data",
+      group: pick4(lang, "Scale & Market Data", "Scale & Market Data", "बाजार आकार व बिक्री", "બજાર કદ અને વેચાણ"),
       metrics: [
         { label: "Current Price", render: (r) => formatINR(r.current_price) },
         { label: "Market Cap", render: (r) => formatCr(r.market_cap_cr), bestKey: "market_cap_cr", higherBetter: true },
@@ -122,7 +122,7 @@ export default function ComparePage() {
       ],
     },
     {
-      group: lang === "hi" ? "Growth (3Y & 5Y CAGR)" : "Growth (3Y & 5Y CAGR)",
+      group: pick4(lang, "Growth (3Y & 5Y CAGR)", "Growth (3Y & 5Y CAGR)", "विकास दर (3 व 5 साल CAGR)", "વૃદ્ધિ દર (3 અને 5 વર્ષ CAGR)"),
       metrics: [
         { label: "Revenue Growth (3Y %)", render: (r) => fmtNum(r.revenue_growth_3y_pct, "%"), bestKey: "revenue_growth_3y_pct", higherBetter: true },
         { label: "Revenue Growth (5Y %)", render: (r) => fmtNum(r.revenue_growth_5y_pct, "%"), bestKey: "revenue_growth_5y_pct", higherBetter: true },
@@ -131,7 +131,7 @@ export default function ComparePage() {
       ],
     },
     {
-      group: lang === "hi" ? "Profitability & Return Ratios" : "Profitability & Return Ratios",
+      group: pick4(lang, "Profitability & Return Ratios", "Profitability & Return Ratios", "मुनाफा व रिटर्न क्षमता", "નફો અને વળતર ક્ષમતા"),
       metrics: [
         { label: "ROE %", render: (r) => fmtNum(r.roe_pct, "%"), bestKey: "roe_pct", higherBetter: true },
         { label: "ROCE %", render: (r) => fmtNum(r.roce_pct, "%"), bestKey: "roce_pct", higherBetter: true },
@@ -142,7 +142,7 @@ export default function ComparePage() {
       ],
     },
     {
-      group: lang === "hi" ? "Balance Sheet & Cash Flow" : "Balance Sheet & Cash Flow",
+      group: pick4(lang, "Balance Sheet & Cash Flow", "Balance Sheet & Cash Flow", "कर्ज व असली कैश फ्लो", "દેવું અને અસલી કેશ ફ્લો"),
       metrics: [
         { label: "Debt-to-Equity (x)", render: (r) => fmtNum(r.debt_to_equity, "x", 2), bestKey: "debt_to_equity", higherBetter: false },
         { label: "Interest Coverage (x)", render: (r) => fmtNum(r.interest_coverage, "x", 1), bestKey: "interest_coverage", higherBetter: true },
@@ -153,7 +153,7 @@ export default function ComparePage() {
       ],
     },
     {
-      group: lang === "hi" ? "Valuation & Governance" : "Valuation & Governance",
+      group: pick4(lang, "Valuation & Governance", "Valuation & Governance", "कीमत व मैनेजमेंट गुणवत्ता", "મૂલ્યાંકન અને મેનેજમેન્ટ"),
       metrics: [
         { label: "P/E Ratio (x)", render: (r) => fmtNum(r.pe_ratio, "x", 1), bestKey: "pe_ratio", higherBetter: false },
         { label: "P/B Ratio (x)", render: (r) => fmtNum(r.pb_ratio, "x", 1), bestKey: "pb_ratio", higherBetter: false },
@@ -188,12 +188,16 @@ export default function ComparePage() {
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2">
               <GitCompare className="w-5 h-5 text-indigo-600" />
-              <span>{lang === "hi" ? "Stock Comparison Tool (2–5 Stocks)" : "Detailed Stock Comparison Tool (Add 2–5 Stocks)"}</span>
+              <span>{pick4(lang, "Detailed Stock Comparison Tool (Add 2–5 Stocks)", "Stock Comparison Tool (2–5 Stocks)", "स्टॉक तुलना टूल (2–5 शेयर जोड़ें)", "સ્ટોક સરખામણી ટૂલ (2–5 શેર ઉમેરો)")}</span>
             </h1>
             <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "Koi bhi NSE/BSE company search karke add karein aur detailed financial comparison dekhein."
-                : "Search and add any NSE/BSE company below for side-by-side fundamental summaries, 30+ financial ratios, DCF valuation, and AI comparison."}
+              {pick4(
+                lang,
+                "Search and add any NSE/BSE company below for side-by-side fundamental summaries, 30+ financial ratios, DCF valuation, and AI comparison.",
+                "Koi bhi NSE/BSE company search karke add karein aur detailed financial comparison dekhein.",
+                "नीचे कोई भी NSE/BSE कंपनी जोड़कर मुनाफा, कर्ज, कीमत और AI निष्कर्ष की तुलना करें।",
+                "નીચે કોઈપણ NSE/BSE કંપની ઉમેરીને નફો, દેવું, ભાવ અને AI નિષ્કર્ષની સરખામણી કરો."
+              )}
             </p>
           </div>
           {selected.length > 0 && (
@@ -213,11 +217,13 @@ export default function ComparePage() {
               autoClearOnSelect
               excludeSymbols={selected.map((s) => s.symbol)}
               onSelect={addStock}
-              placeholder={
-                lang === "hi"
-                  ? "+ Add karne ke liye company search karein (jaise TCS, SBIN, VEDL, INFY)..."
-                  : "+ Search any NSE/BSE company to compare (e.g. TCS, INFY, VEDL, SBIN)..."
-              }
+              placeholder={pick4(
+                lang,
+                "+ Search any NSE/BSE company to compare (e.g. TCS, INFY, VEDL, SBIN)...",
+                "+ Add karne ke liye company search karein (jaise TCS, SBIN, VEDL, INFY)...",
+                "+ तुलना करने के लिए कंपनी खोजें (जैसे TCS, SBIN, VEDL, INFY)...",
+                "+ સરખામણી કરવા કંપની શોધો (જેમ કે TCS, SBIN, VEDL, INFY)..."
+              )}
             />
           ) : (
             <div className="text-sm font-medium text-amber-600">
@@ -255,9 +261,13 @@ export default function ComparePage() {
               >
                 {loadingSectorPeers
                   ? "Finding Sector Peers..."
-                  : lang === "hi"
-                  ? `+ ${selected[0].symbol} ke Best Sector Peers Add Karein`
-                  : `+ Compare ${selected[0].symbol} with Best Sector Peers`}
+                  : pick4(
+                      lang,
+                      `+ Compare ${selected[0].symbol} with Best Sector Peers`,
+                      `+ ${selected[0].symbol} ke Best Sector Peers Add Karein`,
+                      `+ ${selected[0].symbol} के सेक्टर की सर्वश्रेष्ठ कंपनियां जोड़ें`,
+                      `+ ${selected[0].symbol} ના સેક્ટરની શ્રેષ્ઠ કંપનીઓ ઉમેરો`
+                    )}
               </button>
             )}
           </div>
@@ -273,24 +283,42 @@ export default function ComparePage() {
           <GitCompare className="w-9 h-9 mx-auto opacity-50" />
           <div className="text-base font-bold">
             {selected.length === 0
-              ? lang === "hi"
-                ? "Compare karne ke liye kam se kam 2 stocks add karein"
-                : "Add 2 to 5 stocks above to start comparing"
-              : lang === "hi"
-              ? "Comparison dekhne ke liye 1 aur stock add karein"
-              : `Added ${selected[0].symbol}. Add at least 1 more stock to compare.`}
+              ? pick4(
+                  lang,
+                  "Add 2 to 5 stocks above to start comparing",
+                  "Compare karne ke liye kam se kam 2 stocks add karein",
+                  "तुलना शुरू करने के लिए ऊपर 2 से 5 शेयर जोड़ें",
+                  "સરખામણી શરૂ કરવા માટે ઉપર 2 થી 5 શેર ઉમેરો"
+                )
+              : pick4(
+                  lang,
+                  `Added ${selected[0].symbol}. Add at least 1 more stock to compare.`,
+                  "Comparison dekhne ke liye 1 aur stock add karein",
+                  `${selected[0].symbol} जुड़ गया है — तुलना के लिए कम से कम 1 और शेयर जोड़ें`,
+                  `${selected[0].symbol} ઉમેરાયો છે — સરખામણી માટે વધુ 1 શેર ઉમેરો`
+                )}
           </div>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Aap koi bhi NSE/BSE listed company search karke add kar sakte hain."
-              : "You can search and add any NSE/BSE listed company by name or ticker symbol."}
+            {pick4(
+              lang,
+              "You can search and add any NSE/BSE listed company by name or ticker symbol.",
+              "Aap koi bhi NSE/BSE listed company search karke add kar sakte hain.",
+              "आप नाम या सिंबल से कोई भी NSE/BSE कंपनी खोजकर जोड़ सकते हैं।",
+              "તમે નામ કે સિમ્બોલથી કોઈપણ NSE/BSE કંપની શોધીને ઉમેરી શકો છો."
+            )}
           </p>
         </div>
       )}
 
       {loadingCompare && (
         <div className="rounded-xl border p-8 text-center text-sm animate-pulse" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-          {lang === "hi" ? "Selected stocks compare ho rahe hain..." : "Fetching financial statements, DCF models & ratios for comparison..."}
+          {pick4(
+            lang,
+            "Fetching financial statements, DCF models & ratios for comparison...",
+            "Selected stocks compare ho rahe hain...",
+            "चुने गए शेयरों के वित्तीय आंकड़े और मूल्यांकन की तुलना हो रही है...",
+            "પસંદ કરેલા શેરના નાણાકીય આંકડા અને મૂલ્યાંકનની સરખામણી થઈ રહી છે..."
+          )}
         </div>
       )}
 
@@ -429,21 +457,29 @@ export default function ComparePage() {
           <section className="rounded-xl border p-5 shadow-xs space-y-2.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <h2 className="text-sm font-bold uppercase tracking-wider text-indigo-600 flex items-center gap-2">
               <TrendingUp className="w-4 h-4" />
-              <span>{lang === "hi" ? "Detailed AI Head-to-Head Summary" : "Detailed AI Head-to-Head Comparison Summary"}</span>
+              <span>{pick4(lang, "Detailed AI Head-to-Head Comparison Summary", "Detailed AI Head-to-Head Summary", "AI तुलनात्मक सारांश (किसमें क्या बेहतर?)", "AI તુલનાત્મક સારાંશ (કોણ કેવું છે?)")}</span>
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
               {pickBi(lang, comparison.balanced_ai_comparison)}
             </p>
             <div className="text-xs pt-1 flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Highlighted green values indicate category leaders across the selected stocks; review both quality and valuation before investing.</span>
+              <span>
+                {pick4(
+                  lang,
+                  "Highlighted green values indicate category leaders across the selected stocks; review both quality and valuation before investing.",
+                  "Green values dikhati hain ki is metric mein kaunsi company sabse aage hai; hamesha quality aur sasta valuation dono dekh kar decide karein.",
+                  "हरे रंग की संख्याएं बताती हैं कि इस पैमाने में कौनसी कंपनी आगे है; हमेशा गुणवत्ता और कीमत दोनों देखकर फैसला लें।",
+                  "લીલા રંગના આંકડા બતાવે છે કે આ માપદંડમાં કઈ કંપની આગળ છે; હંમેશા ગુણવત્તા અને ભાવ બંને જોઈને નિર્ણય લો."
+                )}
+              </span>
             </div>
           </section>
 
           {/* 4. GROUPED 30+ METRIC COMPARISON MATRIX (TRANSPOSED SIDE-BY-SIDE) */}
           <section className="rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <h2 className="text-base font-bold">
-              {lang === "hi" ? "Complete Side-by-Side Financial Matrix" : "Complete Side-by-Side Financial Matrix"}
+              {pick4(lang, "Complete Side-by-Side Financial Matrix", "Complete Side-by-Side Financial Matrix", "पूर्ण वित्तीय तुलना तालिका (Side-by-Side)", "સંપૂર્ણ નાણાકીય સરખામણી કોષ્ટક")}
             </h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm tabular-nums">

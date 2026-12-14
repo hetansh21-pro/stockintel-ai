@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bookmark, Filter, RotateCcw, Trash2 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR } from "@/lib/api";
-import { pickBi } from "@/lib/i18n";
+import { pick4, pickBi } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
 const DEFAULT_FILTERS: Record<string, string> = {
@@ -109,12 +109,16 @@ export default function ScreenerPage() {
           <div>
             <h1 className="text-lg font-semibold flex items-center gap-2">
               <Filter className="w-4 h-4" />
-              <span>Stock Screener</span>
+              <span>{pick4(lang, "Stock Screener", "Stock Screener", "स्टॉक स्क्रीनर (फ़िल्टर)", "સ્ટોક સ્ક્રીનર (ફિલ્ટર)")}</span>
             </h1>
             <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "ROCE, ROE, P/E, Karz, Free Cash Flow aur Fundamental Score se filter karein."
-                : "Filter NSE/BSE companies across fundamental, valuation, governance & cash-flow criteria."}
+              {pick4(
+                lang,
+                "Filter NSE/BSE companies across fundamental, valuation, governance & cash-flow criteria. Pick a preset or enter custom limits to find strong companies.",
+                "ROCE, ROE, P/E, Karz, Free Cash Flow aur Fundamental Score se filter karein — aur mazboot companies dhoondhein.",
+                "ROCE, ROE, P/E, कर्ज, फ्री कैश फ्लो और फंडामेंटल स्कोर के आधार पर मजबूत कंपनियां खोजें।",
+                "ROCE, ROE, P/E, દેવું, ફ્રી કેશ ફ્લો અને ફંડામેન્ટલ સ્કોરના આધારે મજબૂત કંપનીઓ શોધો."
+              )}
             </p>
           </div>
           <button
@@ -199,14 +203,14 @@ export default function ScreenerPage() {
             className="px-4 py-2 rounded-lg text-xs font-medium"
             style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
           >
-            {loading ? "Filtering..." : lang === "hi" ? "Apply Filters" : "Apply Filters"}
+            {loading ? "..." : pick4(lang, "Apply Filters", "Apply Filters", "फ़िल्टर लागू करें", "ફિલ્ટર લાગુ કરો")}
           </button>
 
           <div className="flex items-center gap-2">
             <input
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
-              placeholder={lang === "hi" ? "Screen naam..." : "Screen name..."}
+              placeholder={pick4(lang, "Screen name...", "Screen naam...", "स्क्रीन का नाम...", "સ્ક્રીનનું નામ...")}
               className="rounded-lg border px-3 py-1.5 text-xs bg-transparent"
               style={{ borderColor: "var(--border-strong)" }}
             />
@@ -227,18 +231,28 @@ export default function ScreenerPage() {
           <div className="py-10 text-center space-y-2">
             <Filter className="w-7 h-7 mx-auto opacity-50" />
             <div className="text-base font-bold">
-              {lang === "hi" ? "Screen chalane ke liye Ready-Made Screen ya Filters chunein" : "Select a Ready-Made Screen or Apply Filters"}
+              {pick4(
+                lang,
+                "Select a Ready-Made Screen or Apply Filters",
+                "Screen chalane ke liye Ready-Made Screen ya Filters chunein",
+                "लिस्ट देखने के लिए तैयार स्क्रीन चुनें या फ़िल्टर लागू करें",
+                "યાદી જોવા માટે તૈયાર સ્ક્રીન પસંદ કરો અથવા ફિલ્ટર લગાવો"
+              )}
             </div>
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "Upar diye presets mein se select karein ya custom ratios daalkar Apply Filters dabayein."
-                : "Choose any ready-made screen preset above or enter custom ratios and click Apply Filters."}
+              {pick4(
+                lang,
+                "Choose any ready-made screen preset above or enter custom ratios and click Apply Filters.",
+                "Upar diye presets mein se select karein ya custom ratios daalkar Apply Filters dabayein.",
+                "ऊपर दिए गए किसी तैयार स्क्रीन पर क्लिक करें या अपने अनुपात भरकर फ़िल्टर लागू करें।",
+                "ઉપર આપેલા તૈયાર સ્ક્રીન પસંદ કરો અથવા તમારા રેશિયો નાખીને ફિલ્ટર લાગુ કરો."
+              )}
             </p>
           </div>
         ) : (
           <>
             <div className="text-sm font-semibold mb-3" style={{ color: "var(--text-secondary)" }}>
-              {results.length} {lang === "hi" ? "Companies Mili" : "Matching Companies"}
+              {results.length} {pick4(lang, "Matching Companies", "Companies Mili", "कंपनियां मिलीं", "કંપનીઓ મળી")}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm tabular-nums">

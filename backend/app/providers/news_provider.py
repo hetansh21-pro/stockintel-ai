@@ -20,20 +20,70 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 )
 
-CATEGORY_LABELS_HI: Dict[str, str] = {
-    "Quarterly Results": "Timaahi Nateeje",
-    "Dividend Announcements": "Dividend Ghoshaana",
-    "New Contracts": "Naya Order / Contract",
-    "Mergers & Acquisitions": "Acquisition / Deal",
-    "Regulatory Updates": "Regulatory / Sarkari Update",
-    "Company Announcements": "Company Update",
-    "Industry News": "Market & Sector News",
+CATEGORY_LABELS_4: Dict[str, Dict[str, str]] = {
+    "Quarterly Results": {
+        "en": "Quarterly Results",
+        "hi": "Timaahi Nateeje",
+        "hindi": "तिमाही नतीजे",
+        "gu": "ત્રિમાસિક પરિણામો",
+    },
+    "Dividend Announcements": {
+        "en": "Dividend",
+        "hi": "Dividend Ghoshaana",
+        "hindi": "डिविडेंड घोषणा",
+        "gu": "ડિવિડન્ડ જાહેરાત",
+    },
+    "New Contracts": {
+        "en": "New Order / Deal",
+        "hi": "Naya Order / Contract",
+        "hindi": "नया ऑर्डर / समझौता",
+        "gu": "નવો ઓર્ડર / કરાર",
+    },
+    "Mergers & Acquisitions": {
+        "en": "Acquisition / Deal",
+        "hi": "Acquisition / Deal",
+        "hindi": "अधिग्रहण / सौदा",
+        "gu": "અધિગ્રહણ / સોદો",
+    },
+    "Regulatory Updates": {
+        "en": "Govt / Regulatory",
+        "hi": "Sarkari / Regulatory",
+        "hindi": "सरकारी / नियामक अपडेट",
+        "gu": "સરકારી / નિયમનકારી અપડેટ",
+    },
+    "Company Announcements": {
+        "en": "Company Update",
+        "hi": "Company Update",
+        "hindi": "कंपनी अपडेट",
+        "gu": "કંપની અપડેટ",
+    },
+    "Industry News": {
+        "en": "Market News",
+        "hi": "Market & Sector News",
+        "hindi": "बाज़ार समाचार",
+        "gu": "બજાર સમાચાર",
+    },
 }
 
-IMPACT_LABELS_HI: Dict[str, str] = {
-    "Positive": "Positive",
-    "Negative": "Negative",
-    "Neutral": "Neutral",
+IMPACT_LABELS_4: Dict[str, Dict[str, str]] = {
+    "Positive": {
+        "en": "Positive Effect",
+        "hi": "Achha Asar (Positive)",
+        "hindi": "सकारात्मक असर",
+        "gu": "સારી અસર",
+    },
+    "Negative": {
+        "en": "Careful / Risk",
+        "hi": "Savdhaani (Risk)",
+        "hindi": "सावधानी / जोखिम",
+        "gu": "સાવધાની / જોખમ",
+    },
+    "Neutral": {
+        "en": "Normal Update",
+        "hi": "Normal Update",
+        "hindi": "सामान्य अपडेट",
+        "gu": "સામાન્ય અપડેટ",
+    },
 }
 
 
@@ -147,61 +197,104 @@ def _build_why_it_matters(category: str, impact: str, symbol: str) -> Dict[str, 
     if category == "Quarterly Results":
         if impact == "Positive":
             return {
-                "en": f"Strong quarterly earnings momentum for {target} supports margin visibility and can justify valuation multiples if cash flows keep pace.",
-                "hi": f"{target_hi} ke mazboot timaahi (quarterly) nateeje aage ki kamai aur margins par bharosa badhate hain; cash flow match hona zaroori hai.",
+                "en": f"Strong quarterly results improve confidence in {target}'s profit growth and can support share value if cash flow matches.",
+                "hi": f"{target_hi} ke mazboot quarterly nateeje kamai badhne ka bharosa dete hain — share ko positive support mil sakta hai.",
+                "hindi": f"{target_hi} के मजबूत तिमाही नतीजे कमाई और मुनाफ़े में बढ़ोतरी का भरोसा देते हैं, जिससे शेयर को सहारा मिलता है।",
+                "gu": f"{target_hi} ના મજબૂત ત્રિમાસિક પરિણામો નફો વધવાનો વિશ્વાસ આપે છે, જેનાથી શેરને સારો ટેકો મળી શકે.",
             }
         if impact == "Negative":
             return {
-                "en": f"Soft or pressured quarterly performance in {target} requires checking whether margin compression is temporary or structural.",
-                "hi": f"{target_hi} ke kamzor quarterly nateejo mein dekhna hoga ki margin par dabav aarzi (temporary) hai ya lamba chal sakta hai.",
+                "en": f"Weak quarterly numbers for {target} can put short-term pressure on the share price until margins recover.",
+                "hi": f"{target_hi} ke kamzor nateejo se short term mein share par dabav aa sakta hai jab tak margins na sudhre.",
+                "hindi": f"{target_hi} के कमजोर नतीजों से कम समय में शेयर पर दबाव रह सकता है जब तक मार्जिन में सुधार न हो।",
+                "gu": f"{target_hi} ના નબળા પરિણામોથી ટૂંકા ગાળામાં શેર પર દબાણ આવી શકે જ્યાં સુધી માર્જિન સુધરે નહીં.",
             }
         return {
-            "en": f"Latest quarterly update for {target}; track YoY revenue growth, OPM %, and management guidance.",
-            "hi": f"{target_hi} ka latest quarterly update; YoY sales growth, OPM % aur management guidance zaroor check karein.",
+            "en": f"Quarterly financial update for {target}; shows whether sales and profits are improving or slowing.",
+            "hi": f"{target_hi} ke timaahi nateeje batate hain ki bikri aur munafa badh raha hai ya ruk gaya hai.",
+            "hindi": f"{target_hi} के तिमाही नतीजे दिखाते हैं कि कंपनी की बिक्री और मुनाफ़ा बढ़ रहा है या धीमा पड़ा है।",
+            "gu": f"{target_hi} ના ત્રિમાસિક પરિણામો દર્શાવે છે કે વેચાણ અને નફો વધી રહ્યો છે કે ધીમો પડ્યો છે.",
         }
 
     if category == "New Contracts":
         return {
-            "en": f"New orders improve future revenue visibility for {target}, though actual impact depends on execution timeline and margins.",
-            "hi": f"Naye order se {target_hi} ki aane wali kamai (revenue visibility) behtar hoti hai, lekin asli fayda margin aur timely delivery par nirbhar hai.",
+            "en": f"New orders bring future sales visibility for {target}, though real profit depends on timely delivery and margins.",
+            "hi": f"Naye order se {target_hi} ki aane wali kamai badhti hai, par asli faayda sahi margin par kaam poora hone se milega.",
+            "hindi": f"नए ऑर्डर से {target_hi} की भविष्य की बिक्री पक्की होती है, पर असली लाभ समय पर काम और मार्जिन पर निर्भर है।",
+            "gu": f"નવા ઓર્ડરથી {target_hi} ની આગામી કમાણી વધે છે, પરંતુ અસલી ફાયદો સમયસર કામ અને માર્જિન પર આધારિત છે.",
         }
 
     if category == "Dividend Announcements":
         return {
-            "en": f"Dividend / capital return reflects board confidence in cash reserves for {target}; verify dividend yield and FCF payout sustainability.",
-            "hi": f"Dividend ya shareholder payout {target_hi} ke cash flow confidence ko dikhata hai; yield aur Free Cash Flow coverage check karein.",
+            "en": f"Dividend payout shows {target} has real cash to share with investors.",
+            "hi": f"Dividend dene ka matlab {target_hi} ke paas investors ke saath baantne ke liye asli cash maujood hai.",
+            "hindi": f"डिविडेंड का मतलब है कि {target_hi} के पास निवेशकों के साथ बांटने के लिए वास्तविक नकदी मौजूद है।",
+            "gu": f"ડિવિડન્ડ દર્શાવે છે કે {target_hi} પાસે રોકાણકારોને આપવા માટે અસલી રોકડ ઉપલબ્ધ છે.",
         }
 
     if category == "Mergers & Acquisitions":
         return {
-            "en": f"M&A or stake activity can alter {target}'s growth trajectory and balance sheet leverage; check deal valuation and debt funding.",
-            "hi": f"Acquisition ya stake deal se {target_hi} ki growth aur karz (debt) dono badal sakte hain; deal price aur funding par nazar rakhein.",
+            "en": f"Deals or acquisitions can expand {target}'s business, or increase debt depending on how the deal is funded.",
+            "hi": f"Deal ya acquisition se {target_hi} ka business badh sakta hai, par dekhna hoga ki karz (debt) toh nahi badha.",
+            "hindi": f"सौदे या अधिग्रहण से {target_hi} का व्यवसाय बढ़ सकता है, पर देखना होगा कि कर्ज तो नहीं बढ़ा।",
+            "gu": f"ડીલ કે અધિગ્રહણથી {target_hi} નો ધંધો વધી શકે, પણ જોવું રહ્યું કે કંપનીનું દેવું વધ્યું નથી ને.",
         }
 
     if category == "Regulatory Updates":
         return {
-            "en": f"Policy or regulatory developments can directly affect compliance costs, taxation, or operating licenses for {target}.",
-            "hi": f"Sarkari ya regulatory badlav {target_hi} ke compliance kharch, tax ya business rules par seedha asar daal sakte hain.",
+            "en": f"Government or regulatory changes can directly impact {target}'s costs, taxes, or business permissions.",
+            "hi": f"Sarkari ya regulatory niyam badalne se {target_hi} ke kharch, tax ya kaam par seedha asar pad sakta hai.",
+            "hindi": f"सरकारी या नियामक बदलाव से {target_hi} के खर्च, टैक्स या कामकाज पर सीधा असर पड़ सकता है।",
+            "gu": f"સરકારી કે નિયમનકારી ફેરફારથી {target_hi} ના ખર્ચ, ટેક્સ કે કામકાજ પર સીધી અસર પડી શકે.",
         }
 
     if impact == "Positive":
         return {
-            "en": f"Constructive market update for {target}; validate whether fundamental drivers align with long-term earnings.",
-            "hi": f"{target_hi} ke liye yeh ek positive market update hai; long-term nivesh se pehle fundamentals aur valuation zaroor check karein.",
+            "en": f"Positive update for {target}; supports market confidence alongside strong fundamentals.",
+            "hi": f"{target_hi} ke liye yeh achhi khabar hai jo investor confidence badhati hai.",
+            "hindi": f"{target_hi} के लिए यह सकारात्मक खबर है जो निवेशकों का भरोसा बढ़ाती है।",
+            "gu": f"{target_hi} માટે આ સારા સમાચાર છે જે રોકાણકારોનો વિશ્વાસ વધારે છે.",
         }
     if impact == "Negative":
         return {
-            "en": f"Cautionary development for {target}; monitor potential near-term volatility, debt impact, or governance disclosures.",
-            "hi": f"{target_hi} ke liye savdhaani wala update hai; short-term utaar-chadhav, karz ya risk factors par nazar rakhein.",
+            "en": f"Cautionary news for {target}; can bring short-term volatility or risk monitoring.",
+            "hi": f"{target_hi} ke liye savdhaani wali khabar hai; short term mein share mein utaar-chadhav aa sakta hai.",
+            "hindi": f"{target_hi} के लिए सतर्क रहने वाली खबर है; कम समय में उतार-चढ़ाव आ सकता है।",
+            "gu": f"{target_hi} માટે સાવધાની રાખવાના સમાચાર છે; ટૂંકા ગાળામાં વધઘટ થઈ શકે.",
         }
     return {
-        "en": f"Relevant market update for {target}; track alongside official NSE/BSE filings and quarterly financials.",
-        "hi": f"{target_hi} se judi taaza khabar; official NSE/BSE filings aur agle quarterly results ke saath mila kar dekhein.",
+        "en": f"Market update for {target}; useful context to track alongside company profits and valuation.",
+        "hi": f"{target_hi} se judi normal update; ise company ke profit aur valuation ke saath mila kar dekhein.",
+        "hindi": f"{target_hi} से जुड़ा सामान्य अपडेट; इसे कंपनी के मुनाफ़े और मूल्यांकन के साथ मिलाकर देखें।",
+        "gu": f"{target_hi} ને લગતું સામાન્ય અપડેટ; તેને કંપનીના નફા અને ભાવ સાથે સરખાવીને જુઓ.",
+    }
+
+
+def _build_what_to_do(category: str, impact: str, symbol: str) -> Dict[str, str]:
+    if impact == "Negative":
+        return {
+            "en": "Do not panic-sell solely on headlines. Check Debt, Red Flags, and next quarterly earnings impact first.",
+            "hi": "Sirf ek khabar dekh kar ghabrahat mein bechein nahi — pehle Debt, Red Flags aur agle quarterly profit par asar check karein.",
+            "hindi": "सिर्फ़ खबर देखकर घबराहट में बेचें नहीं — पहले कर्ज, रेड फ्लैग्स और अगले तिमाही मुनाफ़े पर असर जांचें।",
+            "gu": "માત્ર સમાચાર જોઈને ગભરાટમાં વેચાણ ન કરો — પહેલાં દેવું, ચેતવણી અને આગામી પરિણામોની અસર તપાસો.",
+        }
+    if impact == "Positive":
+        return {
+            "en": "Positive signal, but avoid chasing price spikes blindly — verify Fair Value (DCF) and ROE before buying.",
+            "hi": "Achhi khabar hai, par tezi mein bina soche na kharidein — pehle Fair Value (DCF) aur Quality Score check karein.",
+            "hindi": "सकारात्मक संकेत है, पर तेज़ी में पीछा न करें — खरीदने से पहले उचित मूल्य (DCF) और स्कोर जांचें।",
+            "gu": "સકારાત્મક સંકેત છે, પરંતુ તેજીમાં ઉતાવળ ન કરો — ખરીદતા પહેલા વાજબી કિંમત (DCF) અને સ્કોર તપાસો.",
+        }
+    return {
+        "en": "Keep on your watchlist; real investment decisions should rely on yearly profits, cash flows, and valuation.",
+        "hi": "Ise bas jaankari ke liye padhein — invest karne ka faisla hamesha saalana profit, cash flow aur sahi price dekh kar lein.",
+        "hindi": "इसे केवल जानकारी के लिए समझें — निवेश का निर्णय हमेशा मुनाफ़े, कैश फ्लो और उचित मूल्य देखकर लें।",
+        "gu": "આ માત્ર માહિતી માટે છે — રોકાણનો નિર્ણય હંમેશા નફો, કેશ ફ્લો અને યોગ્ય ભાવ જોઈને જ લેવો.",
     }
 
 
 def enrich_news_item_bilingual(item: Dict[str, Any]) -> Dict[str, Any]:
-    """Ensure every news item carries English + Hinglish translations cleanly."""
+    """Ensure every news item carries simple 4-language summaries, effects, and actions."""
     out = dict(item)
     symbol = (out.get("symbol") or "MARKET").upper()
     source = out.get("source") or "Financial Press"
@@ -209,28 +302,57 @@ def enrich_news_item_bilingual(item: Dict[str, Any]) -> Dict[str, Any]:
     headline = out.get("headline") or ""
     category = out.get("category") or _classify_category(headline, has_symbol=symbol != "MARKET")
     hi_headline = _translate_headline_to_hinglish(headline)
-    cat_hi = CATEGORY_LABELS_HI.get(category, category)
+    cat_obj = CATEGORY_LABELS_4.get(category, {"en": category, "hi": category, "hindi": category, "gu": category})
 
     if "headline_bi" not in out:
         out["headline_bi"] = {
             "en": headline,
-            "hi": f"[{cat_hi}] {hi_headline}",
+            "hi": hi_headline,
+            "hindi": headline,
+            "gu": headline,
         }
-    if "category_bi" not in out:
-        out["category_bi"] = {"en": category, "hi": cat_hi}
+    else:
+        out["headline_bi"] = {
+            "en": out["headline_bi"].get("en") or headline,
+            "hi": out["headline_bi"].get("hi") or hi_headline,
+            "hindi": out["headline_bi"].get("hindi") or headline,
+            "gu": out["headline_bi"].get("gu") or headline,
+        }
 
-    facts_en = out.get("verified_facts") or f"Published by {source} ({date_str}): {headline}."
-    if "verified_facts_bi" not in out:
-        out["verified_facts_bi"] = {
-            "en": facts_en,
-            "hi": f"{source} ({date_str}) ki report ke mutabik: {hi_headline}.",
-        }
+    out["category_bi"] = cat_obj
+
+    impact = ((out.get("ai_interpretation") or {}).get("impact")) or _classify_impact(headline)
+    out["impact_bi"] = IMPACT_LABELS_4.get(impact, IMPACT_LABELS_4["Neutral"])
+
+    facts_en = out.get("verified_facts") or f"Reported by {source} ({date_str}): {headline}."
+    out["verified_facts_bi"] = {
+        "en": facts_en,
+        "hi": f"{source} ({date_str}) ke mutabik: {hi_headline}.",
+        "hindi": f"{source} ({date_str}) की रिपोर्ट: {headline}।",
+        "gu": f"{source} ({date_str}) ના અહેવાલ મુજબ: {headline}.",
+    }
+    out["simple_summary"] = {
+        "en": f"In short ({cat_obj['en']}): {headline} (via {source}).",
+        "hi": f"Sidhi bhasha mein ({cat_obj['hi']}): {hi_headline} (Source: {source}).",
+        "hindi": f"सरल शब्दों में ({cat_obj['hindi']}): {headline} (स्रोत: {source})।",
+        "gu": f"સરળ શબ્દોમાં ({cat_obj['gu']}): {headline} (સ્રોત: {source}).",
+    }
+
+    why_4 = _build_why_it_matters(category, impact, symbol if symbol != "MARKET" else "Indian stocks")
     if "ai_interpretation" not in out or not isinstance(out["ai_interpretation"], dict):
-        impact = _classify_impact(headline)
+        out["ai_interpretation"] = {"impact": impact, "why_it_matters": why_4}
+    else:
+        existing_why = out["ai_interpretation"].get("why_it_matters") or {}
         out["ai_interpretation"] = {
             "impact": impact,
-            "why_it_matters": _build_why_it_matters(category, impact, symbol),
+            "why_it_matters": {
+                "en": existing_why.get("en") or why_4["en"],
+                "hi": existing_why.get("hi") or why_4["hi"],
+                "hindi": existing_why.get("hindi") or why_4["hindi"],
+                "gu": existing_why.get("gu") or why_4["gu"],
+            },
         }
+    out["what_to_do"] = _build_what_to_do(category, impact, symbol)
     return out
 
 

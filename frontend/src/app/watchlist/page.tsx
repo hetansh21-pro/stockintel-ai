@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bell, Eye, Plus, Trash2 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
-import { pickBi, tr } from "@/lib/i18n";
+import { pick4, pickBi, tr } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { StockSearchInput, StockSearchResult } from "@/components/StockSearchInput";
 
@@ -83,9 +83,13 @@ export default function WatchlistPage() {
         <Eye className="w-8 h-8 mx-auto" style={{ color: "var(--text-secondary)" }} />
         <h1 className="text-lg font-bold">Watchlist &amp; Alerts</h1>
         <p className="text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
-          {lang === "hi"
-            ? "Price, valuation, debt aur score alerts set karne ke liye Sign In karein."
-            : "Sign in to manage saved stocks and configure price, P/E, debt, and score alerts."}
+          {pick4(
+            lang,
+            "Sign in to manage saved stocks and configure price, P/E, debt, and score alerts.",
+            "Price, valuation, debt aur score alerts set karne ke liye Sign In karein.",
+            "कीमत, P/E, कर्ज और स्कोर अलर्ट सेट करने के लिए साइन इन करें या डेमो खाता खोलें।",
+            "ભાવ, P/E, દેવું અને સ્કોર એલર્ટ સેટ કરવા માટે સાઇન ઇન કરો અથવા ડેમો એકાઉન્ટ ખોલો."
+          )}
         </p>
         <div className="flex justify-center gap-2.5">
           <button
@@ -112,7 +116,7 @@ export default function WatchlistPage() {
       <form onSubmit={addWatchlist} className="rounded-xl border p-5 space-y-3.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <h1 className="text-base font-bold flex items-center gap-2">
           <Plus className="w-4 h-4 text-indigo-600" />
-          <span>{lang === "hi" ? "Watchlist & Alert Rule" : "Add Stock & Alert Thresholds"}</span>
+          <span>{pick4(lang, "Add Stock & Alert Thresholds", "Watchlist & Alert Rule", "वॉचलिस्ट और अलर्ट नियम जोड़ें", "વોચલિસ્ટ અને એલર્ટ નિયમ ઉમેરો")}</span>
         </h1>
         {error && <div className="text-xs text-rose-500">{error}</div>}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">

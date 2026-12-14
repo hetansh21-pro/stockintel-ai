@@ -6,7 +6,7 @@ import { Briefcase, Plus, Trash2 } from "lucide-react";
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatINR, formatPct } from "@/lib/api";
-import { tr } from "@/lib/i18n";
+import { pick4, tr } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { StockSearchInput, StockSearchResult } from "@/components/StockSearchInput";
 
@@ -86,9 +86,13 @@ export default function PortfolioPage() {
         <Briefcase className="w-8 h-8 mx-auto" style={{ color: "var(--text-secondary)" }} />
         <h1 className="text-lg font-bold">Private Portfolio</h1>
         <p className="text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
-          {lang === "hi"
-            ? "Aapka portfolio data private session mein rehta hai. Shuru karne ke liye Sign In karein ya Demo Investor login use karein."
-            : "Your holdings, buy prices, and P&L stay private per account. Sign in or load the Demo Investor account."}
+          {pick4(
+            lang,
+            "Your holdings, buy prices, and P&L stay private per account. Sign in or load the Demo Investor account.",
+            "Aapka portfolio data private session mein rehta hai. Shuru karne ke liye Sign In karein ya Demo Investor login use karein.",
+            "आपकी होल्डिंग्स और मुनाफा आपके निजी खाते में सुरक्षित रहते हैं। देखने के लिए लॉगिन करें या डेमो अकाउंट खोलें।",
+            "તમારું પોર્ટફોલિયો અને નફો-નુકસાન તમારા ખાતામાં ખાનગી રહે છે. જોવા માટે લોગિન કરો અથવા ડેમો એકાઉન્ટ ખોલો."
+          )}
         </p>
         <div className="flex justify-center gap-2.5">
           <button
@@ -143,7 +147,7 @@ export default function PortfolioPage() {
         <form onSubmit={addHolding} className="rounded-xl border p-5 space-y-3.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <h2 className="text-base font-bold flex items-center gap-2">
             <Plus className="w-4 h-4 text-indigo-600" />
-            <span>{lang === "hi" ? "Holding Add Karein" : "Add Holding"}</span>
+            <span>{pick4(lang, "Add Holding", "Holding Add Karein", "नया शेयर जोड़ें", "નવો શેર ઉમેરો")}</span>
           </h2>
           {submitError && <div className="text-xs text-rose-500">{submitError}</div>}
           <div>

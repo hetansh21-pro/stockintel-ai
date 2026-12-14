@@ -5,7 +5,7 @@ import { AlertTriangle, Calculator, RefreshCw } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR } from "@/lib/api";
-import { pickBi } from "@/lib/i18n";
+import { pick4, pickBi } from "@/lib/i18n";
 
 export function DcfValuationPanel({
   symbol,
@@ -98,12 +98,22 @@ export function DcfValuationPanel({
             <Calculator className="w-4 h-4 mt-0.5" style={{ color: "var(--text-secondary)" }} />
             <div>
               <h3 className="text-sm font-semibold">
-                {lang === "hi" ? "DCF Asli Keemat Model (Bear / Base / Bull)" : "Interactive DCF Valuation Model"}
+                {pick4(
+                  lang,
+                  "Interactive DCF Valuation Model",
+                  "DCF Asli Keemat Model (Bear / Base / Bull)",
+                  "DCF असली कीमत मॉडल (सस्ता या महंगा?)",
+                  "DCF અસલી કિંમત મોડલ (સસ્તું કે મોંઘું?)"
+                )}
               </h3>
               <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                {lang === "hi"
-                  ? "DCF ka matlab: Aane wale 10 saal ke Free Cash Flow ke hisaab se ek share ki asli keemat kya honi chahiye. "
-                  : ""}
+                {pick4(
+                  lang,
+                  "DCF estimates fair value per share based on the company's next 10 years of Free Cash Flow. ",
+                  "DCF ka matlab: Aane wale 10 saal ke Free Cash Flow ke hisaab se ek share ki asli keemat kya honi chahiye. ",
+                  "DCF का मतलब: अगले 10 साल में कंपनी कितना असली कैश कमाएगी, उस हिसाब से आज शेयर का सही दाम क्या होना चाहिए। ",
+                  "DCF નો અર્થ: આગામી 10 વર્ષમાં કંપની કેટલી અસલી રોકડ કમાશે તે મુજબ આજે શેરની સાચી કિંમત શું હોવી જોઈએ. "
+                )}
                 {pickBi(lang, dcf.methodology_note)}
               </p>
             </div>
@@ -137,42 +147,67 @@ export function DcfValuationPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 tabular-nums">
           <div className="rounded-lg border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-            <div className="text-xs" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Abhi Ka Price" : "Current Price"}</div>
+            <div className="text-xs" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Current Price", "Abhi Ka Price", "मौजूदा भाव", "હાલનો ભાવ")}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.current_price)}</div>
-            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Market mein abhi rate" : "Live/latest market quote"}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Live/latest market quote", "Market mein abhi rate", "बाजार में अभी का भाव", "બજારમાં હાલનો ભાવ")}</div>
           </div>
           <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3.5">
-            <div className="text-xs font-semibold text-rose-600">{lang === "hi" ? "Bear Case (Slow)" : "Bear Case"}</div>
+            <div className="text-xs font-semibold text-rose-600">{pick4(lang, "Bear Case", "Bear Case (Slow)", "कमजोर अनुमान (Bear)", "નબળો અંદાજ (Bear)")}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.bear_value)}</div>
-            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Agar growth dheemi rahi" : "Conservative downside"}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Conservative downside", "Agar growth dheemi rahi", "यदि कमाई धीमी रही", "જો વૃદ્ધિ ધીમી રહી")}</div>
           </div>
           <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5">
-            <div className="text-xs font-semibold text-indigo-600">{lang === "hi" ? "Base Value (Asli Price)" : "Base Intrinsic Value"}</div>
+            <div className="text-xs font-semibold text-indigo-600">{pick4(lang, "Base Intrinsic Value", "Base Value (Asli Price)", "उचित मूल्य (Base)", "યોગ્ય મૂલ્ય (Base)")}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.base_value)}</div>
-            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Normal condition mein sahi daam" : "Expected fair value"}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Expected fair value", "Normal condition mein sahi daam", "सामान्य स्थिति में सही दाम", "સામાન્ય સ્થિતિમાં સાચી કિંમત")}</div>
           </div>
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3.5">
-            <div className="text-xs font-semibold text-emerald-600">{lang === "hi" ? "Bull Case (Fast)" : "Bull Case"}</div>
+            <div className="text-xs font-semibold text-emerald-600">{pick4(lang, "Bull Case", "Bull Case (Fast)", "तेज विकास (Bull)", "ઝડપી વૃદ્ધિ (Bull)")}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.bull_value)}</div>
-            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Agar growth tez rahi" : "Optimistic upside"}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Optimistic upside", "Agar growth tez rahi", "यदि ग्रोथ तेज रही", "જો વૃદ્ધિ ઝડપી રહી")}</div>
           </div>
           <div className="rounded-lg border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-            <div className="text-xs" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Margin of Safety (Discount)" : "Margin of Safety"}</div>
+            <div className="text-xs" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Margin of Safety", "Margin of Safety (Discount)", "सुरक्षा अंतर (MoS)", "સલામતી અંતર (MoS)")}</div>
             <div className={`text-lg font-bold mt-0.5 ${dcf.margin_of_safety_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
               {dcf.margin_of_safety_pct > 0 ? "+" : ""}{dcf.margin_of_safety_pct}%
             </div>
             <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? dcf.margin_of_safety_pct >= 15
-                  ? "Sasta discount par hai"
-                  : dcf.margin_of_safety_pct >= 0
-                  ? "Sahi price ke aaspaas"
-                  : "Base value se mehenga"
-                : dcf.margin_of_safety_pct >= 15
-                ? "Attractive buffer"
-                : "Tight/negative buffer"}
+              {dcf.margin_of_safety_pct >= 15
+                ? pick4(lang, "Attractive buffer", "Sasta discount par hai", "अच्छे डिस्काउंट पर उपलब्ध", "સારા ડિસ્કાઉન્ટ પર ઉપલબ્ધ")
+                : dcf.margin_of_safety_pct >= 0
+                ? pick4(lang, "Near fair value", "Sahi price ke aaspaas", "सही कीमत के आसपास", "યોગ્ય ભાવની આસપાસ")
+                : pick4(lang, "Above Base fair value", "Base value se mehenga", "अनुमानित मूल्य से महंगा", "અંદાજિત મૂલ્ય કરતાં મોંઘું")}
             </div>
           </div>
+        </div>
+
+        <div className="rounded-xl border p-3 text-xs leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+          <strong style={{ color: "var(--text-primary)" }}>
+            {pick4(lang, "Effect & What To Do: ", "Asar aur Kya Karein: ", "इसका असर और क्या करें: ", "તેની અસર અને શું કરવું: ")}
+          </strong>
+          {dcf.margin_of_safety_pct >= 15
+            ? pick4(
+                lang,
+                "Price sits safely below Base DCF value, giving cushion if earnings slow slightly. Verify fundamentals & cash flows before buying.",
+                "Price Base value se sasta hai, isliye downside cushion achha milta hai. Buy karne se pehle cash flow aur debt check karein.",
+                "शेयर उचित मूल्य से नीचे है, जिससे नुकसान का जोखिम घटता है। निवेश से पहले तिमाही नतीजे और कर्ज जांचें।",
+                "શેર યોગ્ય મૂલ્યથી નીચે હોવાથી ઘટાડાનું જોખમ ઓછું રહે છે. ખરીદતા પહેલાં પરિણામો અને દેવું તપાસો."
+              )
+            : dcf.margin_of_safety_pct >= 0
+            ? pick4(
+                lang,
+                "Price is near fair value (~0–15% buffer). Future returns will depend closely on actual profit growth; stagger buying slowly.",
+                "Price lagbhag sahi daam ke paas hai. Aage ka return profit growth par nirbhar karega; ek saath nahi, dheere-dheere SIP/tranches mein dekhein.",
+                "भाव लगभग सही कीमत के पास है। आगे का रिटर्न मुनाफा बढ़ने पर निर्भर करेगा; एक साथ के बजाय किस्तों में निवेश विचारें।",
+                "ભાવ લગભગ યોગ્ય કિંમત પાસે છે. આગળનું વળતર નફાની વૃદ્ધિ પર આધાર રાખશે; એકસાથે બદલે હપ્તેથી રોકાણ વિચારો."
+              )
+            : pick4(
+                lang,
+                "Trading above Base fair value (negative Margin of Safety). High expectations are priced in — any growth miss can pull the price down; wait for dips or higher profit delivery.",
+                "Abhi price Base DCF se mehenga hai. Iska asar yeh hota hai ki agar ek quarter result kamzor aaya toh share gir sakta hai — dips ka intezaar karein.",
+                "अभी कीमत उचित मूल्य से महंगी है। इसका असर यह होता है कि किसी भी तिमाही में मुनाफा घटने पर शेयर तेजी से गिर सकता है — गिरावट का इंतजार बेहतर है।",
+                "હાલનો ભાવ યોગ્ય મૂલ્ય કરતાં મોંઘો છે. તેની અસર એ થાય છે કે પરિણામ નબળું આવે તો શેર ઝડપથી ઘટી શકે છે — ભાવ ઘટાડાની રાહ જોવી વધુ સલામત છે."
+              )}
         </div>
 
         {/* Visual DCF Diagrams */}

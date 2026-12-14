@@ -44,7 +44,7 @@ import {
 } from "recharts";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
-import { pickBi } from "@/lib/i18n";
+import { pick4, pickBi } from "@/lib/i18n";
 import { DcfValuationPanel } from "./DcfValuationPanel";
 import { AiResearchPanel } from "./AiResearchPanel";
 import { CompanyLogo } from "./CompanyLogo";
@@ -203,7 +203,7 @@ export function StockDetailTerminal({
         method: "POST",
         body: JSON.stringify({ symbol: data.company.symbol, exchange: data.company.exchange }),
       }, token);
-      setWatchlistMsg(lang === "hi" ? "Saved!" : "Saved!");
+      setWatchlistMsg(pick4(lang, "Saved!", "Saved!", "सेव हो गया!", "સેવ થઈ ગયું!"));
       setTimeout(() => setWatchlistMsg(""), 2500);
     } catch (err: any) {
       setWatchlistMsg(err?.message || "Failed");
@@ -214,7 +214,13 @@ export function StockDetailTerminal({
     return (
       <div className="rounded-2xl border p-12 text-center" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="text-sm animate-pulse" style={{ color: "var(--text-muted)" }}>
-          {lang === "hi" ? `${symbol} ka complete analysis load ho raha hai...` : `Loading full equity research for ${symbol}...`}
+          {pick4(
+            lang,
+            `Loading full equity research for ${symbol}...`,
+            `${symbol} ka complete analysis load ho raha hai...`,
+            `${symbol} का पूरा विश्लेषण लोड हो रहा है...`,
+            `${symbol} નું સંપૂર્ણ વિશ્લેષણ લોડ થઈ રહ્યું છે...`
+          )}
         </div>
       </div>
     );
@@ -229,7 +235,7 @@ export function StockDetailTerminal({
           onClick={() => setReloadTick((n) => n + 1)}
           className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:opacity-90 transition"
         >
-          {lang === "hi" ? "Dobara Try Karein" : "Retry"}
+          {pick4(lang, "Retry", "Dobara Try Karein", "पुनः प्रयास करें", "ફરી પ્રયાસ કરો")}
         </button>
       </div>
     );
@@ -291,31 +297,44 @@ export function StockDetailTerminal({
   const fairVal = dcf.intrinsic_value_per_share ?? dcf.base_value ?? null;
   const mosPct = dcf.margin_of_safety_pct ?? null;
   const stance = ai_report?.investment_stance || "WATCHLIST";
-  const topStanceMap: Record<string, { badgeCls: string; headlineEn: string; headlineHi: string }> = {
+  const topStanceMap: Record<
+    string,
+    { badgeCls: string; headlineEn: string; headlineHi: string; headlineHindi: string; headlineGu: string }
+  > = {
     "BUY CANDIDATE": {
       badgeCls: "bg-emerald-500/15 text-emerald-600 border-emerald-500/30",
       headlineEn: "YES — Strong Buy Candidate (Good Quality + Attractive/Fair Value)",
       headlineHi: "HAAN — Kharidne ke liye achha stock hai (Fundamentals strong hain aur price sahi hai)",
+      headlineHindi: "हाँ — खरीदने के लिए अच्छा शेयर (मजबूत बिजनेस और सही कीमत)",
+      headlineGu: "હા — ખરીદવા માટે સારો શેર (મજબૂત બિઝનેસ અને યોગ્ય ભાવ)",
     },
     "WAIT FOR BETTER VALUATION": {
       badgeCls: "bg-amber-500/15 text-amber-600 border-amber-500/30",
       headlineEn: "HOLD / WAIT — Good Business, Wait for Lower Price Before Buying",
       headlineHi: "RUKEN / INTEZAAR KAREIN — Company achhi hai, par abhi price mehenga hai; girawat par dekhein",
+      headlineHindi: "रुकें / इंतजार करें — कंपनी अच्छी है, पर अभी भाव महंगा है; गिरावट पर विचार करें",
+      headlineGu: "રાહ જુઓ — કંપની સારી છે, પણ હાલમાં ભાવ મોંઘો છે; ભાવ ઘટે ત્યારે વિચારો",
     },
     WATCHLIST: {
       badgeCls: "bg-indigo-500/15 text-indigo-600 border-indigo-500/30",
       headlineEn: "WATCHLIST — Decent Fundamentals; Track Next Quarterly Results",
       headlineHi: "WATCHLIST — Company theek hai; kharidne se pehle agle quarterly nateeje track karein",
+      headlineHindi: "वॉचलिस्ट — कंपनी ठीक है; निवेश से पहले अगले तिमाही नतीजे जरूर देखें",
+      headlineGu: "વોચલિસ્ટ — કંપની ઠીક છે; રોકાણ પહેલાં આગામી ત્રિમાસિક પરિણામ જુઓ",
     },
     "AVOID / HIGH RISK": {
       badgeCls: "bg-rose-500/15 text-rose-600 border-rose-500/30",
       headlineEn: "NO / AVOID — Elevated Financial, Debt or Governance Risk",
       headlineHi: "NAHI / BACHEIN — High risk dikh raha hai (karz, loss ya red flags); abhi door rahein",
+      headlineHindi: "नहीं / बचें — ज्यादा कर्ज, घाटे या चेतावनी संकेतों के कारण अभी दूर रहें",
+      headlineGu: "ના / દૂર રહો — વધુ દેવું, નુકસાન કે જોખમના સંકેતોને કારણે અત્યારે દૂર રહો",
     },
     "INSUFFICIENT DATA": {
       badgeCls: "bg-slate-500/15 text-slate-500 border-slate-500/30",
       headlineEn: "WAIT — Complete Financial Data Not Yet Available",
       headlineHi: "ABHI DATA POORA NAHI HAI — Poori jankari aane par hi decision lein",
+      headlineHindi: "डेटा अधूरा है — पूरी वित्तीय जानकारी आने पर ही निर्णय लें",
+      headlineGu: "ડેટા અધૂરો છે — પૂરી માહિતી આવ્યા પછી જ નિર્ણય લો",
     },
   };
   const topVerdict = topStanceMap[stance] || topStanceMap.WATCHLIST;
@@ -396,7 +415,7 @@ export function StockDetailTerminal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
-                  {lang === "hi" ? "Data Providers Matched:" : "Multi-Provider Match:"}
+                  {pick4(lang, "Multi-Provider Match:", "Data Providers Matched:", "डेटा स्रोत मिलान:", "ડેટા સ્ત્રોત મેચ:")}
                 </span>
                 {(prov.provider_match.providers_active || []).map((pName: string) => (
                   <span
@@ -528,10 +547,10 @@ export function StockDetailTerminal({
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)" }}>
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{lang === "hi" ? "Company Keemat & Share" : "Market Cap & Price"}</div>
+            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "Market Cap & Price", "Company Keemat & Share", "कंपनी का आकार व भाव", "કંપનીનું કદ અને ભાવ")}</div>
             <div className="text-xl font-bold tabular-nums">{formatCr(ratios.market_cap_cr)}</div>
             <div className="text-xs text-white/95 tabular-nums">{formatINR(company.current_price)} ({formatPct(company.daily_change_pct)})</div>
-            <div className="text-[11px] text-white/80">{lang === "hi" ? "Kul market value" : "Total market size"}</div>
+            <div className="text-[11px] text-white/80">{pick4(lang, "Total market size", "Kul market value", "कंपनी का कुल बाजार मूल्य", "કુલ બજાર મૂલ્ય")}</div>
           </div>
           <div className="w-16 h-12 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
@@ -544,12 +563,12 @@ export function StockDetailTerminal({
 
         <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #10b981 0%, #059669 100%)" }}>
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{lang === "hi" ? "Paise Par Return (ROE/ROCE)" : "ROE & ROCE"}</div>
+            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "ROE & ROCE", "Paise Par Return (ROE/ROCE)", "पूंजी पर मुनाफा (ROE/ROCE)", "મૂડી પર વળતર (ROE/ROCE)")}</div>
             <div className="text-xl font-bold tabular-nums">
               {fmtUnit(ratios.roe_pct, "%")} <span className="text-sm font-normal text-white/80">/ {fmtUnit(ratios.roce_pct, "%")}</span>
             </div>
             <div className="text-xs text-white/95">OPM: {fmtUnit(ratios.opm_pct, "%")}</div>
-            <div className="text-[11px] text-white/80">{lang === "hi" ? "Har ₹100 par munafa" : "Capital efficiency"}</div>
+            <div className="text-[11px] text-white/80">{pick4(lang, "Capital efficiency", "Har ₹100 par munafa", "निवेश की गई पूंजी पर कमाई", "રોકેલી મૂડી પર કમાણી")}</div>
           </div>
           <div className="w-16 h-12 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
@@ -562,19 +581,19 @@ export function StockDetailTerminal({
 
         <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)" }}>
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{lang === "hi" ? "Sasta Ya Mehenga (DCF)" : "Valuation & DCF"}</div>
+            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "Valuation & DCF", "Sasta Ya Mehenga (DCF)", "सस्ता या महंगा (DCF)", "સસ્તું કે મોંઘું (DCF)")}</div>
             <div className="text-xl font-bold tabular-nums">P/E {fmtUnit(ratios.pe_ratio, "x")}</div>
-            <div className="text-xs text-white/95 tabular-nums">{lang === "hi" ? "Asli Value:" : "DCF Base:"} {formatINR(valuation.dcf.base_value, 0)}</div>
+            <div className="text-xs text-white/95 tabular-nums">{pick4(lang, "DCF Base:", "Asli Value:", "अनुमानित मूल्य:", "યોગ્ય મૂલ્ય:")} {formatINR(valuation.dcf.base_value, 0)}</div>
             <div className="text-[11px] text-white/85">{valuation.valuation_status}</div>
           </div>
         </div>
 
         <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)" }}>
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{lang === "hi" ? "Overall Mazbooti Score" : "Fundamental Score"}</div>
+            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "Fundamental Score", "Overall Mazbooti Score", "मजबूती स्कोर (Score)", "મજબૂતી સ્કોર (Score)")}</div>
             <div className="text-xl font-bold tabular-nums">{score.overall_score} / 100</div>
             <div className="text-xs font-semibold text-white/95">{ai_report.investment_stance}</div>
-            <div className="text-[11px] text-white/80">{lang === "hi" ? "100 mein se health score" : "Quality + valuation check"}</div>
+            <div className="text-[11px] text-white/80">{pick4(lang, "Quality + valuation check", "100 mein se health score", "गुणवत्ता और कीमत का कुल स्कोर", "ગુણવત્તા અને ભાવનો કુલ સ્કોર")}</div>
           </div>
           <div className="bg-white/20 rounded-full p-1">
             <ScoreRing score={score.overall_score} size={44} />
@@ -598,7 +617,7 @@ export function StockDetailTerminal({
               <div>
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600">
                   <Bot className="w-4 h-4" />
-                  <span>{lang === "hi" ? "AI Equity Research Conclusion — Kharidna Chahiye Ya Nahi?" : "AI Equity Research Conclusion — Buy or Not?"}</span>
+                  <span>{pick4(lang, "AI Equity Research Conclusion — Buy or Not?", "AI Equity Research Conclusion — Kharidna Chahiye Ya Nahi?", "AI रिसर्च निष्कर्ष — खरीदें या नहीं?", "AI રિસર્ચ નિષ્કર્ષ — ખરીદવું કે નહીં?")}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1.5">
                   <span className={`px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wide ${topVerdict.badgeCls}`}>
@@ -619,25 +638,25 @@ export function StockDetailTerminal({
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold transition hover:opacity-90 shrink-0"
                 style={{ background: "var(--accent)", color: "#ffffff" }}
               >
-                {lang === "hi" ? "Poora AI Report ↓" : "Full AI Report ↓"}
+                {pick4(lang, "Full AI Report ↓", "Poora AI Report ↓", "पूरी AI रिपोर्ट ↓", "સંપૂર્ણ AI રિપોર્ટ ↓")}
               </button>
             </div>
 
             <div className={`rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${topVerdict.badgeCls}`}>
-              {lang === "hi" ? topVerdict.headlineHi : topVerdict.headlineEn}
+              {pick4(lang, topVerdict.headlineEn, topVerdict.headlineHi, topVerdict.headlineHindi, topVerdict.headlineGu)}
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
               <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Abhi Ka Price" : "Current Price"}</div>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Current Price", "Abhi Ka Price", "मौजूदा भाव", "હાલનો ભાવ")}</div>
                 <div className="text-sm font-bold mt-0.5">{formatINR(company.current_price)}</div>
               </div>
               <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Sahi Price (Fair Value)" : "Fair Value (DCF)"}</div>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Fair Value (DCF)", "Sahi Price (Fair Value)", "अनुमानित उचित मूल्य", "યોગ્ય અંદાજિત મૂલ્ય")}</div>
                 <div className="text-sm font-bold mt-0.5">{fairVal != null ? formatINR(fairVal, 0) : "N/A"}</div>
               </div>
               <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Sasta / Mehenga" : "Margin of Safety"}</div>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Margin of Safety", "Sasta / Mehenga", "सस्ता / महंगा अंतर", "સસ્તું / મોંઘું અંતર")}</div>
                 <div className={`text-sm font-bold mt-0.5 ${mosPct != null && mosPct >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
                   {mosPct != null ? `${mosPct > 0 ? "+" : ""}${mosPct}%` : "N/A"}
                 </div>
@@ -648,7 +667,7 @@ export function StockDetailTerminal({
               <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-bold text-emerald-600 uppercase">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{lang === "hi" ? "Kyun Kharidein (Positives)" : "Why Consider Buying"}</span>
+                  <span>{pick4(lang, "Why Consider Buying", "Kyun Kharidein (Positives)", "क्यों खरीदें (मजबूत पक्ष)", "કેમ ખરીદવું (મજબૂત પાસાં)")}</span>
                 </div>
                 <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                   {((ai_report.why_consider_buying as any)?.[lang] || ai_report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).slice(0, 2).map((pt: string, i: number) => (
@@ -659,7 +678,7 @@ export function StockDetailTerminal({
               <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3 space-y-1.5">
                 <div className="flex items-center gap-1.5 font-bold text-rose-500 uppercase">
                   <XCircle className="w-3.5 h-3.5" />
-                  <span>{lang === "hi" ? "Kyun Bachein (Risks)" : "Why Not / Risks"}</span>
+                  <span>{pick4(lang, "Why Not / Risks", "Kyun Bachein (Risks)", "क्यों बचें (जोखिम)", "કેમ બચવું (જોખમો)")}</span>
                 </div>
                 <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                   {((ai_report.why_not_buy as any)?.[lang] || ai_report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).slice(0, 2).map((pt: string, i: number) => (
@@ -675,12 +694,16 @@ export function StockDetailTerminal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold">
-                  {lang === "hi" ? "Har Saal Kitna Profit Deti Hai?" : "Every Year Profit (Simple View)"}
+                  {pick4(lang, "Every Year Profit (Simple View)", "Har Saal Kitna Profit Deti Hai?", "कंपनी हर साल कितना मुनाफा कमाती है?", "કંપની દર વર્ષે કેટલો નફો કમાય છે?")}
                 </h2>
                 <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-                  {lang === "hi"
-                    ? "Company har saal kitni bikri (Sales) aur kitna asli munafa (Net Profit) kamati hai"
-                    : "Annual Sales vs Net Profit earned by the company each year"}
+                  {pick4(
+                    lang,
+                    "Annual Sales vs Net Profit earned by the company each year",
+                    "Company har saal kitni bikri (Sales) aur kitna asli munafa (Net Profit) kamati hai",
+                    "हर साल कंपनी की कुल बिक्री (Sales) और असली शुद्ध मुनाफा (Net Profit)",
+                    "દર વર્ષે કંપનીનું કુલ વેચાણ (Sales) અને અસલી ચોખ્ખો નફો (Net Profit)"
+                  )}
                 </p>
               </div>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
@@ -690,27 +713,33 @@ export function StockDetailTerminal({
 
             {latestYr && (
               <div className="rounded-xl border px-3 py-2 text-xs leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
-                {lang === "hi" ? (
+                {lang === "hindi" ? (
+                  <>
+                    <strong>{latestYr.period}</strong> में कंपनी ने{" "}
+                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>{formatCr(latestYr.net_profit)}</strong>{" "}
+                    शुद्ध मुनाफा कमाया ({firstYr?.period}: {formatCr(firstYr?.net_profit)})।{" "}
+                    {latestYr.per100 != null && <span>हर ₹100 की बिक्री पर <strong>₹{latestYr.per100}</strong> मुनाफा बचा।</span>}
+                  </>
+                ) : lang === "gu" ? (
+                  <>
+                    <strong>{latestYr.period}</strong> માં કંપનીએ{" "}
+                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>{formatCr(latestYr.net_profit)}</strong>{" "}
+                    ચોખ્ખો નફો કમાયો ({firstYr?.period}: {formatCr(firstYr?.net_profit)}).{" "}
+                    {latestYr.per100 != null && <span>દર ₹100 ના વેચાણ પર <strong>₹{latestYr.per100}</strong> નફો બચ્યો.</span>}
+                  </>
+                ) : lang === "hi" ? (
                   <>
                     <strong>{latestYr.period}</strong> mein company ne{" "}
-                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>
-                      {formatCr(latestYr.net_profit)}
-                    </strong>{" "}
+                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>{formatCr(latestYr.net_profit)}</strong>{" "}
                     asli profit kamaya ({firstYr?.period}: {formatCr(firstYr?.net_profit)}).{" "}
-                    {latestYr.per100 != null && (
-                      <span>Har ₹100 ki kamai par <strong>₹{latestYr.per100}</strong> profit bacha.</span>
-                    )}
+                    {latestYr.per100 != null && <span>Har ₹100 ki kamai par <strong>₹{latestYr.per100}</strong> profit bacha.</span>}
                   </>
                 ) : (
                   <>
                     In <strong>{latestYr.period}</strong>, the company earned{" "}
-                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>
-                      {formatCr(latestYr.net_profit)}
-                    </strong>{" "}
+                    <strong className={latestYr.net_profit >= 0 ? "text-emerald-600" : "text-rose-500"}>{formatCr(latestYr.net_profit)}</strong>{" "}
                     net profit ({profitGrewOverall ? "up" : "vs"} {firstYr?.period}: {formatCr(firstYr?.net_profit)}).{" "}
-                    {latestYr.per100 != null && (
-                      <span>Keeps <strong>₹{latestYr.per100}</strong> profit per ₹100 of sales.</span>
-                    )}
+                    {latestYr.per100 != null && <span>Keeps <strong>₹{latestYr.per100}</strong> profit per ₹100 of sales.</span>}
                   </>
                 )}
               </div>
@@ -728,7 +757,7 @@ export function StockDetailTerminal({
                           {yr.period}
                         </span>
                         <span className="truncate" style={{ color: "var(--text-muted)" }}>
-                          {lang === "hi" ? "Bikri:" : "Sales:"} {yr.revenue != null ? `₹${yr.revenue.toLocaleString("en-IN")} Cr` : "N/A"}
+                          {pick4(lang, "Sales:", "Bikri:", "बिक्री:", "વેચાણ:")} {yr.revenue != null ? `₹${yr.revenue.toLocaleString("en-IN")} Cr` : "N/A"}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -768,7 +797,7 @@ export function StockDetailTerminal({
           {/* Score Card + Radar Chart (5 cols) */}
           <div className="lg:col-span-5 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">{lang === "hi" ? "Company Score Breakdown (100 Mein Se)" : "Fundamental Score Breakdown"}</h2>
+              <h2 className="text-sm font-bold">{pick4(lang, "Fundamental Score Breakdown", "Company Score Breakdown (100 Mein Se)", "फंडामेंटल स्कोर विश्लेषण (100 में से)", "ફંડામેન્ટલ સ્કોર વિશ્લેષણ (100 માંથી)")}</h2>
               <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 font-semibold">
                 {score.data_coverage_pct}% coverage · {score.confidence_level}
               </span>
@@ -838,64 +867,80 @@ export function StockDetailTerminal({
                     val: ratios.pe_ratio ? `${ratios.pe_ratio}x` : "N/A",
                     hintEn: "Price per ₹1 profit",
                     hintHi: "₹1 kamane ka daam",
+                    hintHindi: "₹1 कमाई के लिए कीमत",
+                    hintGu: "₹1 કમાણી માટે ભાવ",
                   },
                   {
                     label: "P/B Ratio",
                     val: ratios.pb_ratio ? `${ratios.pb_ratio}x` : "N/A",
                     hintEn: "Price vs Book Value",
                     hintHi: "Sampatti se kitna mehenga",
+                    hintHindi: "असली संपत्ति से कीमत की तुलना",
+                    hintGu: "અસલી મિલકત સાથે ભાવની સરખામણી",
                   },
                   {
                     label: "ROE",
                     val: ratios.roe_pct !== null ? `${ratios.roe_pct}%` : "N/A",
                     hintEn: "Return on equity",
                     hintHi: "Shareholders paise par munafa",
+                    hintHindi: "शेयरधारकों के पैसे पर मुनाफा",
+                    hintGu: "શેરધારકોના પૈસા પર નફો",
                   },
                   {
                     label: "ROCE",
                     val: ratios.roce_pct !== null ? `${ratios.roce_pct}%` : "N/A",
                     hintEn: "Total capital return",
                     hintHi: "Kul poonji par return",
+                    hintHindi: "कुल पूंजी पर सालाना रिटर्न",
+                    hintGu: "કુલ મૂડી પર વાર્ષિક વળતર",
                   },
                   {
                     label: "Debt / Equity",
                     val: ratios.debt_to_equity !== null ? `${ratios.debt_to_equity}x` : "N/A",
                     hintEn: "Lower (<1x) is safer",
                     hintHi: "Karz (<1x safe maana jata hai)",
+                    hintHindi: "कर्ज (<1x सुरक्षित माना जाता है)",
+                    hintGu: "દેવું (<1x સુરક્ષિત ગણાય)",
                   },
                   {
                     label: "Sales CAGR",
                     val: fundamentals.cagrs.revenue_5y !== null ? `${fundamentals.cagrs.revenue_5y}% (5Y)` : fundamentals.cagrs.revenue_3y !== null ? `${fundamentals.cagrs.revenue_3y}% (3Y)` : "N/A",
                     hintEn: "Annual revenue growth",
                     hintHi: "Har saal bikri badhne ki speed",
+                    hintHindi: "हर साल बिक्री बढ़ने की रफ्तार",
+                    hintGu: "દર વર્ષે વેચાણ વધવાની ઝડપ",
                   },
                   {
                     label: "Profit CAGR",
                     val: fundamentals.cagrs.profit_5y !== null ? `${fundamentals.cagrs.profit_5y}% (5Y)` : fundamentals.cagrs.profit_3y !== null ? `${fundamentals.cagrs.profit_3y}% (3Y)` : "N/A",
                     hintEn: "Annual profit growth",
                     hintHi: "Har saal profit badhne ki speed",
+                    hintHindi: "हर साल मुनाफा बढ़ने की रफ्तार",
+                    hintGu: "દર વર્ષે નફો વધવાની ઝડપ",
                   },
                   {
                     label: "Div. Yield",
                     val: ratios.dividend_yield_pct !== null ? `${ratios.dividend_yield_pct}%` : "N/A",
                     hintEn: "Yearly cash dividend",
                     hintHi: "Saalana cash dividend %",
+                    hintHindi: "सालाना नकद डिविडेंड %",
+                    hintGu: "વાર્ષિક રોકડ ડિવિડન્ડ %",
                   },
                 ].map((m) => (
                   <div key={m.label} className="rounded-lg border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                     <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>{m.label}</div>
                     <div className="text-sm font-bold mt-0.5">{m.val}</div>
                     <div className="text-[11px] mt-0.5 leading-tight" style={{ color: "var(--text-muted)" }}>
-                      {lang === "hi" ? m.hintHi : m.hintEn}
+                      {pick4(lang, m.hintEn, m.hintHi, m.hintHindi, m.hintGu)}
                     </div>
                   </div>
                 ))}
               </div>
 
               <div className="space-y-2 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                <p><strong style={{ color: "var(--text-primary)" }}>{lang === "hi" ? "Business:" : "Overview:"}</strong> {pickBi(lang, company.about)}</p>
-                <p><strong style={{ color: "var(--text-primary)" }}>{lang === "hi" ? "Model:" : "Model:"}</strong> {pickBi(lang, company.business_model)}</p>
-                <p><strong style={{ color: "var(--text-primary)" }}>Moat:</strong> {pickBi(lang, company.moat)}</p>
+                <p><strong style={{ color: "var(--text-primary)" }}>{pick4(lang, "Overview:", "Business:", "बिजनेस परिचय:", "બિઝનેસ પરિચય:")}</strong> {pickBi(lang, company.about)}</p>
+                <p><strong style={{ color: "var(--text-primary)" }}>{pick4(lang, "Model:", "Model:", "कमाई का मॉडल:", "કમાણીનું મોડલ:")}</strong> {pickBi(lang, company.business_model)}</p>
+                <p><strong style={{ color: "var(--text-primary)" }}>{pick4(lang, "Moat:", "Moat:", "मुख्य ताकत (Moat):", "મુખ્ય તાકાત (Moat):")}</strong> {pickBi(lang, company.moat)}</p>
               </div>
             </div>
 
@@ -904,7 +949,7 @@ export function StockDetailTerminal({
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 mb-2 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{lang === "hi" ? "Pros / Positive Points" : "Pros (Why Consider)"}</span>
+                  <span>{pick4(lang, "Pros (Why Consider)", "Pros / Positive Points", "मजबूत पक्ष (अच्छी बातें)", "મજબૂત પાસાં (સારી બાબતો)")}</span>
                 </h3>
                 <ul className="space-y-1.5 text-xs">
                   {((ai_report.why_consider_buying as any)?.[lang] || ai_report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).map((b: string, i: number) => (
@@ -915,7 +960,7 @@ export function StockDetailTerminal({
               <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2 flex items-center gap-1.5">
                   <AlertOctagon className="w-4 h-4" />
-                  <span>{lang === "hi" ? "Cons / Key Risks" : "Cons (Risks & Cautions)"}</span>
+                  <span>{pick4(lang, "Cons (Risks & Cautions)", "Cons / Key Risks", "कमजोरियां व जोखिम (सावधानी)", "નબળાઈઓ અને જોખમો")}</span>
                 </h3>
                 <ul className="space-y-1.5 text-xs">
                   {((ai_report.why_not_buy as any)?.[lang] || ai_report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).map((w: string, i: number) => (
@@ -934,12 +979,16 @@ export function StockDetailTerminal({
           <div className="rounded-xl border p-5 shadow-xs space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <h2 className="text-sm font-bold flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-indigo-600" />
-              <span>{lang === "hi" ? "Historical Growth aur Aage ke Scenarios" : "Historical Growth & Scenarios"}</span>
+              <span>{pick4(lang, "Historical Growth & Scenarios", "Historical Growth aur Aage ke Scenarios", "पिछली ग्रोथ और भविष्य के अनुमान", "અગાઉની વૃદ્ધિ અને ભવિષ્યના અંદાજો")}</span>
             </h2>
             <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "CAGR ka matlab har saal average kitne % se bikri aur profit badha hai."
-                : "CAGR shows the average yearly compounding rate of sales, profit, and EPS."}
+              {pick4(
+                lang,
+                "CAGR shows the average yearly compounding rate of sales, profit, and EPS. Faster consistent growth drives long-term share value.",
+                "CAGR ka matlab har saal average kitne % se bikri aur profit badha hai. Lagatar growth share price badhne ka main engine hota hai.",
+                "CAGR बताता है कि बिक्री और मुनाफा हर साल औसतन किस रफ्तार से बढ़ा। लगातार तेज वृद्धि से शेयर की कीमत को सहारा मिलता है।",
+                "CAGR બતાવે છે કે વેચાણ અને નફો દર વર્ષે સરેરાશ કેટલી ઝડપે વધ્યો. સતત વૃદ્ધિ શેરના ભાવ વધવાનું મુખ્ય કારણ બને છે."
+              )}
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
               <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
@@ -999,7 +1048,7 @@ export function StockDetailTerminal({
               {growth.scenarios.map((sc: any) => (
                 <div key={sc.name} className="text-xs rounded-lg p-2.5" style={{ background: "var(--bg-elevated)" }}>
                   <div className="flex justify-between font-semibold">
-                    <span>{lang === "hi" ? sc.name_hi : sc.name}</span>
+                    <span>{lang === "en" ? sc.name : pick4(lang, sc.name, sc.name_hi, sc.name_hi, sc.name_hi)}</span>
                     <span className="text-indigo-600">Rev {sc.projected_revenue_cagr_pct}% · PAT {sc.projected_profit_cagr_pct}%</span>
                   </div>
                   <p className="mt-0.5 text-xs" style={{ color: "var(--text-muted)" }}>{pickBi(lang, sc.assumptions)}</p>
@@ -1011,10 +1060,10 @@ export function StockDetailTerminal({
           <div className="rounded-xl border p-5 shadow-xs lg:col-span-2" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h3 className="text-sm font-bold">
-                {lang === "hi" ? "Sales, Net Profit aur Profit Margin (OPM %) Trend" : "Revenue, Net Profit & OPM Trend"}
+                {pick4(lang, "Revenue, Net Profit & OPM Trend", "Sales, Net Profit aur Profit Margin (OPM %) Trend", "बिक्री, शुद्ध मुनाफा और ऑपरेटिंग मार्जिन (OPM %) ट्रेंड", "વેચાણ, ચોખ્ખો નફો અને ઓપરેટિંગ માર્જિન (OPM %) ટ્રેન્ડ")}
               </h3>
               <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                {lang === "hi" ? "OPM % = ₹100 bikri par operating munafa" : "OPM % = operating margin per ₹100 sales"}
+                {pick4(lang, "OPM % = operating margin per ₹100 sales", "OPM % = ₹100 bikri par operating munafa", "OPM % = ₹100 की बिक्री पर कामकाजी मुनाफा", "OPM % = ₹100 ના વેચાણ પર કામકાજી નફો")}
               </span>
             </div>
             <div className="h-72">
@@ -1057,7 +1106,7 @@ export function StockDetailTerminal({
             {red_flags.length === 0 ? (
               <div className="flex items-center gap-2 text-xs text-emerald-600 font-medium">
                 <CheckCircle2 className="w-4 h-4" />
-                <span>{lang === "hi" ? "Koi bada red flag nahi mila." : "No automated financial or governance red flags triggered."}</span>
+                <span>{pick4(lang, "No automated financial or governance red flags triggered.", "Koi bada red flag nahi mila.", "कोई बड़ा वित्तीय या गवर्नेंस खतरा नहीं मिला।", "કોઈ મોટો નાણાકીય કે ગવર્નન્સ ખતરો દેખાયો નથી.")}</span>
               </div>
             ) : (
               <div className="space-y-2">
@@ -1080,12 +1129,12 @@ export function StockDetailTerminal({
       <section id="sec-statements" className="scroll-mt-32 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold mr-2">{lang === "hi" ? "Financial Statements (Poora Hisaab)" : "Financial Statements"}</h2>
+            <h2 className="text-sm font-bold mr-2">{pick4(lang, "Financial Statements", "Financial Statements (Poora Hisaab)", "वित्तीय विवरण (पूरा हिसाब-किताब)", "નાણાકીય વિગતો (પૂરો હિસાબ)")}</h2>
             {[
-              { key: "annual_pnl", label: lang === "hi" ? "Annual P&L (Salana)" : "Annual P&L" },
-              { key: "quarterly_pnl", label: lang === "hi" ? "Quarterly (Timaahi)" : "Quarterly P&L" },
-              { key: "balance_sheet", label: lang === "hi" ? "Balance Sheet (Karz & Asset)" : "Balance Sheet" },
-              { key: "cash_flow", label: lang === "hi" ? "Cash Flow (Asli Cash)" : "Cash Flow" },
+              { key: "annual_pnl", label: pick4(lang, "Annual P&L", "Annual P&L (Salana)", "सालाना P&L", "વાર્ષિક P&L") },
+              { key: "quarterly_pnl", label: pick4(lang, "Quarterly P&L", "Quarterly (Timaahi)", "तिमाही नतीजे", "ત્રિમાસિક પરિણામ") },
+              { key: "balance_sheet", label: pick4(lang, "Balance Sheet", "Balance Sheet (Karz & Asset)", "बैलेंस शीट (कर्ज व संपत्ति)", "બેલેન્સ શીટ (દેવું અને મિલકત)") },
+              { key: "cash_flow", label: pick4(lang, "Cash Flow", "Cash Flow (Asli Cash)", "कैश फ्लो (असली नकदी)", "કેશ ફ્લો (અસલી રોકડ)") },
             ].map((s) => (
               <button
                 key={s.key}
@@ -1106,9 +1155,13 @@ export function StockDetailTerminal({
 
         {fundamentals[statementView].length === 0 ? (
           <div className="rounded-lg border border-dashed p-6 text-center text-sm" style={{ borderColor: "var(--border-strong)", color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Is statement ke liye data provider feed mein periods available nahi hain; Annual statements dekhein."
-              : "No reporting periods are currently returned by the market feed for this statement view; please check Annual P&L."}
+            {pick4(
+              lang,
+              "No reporting periods are currently returned by the market feed for this statement view; please check Annual P&L.",
+              "Is statement ke liye data provider feed mein periods available nahi hain; Annual statements dekhein.",
+              "इस विवरण के लिए अभी डेटा फीड में अवधि उपलब्ध नहीं है; कृपया सालाना P&L देखें।",
+              "આ વિગત માટે હાલમાં ડેટા ફીડમાં સમયગાળો ઉપલબ્ધ નથી; કૃપા કરીને વાર્ષિક P&L જુઓ."
+            )}
           </div>
         ) : (
         <div className="overflow-x-auto">
@@ -1196,12 +1249,22 @@ export function StockDetailTerminal({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold">
-              {lang === "hi" ? "Financial Ratios — Simple Matlab aur Kyun Zaroori Hai" : "Financial Ratios & Sector Benchmarks"}
+              {pick4(
+                lang,
+                "Financial Ratios — Meaning, Effect & What To Do",
+                "Financial Ratios — Matlab, Asar aur Ab Kya Karein",
+                "वित्तीय अनुपात (Ratios) — मतलब, असर और क्या करें",
+                "નાણાકીય રેશિયો (Ratios) — અર્થ, અસર અને શું કરવું"
+              )}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "Sirf numbers nahi — har ratio ka aasaan matlab, sector se tulna aur good/bad status yahan samjhaya gaya hai."
-                : "Plain-language explanation, why each ratio matters, sector comparison, and favourable/concerning status."}
+              {pick4(
+                lang,
+                "Not just numbers: every ratio card explains what it means, what effect it creates on returns/risk, and what action to watch.",
+                "Sirf numbers nahi — har ratio ka aasaan matlab, uska asar aur aapko kya dekhna chahiye sab yahan samjhaya gaya hai.",
+                "केवल संख्याएं नहीं — हर अनुपात का सरल अर्थ, उसका असर और निवेशक को क्या देखना चाहिए सब यहाँ समझाया गया है।",
+                "માત્ર આંકડા નહીં — દરેક રેશિયોનો સરળ અર્થ, તેની અસર અને રોકાણકારે શું જોવું જોઈએ તે અહીં સમજાવ્યું છે."
+              )}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -1227,12 +1290,14 @@ export function StockDetailTerminal({
             .filter((r: any) => ratioCategory === "All" || r.category === ratioCategory)
             .map((r: any) => {
               const validTrend = (r.historical_trend || []).filter((p: any) => p.value !== null && p.value !== undefined);
-              const statusHiMap: Record<string, string> = {
-                favourable: "ACHHA (Strong)",
-                concerning: "CHINTA (Weak)",
-                neutral: "THEEK (Normal)",
-                not_applicable: "N/A",
-              };
+              const statusText =
+                r.status === "favourable"
+                  ? pick4(lang, "Favourable", "ACHHA (Strong)", "अच्छा (मजबूत)", "સારું (મજબૂત)")
+                  : r.status === "concerning"
+                  ? pick4(lang, "Concerning", "CHINTA (Weak)", "चिंताजनक (कमजोर)", "ચિંતાજનક (નબળું)")
+                  : r.status === "not_applicable"
+                  ? "N/A"
+                  : pick4(lang, "Neutral", "THEEK (Normal)", "सामान्य", "સામાન્ય");
               return (
                 <div key={r.key} className="rounded-xl border p-4 shadow-xs space-y-2.5 flex flex-col justify-between" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
                   <div className="flex items-start justify-between gap-2">
@@ -1255,7 +1320,7 @@ export function StockDetailTerminal({
                             : "bg-amber-500/15 text-amber-600"
                         }`}
                       >
-                        {lang === "hi" ? statusHiMap[r.status] || r.status : r.status.replace("_", " ")}
+                        {statusText}
                       </span>
                     </div>
                   </div>
@@ -1274,13 +1339,21 @@ export function StockDetailTerminal({
                     {r.formula}
                   </div>
                   <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
-                    <strong>{lang === "hi" ? "Kya Hai: " : "Meaning: "}</strong>
+                    <strong>{pick4(lang, "Meaning: ", "Kya Hai: ", "मतलब: ", "અર્થ: ")}</strong>
                     {pickBi(lang, r.explanation)}
                   </p>
                   {r.why_it_matters && (
                     <p className="text-xs leading-relaxed p-2 rounded-lg" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
-                      <strong>{lang === "hi" ? "Kyun Zaroori Hai: " : "Why It Matters: "}</strong>
+                      <strong>{pick4(lang, "Why It Matters: ", "Kyun Zaroori Hai: ", "क्यों जरूरी है: ", "કેમ જરૂરી છે: ")}</strong>
                       {pickBi(lang, r.why_it_matters)}
+                    </p>
+                  )}
+                  {r.what_to_do && (
+                    <p className="text-xs leading-relaxed p-2 rounded-lg border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)", color: "var(--text-secondary)" }}>
+                      <strong className="text-indigo-600">
+                        {pick4(lang, "Effect & What To Do: ", "Effect aur Kya Karein: ", "असर और क्या करें: ", "અસર અને શું કરવું: ")}
+                      </strong>
+                      {pickBi(lang, r.what_to_do)}
                     </p>
                   )}
                   <div className="text-xs pt-1.5 border-t" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
@@ -1297,12 +1370,22 @@ export function StockDetailTerminal({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold">
-              {lang === "hi" ? "Cash Flow Quality: Asli Cash vs Paper Profit" : "Cash Flow Quality: OCF vs Net Profit vs Free Cash Flow"}
+              {pick4(
+                lang,
+                "Cash Flow Quality: OCF vs Net Profit vs Free Cash Flow",
+                "Cash Flow Quality: Asli Cash vs Paper Profit",
+                "कैश फ्लो गुणवत्ता: असली नकदी बनाम कागजी मुनाफा",
+                "કેશ ફ્લો ગુણવત્તા: અસલી રોકડ વિરુદ્ધ કાગળ પરનો નફો"
+              )}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "OCF (Operating Cash Flow) dikhata hai ki company ko business se asli cash mila ya sirf paper profit hai. FCF woh cash hai jo naya CapEx lagane ke baad bachta hai."
-                : "Checks whether reported profits are backed by real operating cash (OCF) and surplus Free Cash Flow (FCF) after CapEx."}
+              {pick4(
+                lang,
+                "Checks whether reported profits are backed by real operating cash (OCF) and surplus Free Cash Flow (FCF) after CapEx.",
+                "OCF (Operating Cash Flow) dikhata hai ki company ko business se asli cash mila ya sirf paper profit hai. FCF woh cash hai jo naya CapEx lagane ke baad bachta hai.",
+                "OCF बताता है कि कंपनी को बिजनेस से असली नकदी मिली या सिर्फ कागजों में मुनाफा दिखा। अगर OCF लगातार Net Profit से कम रहे तो सावधान रहना चाहिए।",
+                "OCF બતાવે છે કે કંપનીને બિઝનેસમાંથી અસલી રોકડ મળી કે માત્ર કાગળ પર નફો દેખાયો. જો OCF સતત નફા કરતાં ઓછો રહે તો સાવચેત રહેવું જોઈએ."
+              )}
             </p>
           </div>
           <span className="text-xs px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-600 font-semibold tabular-nums">
@@ -1338,12 +1421,16 @@ export function StockDetailTerminal({
         <div className="rounded-xl border p-5 shadow-xs space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <h2 className="text-sm font-bold flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-indigo-600" />
-            <span>{lang === "hi" ? "Shareholding (Kisne Kitne Shares Rakhe Hain)" : "Shareholding Breakdown"}</span>
+            <span>{pick4(lang, "Shareholding Breakdown", "Shareholding (Kisne Kitne Shares Rakhe Hain)", "शेयरधारिता (किसके पास कितने शेयर)", "શેરહોલ્ડિંગ (કોની પાસે કેટલા શેર)")}</span>
           </h2>
           <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Promoter = company ke malik; FII/DII = bade foreign aur Indian mutual funds/institutions."
-              : "Promoter = founders/owners; FII/DII = institutional & mutual fund investors."}
+            {pick4(
+              lang,
+              "Promoter = founders/owners; FII/DII = institutional & mutual fund investors. Steady/rising institutional holding adds confidence.",
+              "Promoter = company ke malik; FII/DII = bade foreign aur Indian mutual funds/institutions.",
+              "प्रमोटर = कंपनी के मालिक; FII/DII = बड़े विदेशी और भारतीय म्यूचुअल फंड निवेशक।",
+              "પ્રમોટર = કંપનીના માલિકો; FII/DII = મોટા વિદેશી અને ભારતીય મ્યુચ્યુઅલ ફંડ રોકાણકારો."
+            )}
           </p>
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
@@ -1377,21 +1464,21 @@ export function StockDetailTerminal({
 
         <div className="rounded-xl border p-5 shadow-xs lg:col-span-2 space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold">{lang === "hi" ? "Management aur Corporate Governance Quality" : "Governance & Management Quality"}</h2>
+            <h2 className="text-sm font-bold">{pick4(lang, "Governance & Management Quality", "Management aur Corporate Governance Quality", "मैनेजमेंट और गवर्नेंस गुणवत्ता", "મેનેજમેન્ટ અને ગવર્નન્સ ગુણવત્તા")}</h2>
             <span className="px-3 py-1 rounded-md bg-indigo-500/15 text-indigo-600 text-xs font-bold">
               Score: {management.management_quality_score_100} / 100
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
-              <div style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Statutory Auditor (Hisaab Check Karne Wale)" : "Statutory Auditor"}</div>
+              <div style={{ color: "var(--text-muted)" }}>{pick4(lang, "Statutory Auditor", "Statutory Auditor (Hisaab Check Karne Wale)", "ऑडिटर (हिसाब जांचने वाले)", "ઓડિટર (હિસાબ તપાસનાર)")}</div>
               <div className="font-semibold mt-0.5">{management.governance.auditor}</div>
               <div className="mt-0.5 text-indigo-600 font-medium">{management.governance.auditor_opinion}</div>
             </div>
             <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
-              <div style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Promoter Pledge (Girvi) & Contingent Risk" : "Promoter Pledge & Contingent"}</div>
+              <div style={{ color: "var(--text-muted)" }}>{pick4(lang, "Promoter Pledge & Contingent", "Promoter Pledge (Girvi) & Contingent Risk", "प्रमोटर गिरवी शेयर व आकस्मिक जोखिम", "પ્રમોટર ગીરવે શેર અને આકસ્મિક જોખમ")}</div>
               <div className="font-semibold mt-0.5">Pledge: {management.shareholding.promoter_pledge_pct}% · RPT: {management.governance.related_party_txn_pct_of_rev}%</div>
-              <div className="mt-0.5">{lang === "hi" ? "Contingent Liab (Bina-book zimmedari):" : "Contingent:"} {formatCr(management.governance.contingent_liabilities_cr)}</div>
+              <div className="mt-0.5">{pick4(lang, "Contingent:", "Contingent Liab (Bina-book zimmedari):", "आकस्मिक देनदारी:", "આકસ્મિક જવાબદારી:")} {formatCr(management.governance.contingent_liabilities_cr)}</div>
             </div>
           </div>
           <div className="space-y-1.5 text-xs">
@@ -1413,7 +1500,13 @@ export function StockDetailTerminal({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold">
-                  {lang === "hi" ? "Apne Sector Ki Baaki Companies Se Tulna (Peers)" : "Sector Peer & Competitor Comparison"}
+                  {pick4(
+                    lang,
+                    "Sector Peer & Competitor Comparison",
+                    "Apne Sector Ki Baaki Companies Se Tulna (Peers)",
+                    "इसी सेक्टर की अन्य कंपनियों से तुलना (Peers)",
+                    "આ જ સેક્ટરની અન્ય કંપનીઓ સાથે સરખામણી (Peers)"
+                  )}
                 </h2>
                 {competitors.sector && (
                   <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 font-semibold">
@@ -1510,52 +1603,112 @@ export function StockDetailTerminal({
         <DcfValuationPanel symbol={company.symbol} initialValuation={valuation} />
       </section>
 
-      {/* SECTION 9: VERIFIED & LIVE DAILY NEWS */}
+      {/* SECTION 9: VERIFIED & LIVE DAILY NEWS (SIMPLE + ACTIONABLE) */}
       <section id="sec-news" className="scroll-mt-32 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold">
-            {lang === "hi" ? "Taaza Company News aur Corporate Updates" : "Company News & Live Updates"}
-          </h2>
+          <div>
+            <h2 className="text-base font-bold">
+              {pick4(
+                lang,
+                "Company News & What It Means For You",
+                "Taaza News — Asaan Bhasha Mein Asar aur Action",
+                "ताज़ा खबरें — आसान भाषा में असर और क्या करें",
+                "તાજા સમાચાર — સરળ ભાષામાં અસર અને શું કરવું"
+              )}
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+              {pick4(
+                lang,
+                "Each card explains: What happened, How it affects the share, and What an investor should do.",
+                "Har news card mein 3 cheezein: Kya Hua, Share Par Asar, aur Ab Kya Karein.",
+                "हर खबर में 3 बातें: क्या हुआ, शेयर पर असर, और अब क्या करें।",
+                "દરેક સમાચારમાં 3 બાબતો: શું થયું, શેર પર અસર, અને હવે શું કરવું."
+              )}
+            </p>
+          </div>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-medium">
-            {lang === "hi" ? "Rozana Live News Feed" : "Daily Live News Feed"}
+            {pick4(lang, "Daily Live News Feed", "Rozana Live News", "दैनिक लाइव समाचार", "દૈનિક લાઇવ સમાચાર")}
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {news.map((item: any) => (
-            <div key={item.id} className="rounded-xl border p-4 shadow-xs space-y-2.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 font-semibold">
-                    {item.category_bi ? pickBi(lang, item.category_bi) : item.category}
-                  </span>
-                  {item.is_live_news && (
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 font-semibold">
-                      LIVE
+          {news.map((item: any) => {
+            const impactVal = item.ai_interpretation?.impact || "Neutral";
+            const impactObj = item.impact_bi || item.ai_interpretation?.impact_bi;
+            const impactLabel = impactObj ? pickBi(lang, impactObj) : impactVal;
+            const badgeStyle =
+              impactVal === "Positive"
+                ? "bg-emerald-500/15 text-emerald-700"
+                : impactVal === "Negative"
+                ? "bg-rose-500/15 text-rose-700"
+                : "bg-slate-500/15 text-slate-600";
+            return (
+              <div
+                key={item.id}
+                className="rounded-xl border p-4 shadow-xs space-y-2.5 flex flex-col justify-between"
+                style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 font-semibold">
+                        {item.category_bi ? pickBi(lang, item.category_bi) : item.category}
+                      </span>
+                      <span className={`px-2 py-0.5 rounded font-semibold ${badgeStyle}`}>
+                        {impactLabel}
+                      </span>
+                      {item.is_live_news && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 font-semibold">
+                          LIVE
+                        </span>
+                      )}
+                    </div>
+                    <span style={{ color: "var(--text-muted)" }}>
+                      {item.source} · {item.published_at || item.date}
                     </span>
+                  </div>
+
+                  <h4 className="text-sm font-bold leading-snug">
+                    {item.headline_bi ? pickBi(lang, item.headline_bi) : item.headline}
+                  </h4>
+
+                  <div className="text-xs p-2.5 rounded-lg leading-relaxed" style={{ background: "var(--bg-elevated)" }}>
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {pick4(lang, "What Happened: ", "Kya Hua: ", "क्या हुआ: ", "શું થયું: ")}
+                    </strong>
+                    <span style={{ color: "var(--text-secondary)" }}>
+                      {item.simple_summary
+                        ? pickBi(lang, item.simple_summary)
+                        : item.verified_facts_bi
+                        ? pickBi(lang, item.verified_facts_bi)
+                        : item.verified_facts}
+                    </span>
+                  </div>
+
+                  <div className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {pick4(lang, "Effect on Share: ", "Share Par Asar: ", "शेयर पर असर: ", "શેર પર અસર: ")}
+                    </strong>
+                    {pickBi(lang, item.ai_interpretation?.why_it_matters)}
+                  </div>
+
+                  {item.what_to_do && (
+                    <div className="text-xs p-2.5 rounded-lg border leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+                      <strong className="text-indigo-600">
+                        {pick4(lang, "What To Do: ", "Kya Karein: ", "क्या करें: ", "શું કરવું: ")}
+                      </strong>
+                      <span style={{ color: "var(--text-secondary)" }}>{pickBi(lang, item.what_to_do)}</span>
+                    </div>
                   )}
                 </div>
-                <span style={{ color: "var(--text-muted)" }}>
-                  {item.source} · {item.published_at || item.date}
-                </span>
+
+                <div className="pt-1 flex justify-end">
+                  <a href={item.url} target="_blank" rel="noreferrer" className="text-xs font-medium hover:underline inline-flex items-center gap-1" style={{ color: "var(--accent)" }}>
+                    {pick4(lang, "Read Full Article", "Poori Khabar Padhein", "पूरी खबर पढ़ें", "સંપૂર્ણ સમાચાર વાંચો")} <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
-              <h4 className="text-sm font-bold leading-snug">
-                {item.headline_bi ? pickBi(lang, item.headline_bi) : item.headline}
-              </h4>
-              <div className="text-xs p-2.5 rounded-lg" style={{ background: "var(--bg-elevated)" }}>
-                <strong>{lang === "hi" ? "Verified Jankari:" : "Verified Fact:"}</strong>{" "}
-                {item.verified_facts_bi ? pickBi(lang, item.verified_facts_bi) : item.verified_facts}
-              </div>
-              <div className="text-xs flex flex-wrap items-center justify-between gap-2" style={{ color: "var(--text-secondary)" }}>
-                <span>
-                  <strong>{lang === "hi" ? `Asar (${item.ai_interpretation.impact}):` : `AI Interpretation (${item.ai_interpretation.impact}):`}</strong>{" "}
-                  {pickBi(lang, item.ai_interpretation.why_it_matters)}
-                </span>
-                <a href={item.url} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1 shrink-0" style={{ color: "var(--accent)" }}>
-                  {lang === "hi" ? "Original Source" : "Source"} <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -1566,10 +1719,22 @@ export function StockDetailTerminal({
         <div className="rounded-xl border p-5 shadow-xs" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-base font-bold">
-              {lang === "hi" ? "10 Sabse Zaroori Investor Sawaal (Yes / No aur Reason)" : "10 Core Investor Questions Answered (Verdict & Why)"}
+              {pick4(
+                lang,
+                "10 Core Investor Questions Answered (Verdict & Why)",
+                "10 Sabse Zaroori Investor Sawaal (Yes / No aur Reason)",
+                "निवेशकों के 10 सबसे जरूरी सवाल (हाँ / नहीं और कारण)",
+                "રોકાણકારોના 10 સૌથી મહત્વના પ્રશ્નો (હા / ના અને કારણ)"
+              )}
             </h3>
             <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-              {lang === "hi" ? "Har jawab data aur financial reason par aadharit hai" : "Clean Yes/No verdicts backed by retrieved financial proof"}
+              {pick4(
+                lang,
+                "Clean Yes/No verdicts backed by retrieved financial proof",
+                "Har jawab data aur financial reason par aadharit hai",
+                "हर जवाब असली वित्तीय आंकड़ों और ठोस कारण पर आधारित है",
+                "દરેક જવાબ અસલી નાણાકીય ડેટા અને યોગ્ય કારણ પર આધારિત છે"
+              )}
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1599,7 +1764,7 @@ export function StockDetailTerminal({
                   {item.reason && (
                     <div className="text-xs p-2.5 rounded-md border leading-relaxed" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
                       <strong className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                        {lang === "hi" ? "Kyun (Reason): " : "Reason (Why): "}
+                        {pick4(lang, "Reason (Why): ", "Kyun (Reason): ", "कारण (क्यों): ", "કારણ (કેમ): ")}
                       </strong>
                       {pickBi(lang, item.reason)}
                     </div>

@@ -22,6 +22,19 @@ export function pickBi(lang: Language, text?: BiText | null): string {
   return text.en;
 }
 
+export function pick4(
+  lang: Language,
+  en: string,
+  hi: string,
+  hindi?: string,
+  gu?: string
+): string {
+  if (lang === "hindi") return hindi || hi || en;
+  if (lang === "gu") return gu || hi || en;
+  if (lang === "hi") return hi || en;
+  return en;
+}
+
 export const UI_STRINGS: Record<string, BiText> = {
   brand: {
     en: "AI Stock Intelligence",

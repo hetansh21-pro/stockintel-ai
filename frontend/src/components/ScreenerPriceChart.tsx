@@ -15,16 +15,16 @@ import {
 } from "recharts";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatINR } from "@/lib/api";
-import { pickBi } from "@/lib/i18n";
+import { pick4, pickBi } from "@/lib/i18n";
 
 const RANGES = [
-  { key: "1m", en: "1M", hi: "1M" },
-  { key: "6m", en: "6M", hi: "6M" },
-  { key: "1y", en: "1Y", hi: "1Y" },
-  { key: "3y", en: "3Y", hi: "3Y" },
-  { key: "5y", en: "5Y", hi: "5Y" },
-  { key: "10y", en: "10Y", hi: "10Y" },
-  { key: "max", en: "MAX (Launch)", hi: "MAX (Launch Se)" },
+  { key: "1m", en: "1M", hi: "1M", hindi: "1M", gu: "1M" },
+  { key: "6m", en: "6M", hi: "6M", hindi: "6M", gu: "6M" },
+  { key: "1y", en: "1Y", hi: "1Y", hindi: "1Y", gu: "1Y" },
+  { key: "3y", en: "3Y", hi: "3Y", hindi: "3Y", gu: "3Y" },
+  { key: "5y", en: "5Y", hi: "5Y", hindi: "5Y", gu: "5Y" },
+  { key: "10y", en: "10Y", hi: "10Y", hindi: "10Y", gu: "10Y" },
+  { key: "max", en: "MAX (Launch)", hi: "MAX (Launch Se)", hindi: "MAX (शुरुआत से)", gu: "MAX (શરૂઆતથી)" },
 ];
 
 export function ScreenerPriceChart({ symbol }: { symbol: string }) {
@@ -69,15 +69,23 @@ export function ScreenerPriceChart({ symbol }: { symbol: string }) {
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-indigo-600" />
             <h2 className="text-base font-bold">
-              {lang === "hi"
-                ? `${symbol} Price Chart (Launch Se Abhi Tak — Screener Style)`
-                : `${symbol} Historical Price Chart (Screener Style)`}
+              {pick4(
+                lang,
+                `${symbol} Historical Price Chart (Screener Style)`,
+                `${symbol} Price Chart (Launch Se Abhi Tak — Screener Style)`,
+                `${symbol} शेयर कीमत चार्ट (शुरुआत से अब तक)`,
+                `${symbol} શેર ભાવ ચાર્ટ (શરૂઆતથી અત્યાર સુધી)`
+              )}
             </h2>
           </div>
           <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-            {lang === "hi"
-              ? "Company ke shuruat (listing) se lekar aaj tak share ka price kaise badla, 50 DMA aur 200 DMA ke saath."
-              : "Share price journey from listing/selected period to today with 50-DMA, 200-DMA, and Volume."}
+            {pick4(
+              lang,
+              "Share price journey from listing/selected period to today with 50-DMA, 200-DMA, and Volume.",
+              "Company ke shuruat (listing) se lekar aaj tak share ka price kaise badla, 50 DMA aur 200 DMA ke saath.",
+              "कंपनी की लिस्टिंग से आज तक शेयर का भाव कैसे चला, 50 DMA और 200 DMA औसत के साथ।",
+              "કંપનીના લિસ્ટિંગથી આજ સુધી શેરનો ભાવ કેવી રીતે બદલાયો, 50 DMA અને 200 DMA સરેરાશ સાથે."
+            )}
           </p>
         </div>
 
@@ -182,7 +190,13 @@ export function ScreenerPriceChart({ symbol }: { symbol: string }) {
           className="h-72 rounded-xl border flex items-center justify-center text-xs animate-pulse"
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}
         >
-          {lang === "hi" ? "Price chart load ho raha hai..." : "Loading historical price & DMA chart..."}
+          {pick4(
+            lang,
+            "Loading historical price & DMA chart...",
+            "Price chart load ho raha hai...",
+            "इतिहास व कीमत चार्ट लोड हो रहा है...",
+            "ઐતિહાસિક ભાવ અને DMA ચાર્ટ લોડ થઈ રહ્યો છે..."
+          )}
         </div>
       ) : points.length === 0 ? (
         <div
@@ -264,11 +278,11 @@ export function ScreenerPriceChart({ symbol }: { symbol: string }) {
         <div className="space-y-2.5">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums">
             <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-              <span style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Period High:" : "Period High:"} </span>
+              <span style={{ color: "var(--text-muted)" }}>{pick4(lang, "Period High:", "Period High:", "अवधि उच्चतम:", "સમયગાળાની ઊંચી સપાટી:")} </span>
               <strong>{formatINR(chartData?.high_in_range)}</strong>
             </div>
             <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-              <span style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Period Low:" : "Period Low:"} </span>
+              <span style={{ color: "var(--text-muted)" }}>{pick4(lang, "Period Low:", "Period Low:", "अवधि न्यूनतम:", "સમયગાળાની નીચી સપાટી:")} </span>
               <strong>{formatINR(chartData?.low_in_range)}</strong>
             </div>
             <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
@@ -287,14 +301,18 @@ export function ScreenerPriceChart({ symbol }: { symbol: string }) {
           >
             <div>
               <strong style={{ color: "var(--text-primary)" }}>
-                {lang === "hi" ? "Chart Ka Matlab (Simple Samajh): " : "Chart Trend Summary: "}
+                {pick4(lang, "Chart Trend & Effect: ", "Chart Ka Matlab & Asar: ", "चार्ट का मतलब और असर: ", "ચાર્ટનો અર્થ અને અસર: ")}
               </strong>
               {pickBi(lang, chartData.trend_note)}
             </div>
             <div style={{ color: "var(--text-muted)" }}>
-              {lang === "hi"
-                ? "DMA (Daily Moving Average) kya hai? 50 DMA pichle 50 trading dino ka average price dikhata hai (short-term trend) aur 200 DMA 200 dino ka average (long-term trend). Jab share price 200 DMA ke upar rehta hai toh lamba trend strong maana jata hai."
-                : "What are 50 DMA & 200 DMA? They track the 50-day (short-term) and 200-day (long-term) average price. Staying above the 200-DMA generally signals a healthy long-term uptrend."}
+              {pick4(
+                lang,
+                "What are 50 & 200 DMA and what to do? 50 DMA shows the 50-day average price (short-term momentum) and 200 DMA shows the 200-day average (long-term health). Above 200-DMA indicates sustained buyer strength; far above it suggests waiting for a pullback.",
+                "DMA kya karta hai aur kya karein? 50 DMA pichle 50 dino ka average (short-term trend) aur 200 DMA 200 dino ka average (long-term trend) dikhata hai. Price 200 DMA ke upar hona strength dikhata hai; bahut zyada upar ho toh dip ka wait karein.",
+                "50 और 200 DMA क्या काम करते हैं? 50 DMA पिछले 50 दिनों की औसत कीमत (शॉर्ट-टर्म ट्रेंड) और 200 DMA 200 दिनों का औसत (लॉन्ग-टर्म मजबूती) दिखाता है। 200 DMA से ऊपर रहना अच्छा संकेत है; बहुत ऊपर भागे तो गिरावट का इंतजार करें।",
+                "50 અને 200 DMA શું દર્શાવે છે? 50 DMA 50 દિવસનો સરેરાશ ભાવ (ટૂંકા ગાળાનો ટ્રેન્ડ) અને 200 DMA 200 દિવસની સરેરાશ (લાંબા ગાળાની મજબૂતી) બતાવે છે. 200 DMA ઉપર ટકી રહેવું સારો સંકેત છે; બહુ ઊંચે હોય તો ઘટાડાની રાહ જુઓ."
+              )}
               {chartData?.source ? ` · Source: ${chartData.source}` : ""}
             </div>
           </div>

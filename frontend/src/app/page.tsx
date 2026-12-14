@@ -30,7 +30,7 @@ import {
 } from "recharts";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
-import { tr } from "@/lib/i18n";
+import { pick4, tr } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { ScoreRing } from "@/components/ScoreRing";
 import { ScreenerBarsIcon } from "@/components/AppShell";
@@ -258,9 +258,13 @@ export default function DashboardPage() {
             <ScreenerBarsIcon className="w-7 h-7" />
           </div>
           <p className="text-base" style={{ color: "var(--text-secondary)" }}>
-            {lang === "hi"
-              ? "Indian investors ke liye stock analysis aur screening platform."
-              : "Stock analysis and fundamental research tool for investors in India."}
+            {pick4(
+              lang,
+              "Stock analysis and fundamental research tool for investors in India.",
+              "Indian investors ke liye stock analysis aur screening platform.",
+              "भारतीय निवेशकों के लिए आसान स्टॉक रिसर्च और फंडामेंटल विश्लेषण प्लेटफॉर्म।",
+              "ભારતીય રોકાણકારો માટે સરળ સ્ટોક રિસર્ચ અને ફંડામેન્ટલ વિશ્લેષણ પ્લેટફોર્મ."
+            )}
           </p>
         </div>
 
@@ -275,11 +279,13 @@ export default function DashboardPage() {
                   setHeroQuery(e.target.value);
                   setHeroOpen(true);
                 }}
-                placeholder={
-                  lang === "hi"
-                    ? "Koi bhi NSE/BSE company search karein (TCS, Reliance, SBIN, VEDL...)"
-                    : "Search for any NSE/BSE company (e.g. TCS, Reliance, SBIN, VEDL)"
-                }
+                placeholder={pick4(
+                  lang,
+                  "Search for any NSE/BSE company (e.g. TCS, Reliance, SBIN, VEDL)",
+                  "Koi bhi NSE/BSE company search karein (TCS, Reliance, SBIN, VEDL...)",
+                  "कोई भी NSE/BSE कंपनी खोजें (जैसे TCS, Reliance, SBIN, VEDL...)",
+                  "કોઈપણ NSE/BSE કંપની શોધો (જેમ કે TCS, Reliance, SBIN, VEDL...)"
+                )}
                 className="w-full rounded-lg border pl-11 pr-4 py-3 text-base shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition"
                 style={{ borderColor: "var(--border-strong)", background: "var(--bg-surface)" }}
               />
@@ -562,12 +568,22 @@ export default function DashboardPage() {
             ) : (
               <div className="h-56 flex flex-col items-center justify-center text-center px-4 space-y-2">
                 <p className="text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
-                  {lang === "hi" ? "Sector allocation dekhne ke liye niche stocks add karein" : "No tracked companies yet"}
+                  {pick4(
+                    lang,
+                    "No tracked companies yet",
+                    "Sector allocation dekhne ke liye niche stocks add karein",
+                    "सेक्टर वितरण देखने के लिए नीचे शेयर जोड़ें",
+                    "સેક્ટર વહેંચણી જોવા માટે નીચે શેર ઉમેરો"
+                  )}
                 </p>
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  {lang === "hi"
-                    ? "Track list mein companies add karein ya Portfolio kholein."
-                    : "Add stocks to your Tracked Companies list below or load your Portfolio to see sector allocation."}
+                  {pick4(
+                    lang,
+                    "Add stocks to your Tracked Companies list below or load your Portfolio to see sector allocation.",
+                    "Track list mein companies add karein ya Portfolio kholein.",
+                    "अपनी ट्रैक लिस्ट में कंपनियां जोड़ें या पोर्टफोलियो लोड करें।",
+                    "તમારી ટ્રેક લિસ્ટમાં કંપનીઓ ઉમેરો અથવા પોર્ટફોલિયો ખોલો."
+                  )}
                 </p>
               </div>
             )}
@@ -584,11 +600,17 @@ export default function DashboardPage() {
                 <BookmarkPlus className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold">{lang === "hi" ? "My Tracked Companies" : "My Tracked Companies"}</h2>
+                <h2 className="text-base font-bold">
+                  {pick4(lang, "My Tracked Companies", "My Tracked Companies", "मेरी ट्रैक की गई कंपनियां", "મારી ટ્રેક કરેલી કંપનીઓ")}
+                </h2>
                 <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  {lang === "hi"
-                    ? "Apni pasand ke stocks manual search karke add karein"
-                    : "Manually search and pin companies you want to track here"}
+                  {pick4(
+                    lang,
+                    "Manually search and pin companies you want to track here",
+                    "Apni pasand ke stocks manual search karke add karein",
+                    "अपनी पसंद के शेयर खोजकर यहाँ पिन करें",
+                    "તમારી પસંદના શેર શોધીને અહીં પિન કરો"
+                  )}
                 </p>
               </div>
             </div>
@@ -608,11 +630,13 @@ export default function DashboardPage() {
             autoClearOnSelect
             excludeSymbols={trackedSymbols}
             onSelect={addTrackedStock}
-            placeholder={
-              lang === "hi"
-                ? "+ Track list mein add karne ke liye stock search karein (e.g. TCS, VEDL, SBIN)..."
-                : "+ Search & add any NSE/BSE company to track (e.g. TCS, VEDL, SBIN)..."
-            }
+            placeholder={pick4(
+              lang,
+              "+ Search & add any NSE/BSE company to track (e.g. TCS, VEDL, SBIN)...",
+              "+ Track list mein add karne ke liye stock search karein (e.g. TCS, VEDL, SBIN)...",
+              "+ ट्रैक लिस्ट में जोड़ने के लिए शेयर खोजें (जैसे TCS, VEDL, SBIN)...",
+              "+ ટ્રેક લિસ્ટમાં ઉમેરવા શેર શોધો (જેમ કે TCS, VEDL, SBIN)..."
+            )}
           />
 
           {loadingTracked && trackedRows.length === 0 ? (
@@ -626,12 +650,16 @@ export default function DashboardPage() {
             >
               <Plus className="w-6 h-6 mx-auto opacity-50" />
               <div className="text-sm font-semibold">
-                {lang === "hi" ? "Aapki track list khali hai" : "Your tracked list is empty"}
+                {pick4(lang, "Your tracked list is empty", "Aapki track list khali hai", "आपकी ट्रैक लिस्ट खाली है", "તમારી ટ્રેક લિસ્ટ ખાલી છે")}
               </div>
               <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-muted)" }}>
-                {lang === "hi"
-                  ? "Upar search bar se koi bhi company add karein ya full Screener kholein."
-                  : "Use the search input above to add any listed Indian company, or visit the Screener / Compare pages."}
+                {pick4(
+                  lang,
+                  "Use the search input above to add any listed Indian company, or visit the Screener / Compare pages.",
+                  "Upar search bar se koi bhi company add karein ya full Screener kholein.",
+                  "ऊपर सर्च बॉक्स से कोई भी कंपनी जोड़ें या Screener / Compare पेज देखें।",
+                  "ઉપરના સર્ચ બોક્સમાંથી કોઈપણ કંપની ઉમેરો અથવા Screener / Compare પેજ જુઓ."
+                )}
               </p>
             </div>
           ) : (
@@ -709,9 +737,13 @@ export default function DashboardPage() {
           {!user || !watchlist ? (
             <div className="rounded-xl border p-5 space-y-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
               <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {lang === "hi"
-                  ? "Apna personal Watchlist, Price/P/E/Debt alerts aur Portfolio P&L track karne ke liye Login karein ya 1-click Demo Account kholein."
-                  : "Sign in to manage your private Watchlist, Price / P/E / Debt alerts, and Portfolio P&L — or launch the 1-click Demo Investor account."}
+                {pick4(
+                  lang,
+                  "Sign in to manage your private Watchlist, Price / P/E / Debt alerts, and Portfolio P&L — or launch the 1-click Demo Investor account.",
+                  "Apna personal Watchlist, Price/P/E/Debt alerts aur Portfolio P&L track karne ke liye Login karein ya 1-click Demo Account kholein.",
+                  "अपनी पर्सनल वॉचलिस्ट, प्राइस/P/E/कर्ज अलर्ट और पोर्टफोलियो मुनाफा ट्रैक करने के लिए लॉगिन करें या डेमो अकाउंट खोलें।",
+                  "તમારી પર્સનલ વોચલિસ્ટ, ભાવ/P/E/દેવા એલર્ટ અને પોર્ટફોલિયો નફો જોવા લોગિન કરો અથવા ડેમો એકાઉન્ટ ખોલો."
+                )}
               </p>
               <div className="flex flex-wrap gap-2">
                 <button
