@@ -50,11 +50,13 @@ export function DcfValuationPanel({
       <div className="rounded-xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-semibold">Relative Valuation Multiples</h3>
+            <h3 className="text-sm font-semibold">
+              {lang === "hi" ? "Relative Valuation (Sasta Ya Mehenga Multiples)" : "Relative Valuation Multiples"}
+            </h3>
             <p className="text-xs" style={{ color: "var(--text-muted)" }}>
               {lang === "hi"
-                ? "5-saal ke average aur sector average se tulna."
-                : "Benchmarked against 5-year historical average and sector multiples."}
+                ? "P/E (1 rupaye munafe ke liye kitna daam), P/B (book value se tulna) aur PEG (<1 matlab growth ke hisaab se sasta) — 5-saal aur sector average se tulna."
+                : "Benchmarked against 5-year historical average and sector multiples to check if the share is cheap or expensive."}
             </p>
           </div>
           <span
@@ -72,16 +74,19 @@ export function DcfValuationPanel({
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 tabular-nums">
           {[
-            { label: "Current P/E", val: rel.current_pe ? `${rel.current_pe}x` : "N/A" },
-            { label: "5Y Hist P/E", val: rel.historical_pe_5y ? `${rel.historical_pe_5y}x` : "N/A" },
-            { label: "Sector P/E", val: rel.sector_pe ? `${rel.sector_pe}x` : "N/A" },
-            { label: "P/B Ratio", val: rel.pb_ratio ? `${rel.pb_ratio}x` : "N/A" },
-            { label: "EV / EBITDA", val: rel.ev_ebitda ? `${rel.ev_ebitda}x` : "N/A" },
-            { label: "PEG Ratio", val: rel.peg_ratio ? `${rel.peg_ratio}x` : "N/A" },
+            { label: "Current P/E", val: rel.current_pe ? `${rel.current_pe}x` : "N/A", hintHi: "Abhi ka daam / kamai", hintEn: "Price / Earnings" },
+            { label: "5Y Hist P/E", val: rel.historical_pe_5y ? `${rel.historical_pe_5y}x` : "N/A", hintHi: "5 saal ka average P/E", hintEn: "5Y normal multiple" },
+            { label: "Sector P/E", val: rel.sector_pe ? `${rel.sector_pe}x` : "N/A", hintHi: "Is sector ka average", hintEn: "Industry average" },
+            { label: "P/B Ratio", val: rel.pb_ratio ? `${rel.pb_ratio}x` : "N/A", hintHi: "Price vs Net Asset", hintEn: "Price / Book Value" },
+            { label: "EV / EBITDA", val: rel.ev_ebitda ? `${rel.ev_ebitda}x` : "N/A", hintHi: "Debt jod kar keemat", hintEn: "Enterprise multiple" },
+            { label: "PEG Ratio", val: rel.peg_ratio ? `${rel.peg_ratio}x` : "N/A", hintHi: "<1x = sasti growth", hintEn: "P/E vs growth (<1 cheap)" },
           ].map((item) => (
             <div key={item.label} className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
               <div className="text-xs" style={{ color: "var(--text-muted)" }}>{item.label}</div>
               <div className="text-base font-semibold mt-0.5">{item.val}</div>
+              <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                {lang === "hi" ? item.hintHi : item.hintEn}
+              </div>
             </div>
           ))}
         </div>
@@ -92,8 +97,15 @@ export function DcfValuationPanel({
           <div className="flex items-start gap-2.5">
             <Calculator className="w-4 h-4 mt-0.5" style={{ color: "var(--text-secondary)" }} />
             <div>
-              <h3 className="text-sm font-semibold">Interactive DCF Valuation Model</h3>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>{pickBi(lang, dcf.methodology_note)}</p>
+              <h3 className="text-sm font-semibold">
+                {lang === "hi" ? "DCF Asli Keemat Model (Bear / Base / Bull)" : "Interactive DCF Valuation Model"}
+              </h3>
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {lang === "hi"
+                  ? "DCF ka matlab: Aane wale 10 saal ke Free Cash Flow ke hisaab se ek share ki asli keemat kya honi chahiye. "
+                  : ""}
+                {pickBi(lang, dcf.methodology_note)}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -125,25 +137,40 @@ export function DcfValuationPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 tabular-nums">
           <div className="rounded-lg border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-            <div className="text-xs" style={{ color: "var(--text-muted)" }}>Current Price</div>
+            <div className="text-xs" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Abhi Ka Price" : "Current Price"}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.current_price)}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Market mein abhi rate" : "Live/latest market quote"}</div>
           </div>
           <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3.5">
-            <div className="text-xs font-semibold text-rose-600">Bear Case</div>
+            <div className="text-xs font-semibold text-rose-600">{lang === "hi" ? "Bear Case (Slow)" : "Bear Case"}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.bear_value)}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Agar growth dheemi rahi" : "Conservative downside"}</div>
           </div>
           <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 p-3.5">
-            <div className="text-xs font-semibold text-indigo-600">Base Intrinsic Value</div>
+            <div className="text-xs font-semibold text-indigo-600">{lang === "hi" ? "Base Value (Asli Price)" : "Base Intrinsic Value"}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.base_value)}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Normal condition mein sahi daam" : "Expected fair value"}</div>
           </div>
           <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3.5">
-            <div className="text-xs font-semibold text-emerald-600">Bull Case</div>
+            <div className="text-xs font-semibold text-emerald-600">{lang === "hi" ? "Bull Case (Fast)" : "Bull Case"}</div>
             <div className="text-lg font-bold mt-0.5">{formatINR(dcf.bull_value)}</div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Agar growth tez rahi" : "Optimistic upside"}</div>
           </div>
           <div className="rounded-lg border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-            <div className="text-xs" style={{ color: "var(--text-muted)" }}>Margin of Safety</div>
+            <div className="text-xs" style={{ color: "var(--text-muted)" }}>{lang === "hi" ? "Margin of Safety (Discount)" : "Margin of Safety"}</div>
             <div className={`text-lg font-bold mt-0.5 ${dcf.margin_of_safety_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
               {dcf.margin_of_safety_pct > 0 ? "+" : ""}{dcf.margin_of_safety_pct}%
+            </div>
+            <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+              {lang === "hi"
+                ? dcf.margin_of_safety_pct >= 15
+                  ? "Sasta discount par hai"
+                  : dcf.margin_of_safety_pct >= 0
+                  ? "Sahi price ke aaspaas"
+                  : "Base value se mehenga"
+                : dcf.margin_of_safety_pct >= 15
+                ? "Attractive buffer"
+                : "Tight/negative buffer"}
             </div>
           </div>
         </div>

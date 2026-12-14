@@ -16,6 +16,7 @@ from app.models.schemas import AIChatRequest, DCFInputs, LanguageCode, SavedScre
 from app.providers.chain import provider_chain
 from app.providers.logo_resolver import fetch_verified_company_logo
 from app.providers.news_provider import enrich_news_item_bilingual, fetch_live_news
+from app.providers.price_chart_provider import get_stock_price_history
 from app.services.stock_service import (
     compare_multiple_companies,
     get_full_stock_analysis,
@@ -71,6 +72,11 @@ def search_stocks(
         include_external_search=include_live and bool(q.strip()),
     )
     return {"count": len(results), "results": results}
+
+
+@router.get("/stocks/{symbol}/price-history")
+def get_price_history(symbol: str, range: str = Query(default="max")):
+    return get_stock_price_history(symbol, range_key=range)
 
 
 @router.get("/stocks/{symbol}")
