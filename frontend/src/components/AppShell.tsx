@@ -7,11 +7,11 @@ import {
   Activity,
   Bookmark,
   Briefcase,
+  ChevronDown,
   FileText,
   GitCompareArrows,
   Home,
   LogOut,
-  Menu,
   Moon,
   Newspaper,
   Search,
@@ -27,15 +27,21 @@ import { tr } from "@/lib/i18n";
 import { AuthModal } from "./AuthModal";
 import { CompanyLogo } from "./CompanyLogo";
 
-const TOP_NAV = [
+const PRIMARY_NAV = [
   { href: "/", en: "Home", hi: "Home", icon: Home },
   { href: "/screener", en: "Screens", hi: "Screens", icon: SlidersHorizontal },
   { href: "/compare", en: "Compare", hi: "Compare", icon: GitCompareArrows },
   { href: "/news", en: "News", hi: "News", icon: Newspaper },
+];
+
+const MORE_NAV = [
   { href: "/portfolio", en: "Portfolio", hi: "Portfolio", icon: Briefcase },
   { href: "/watchlist", en: "Watchlist", hi: "Watchlist", icon: Bookmark },
   { href: "/reports", en: "Reports", hi: "Reports", icon: FileText },
+  { href: "/settings", en: "Settings", hi: "Settings", icon: Settings },
 ];
+
+const ALL_NAV = [...PRIMARY_NAV, ...MORE_NAV.slice(0, 3)];
 
 export function ScreenerBarsIcon({ className = "w-5 h-5" }: { className?: string }) {
   return (
@@ -66,17 +72,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useApp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [compactSearchOpen, setCompactSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setDropdownOpen(false);
+      }
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
       }
     };
     const keyHandler = (e: KeyboardEvent) => {
@@ -138,15 +149,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
       >
         <div className="max-w-[1400px] mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-3">
-          {/* Left: Brand + Clean Nav (never compresses onto right controls) */}
+          {/* Left: Brand + Clean 4 Core Nav Links + More Dropdown (zero crowding) */}
           <div className="flex items-center gap-3 xl:gap-5 shrink-0">
             <Link href="/" className="flex items-center gap-2 shrink-0">
               <span className="text-base font-bold tracking-tight">stockintel</span>
               <ScreenerBarsIcon className="w-4 h-4" />
             </Link>
 
-            <nav className="hidden lg:flex items-center gap-0.5 xl:gap-1">
-              {TOP_NAV.map((item) => {
+            <nav className="hidden lg:flex items-center gap-1">
+              {PRIMARY_NAV.map((item) => {
                 const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
                 const Icon = item.icon;
                 return (
@@ -165,25 +176,66 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 );
               })}
+
+              <div className="relative" ref={moreRef}>
+                <button
+                  type="button"
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold tracking-wide transition whitespace-nowrap shrink-0"
+                  style={
+                    MORE_NAV.some((m) => pathname.startsWith(m.href))
+                      ? { background: "rgba(79,70,229,0.12)", color: "var(--accent)" }
+                      : { color: "var(--text-secondary)" }
+                  }
+                >
+                  <span>{lang === "hi" ? "More" : "More"}</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+                {moreMenuOpen && (
+                  <div
+                    className="absolute left-0 mt-1.5 w-44 rounded-xl border shadow-xl py-1.5 z-50"
+                    style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+                  >
+                    {MORE_NAV.map((item) => {
+                      const active = pathname.startsWith(item.href);
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMoreMenuOpen(false)}
+                          className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold transition hover:opacity-85"
+                          style={{
+                            color: active ? "var(--accent)" : "var(--text-primary)",
+                            background: active ? "rgba(79,70,229,0.08)" : "transparent",
+                          }}
+                        >
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          <span>{lang === "hi" ? item.hi : item.en}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </nav>
           </div>
 
-          {/* Right: Non-overlapping Search + Mode + EN/Hinglish + Theme + Login/Account */}
-          <div className="flex items-center gap-1.5 xl:gap-2 min-w-0 justify-end">
+          {/* Center-Right: Clean Search + Controls (guaranteed non-overlapping) */}
+          <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
             {!isHome && (
               <>
                 <button
                   type="button"
                   onClick={() => setCompactSearchOpen((v) => !v)}
-                  className="xl:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition shrink-0"
+                  className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition shrink-0"
                   style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
                   title={lang === "hi" ? "Company search karein" : "Search company"}
                 >
                   <Search className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{lang === "hi" ? "Search" : "Search"}</span>
                 </button>
 
-                <div className="relative hidden xl:block w-48 2xl:w-64 shrink-0" ref={searchRef}>
+                <div className="relative hidden md:block flex-1 max-w-[260px] min-w-[150px]" ref={searchRef}>
                   <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
                   <input
                     ref={inputRef}
@@ -282,15 +334,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {theme === "light" ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
             </button>
 
-            <Link
-              href="/settings"
-              className="hidden sm:inline-flex p-1.5 rounded-lg border transition shrink-0"
-              style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
-              title="Settings"
-            >
-              <Settings className="w-3.5 h-3.5" style={{ color: "var(--text-secondary)" }} />
-            </Link>
-
             {user ? (
               <button
                 onClick={logout}
@@ -301,30 +344,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <LogOut className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  onClick={() => setAuthModalOpen(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold tracking-wide transition"
-                  style={{ borderColor: "var(--border-strong)", background: "var(--bg-surface)", color: "var(--text-primary)" }}
-                >
-                  <User className="w-3.5 h-3.5" />
-                  <span>LOGIN</span>
-                </button>
-                <button
-                  onClick={() => setAuthModalOpen(true)}
-                  className="hidden 2xl:inline-flex px-3 py-1.5 rounded-lg border text-xs font-semibold tracking-wide transition"
-                  style={{ borderColor: "var(--accent)", color: "var(--accent)", background: "transparent" }}
-                >
-                  GET FREE ACCOUNT
-                </button>
-              </div>
+              <button
+                onClick={() => setAuthModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold tracking-wide transition shrink-0"
+                style={{ borderColor: "var(--border-strong)", background: "var(--bg-surface)", color: "var(--text-primary)" }}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>LOGIN</span>
+              </button>
             )}
           </div>
         </div>
 
-        {/* Clean Expandable Search Drawer for <1280px screens (zero header overlap) */}
+        {/* Clean Expandable Search Drawer for <768px mobile screens */}
         {!isHome && compactSearchOpen && (
-          <div className="xl:hidden border-t px-4 py-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+          <div className="md:hidden border-t px-4 py-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
             <div className="max-w-xl mx-auto relative">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
               <input
@@ -382,7 +416,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="lg:hidden border-t px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
         >
-          {TOP_NAV.map((item) => {
+          {ALL_NAV.map((item) => {
             const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             const Icon = item.icon;
             return (
