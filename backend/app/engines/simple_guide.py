@@ -89,6 +89,191 @@ def generate_simple_beginner_guide(
     cons_sc = scenarios[0] if len(scenarios) > 0 else {}
     base_sc = scenarios[1] if len(scenarios) > 1 else {}
     opt_sc = scenarios[2] if len(scenarios) > 2 else {}
+    b_rev = base_sc.get("projected_revenue_cagr_pct")
+    b_pat = base_sc.get("projected_profit_cagr_pct")
+    o_rev = opt_sc.get("projected_revenue_cagr_pct")
+    c_rev = cons_sc.get("projected_revenue_cagr_pct")
+
+    scr_top = company.get("screener_top_ratios") or {}
+    ratio_items = {r.get("key"): r for r in (ratios_bundle.get("ratios") or [])}
+    bench_roe = (ratio_items.get("roe") or {}).get("industry_benchmark")
+    bench_roce = (ratio_items.get("roce") or {}).get("industry_benchmark")
+    bench_opm = (ratio_items.get("opm") or {}).get("industry_benchmark")
+    bench_pe = rel.get("sector_pe") or (ratio_items.get("pe") or {}).get("industry_benchmark")
+    bench_de = (ratio_items.get("debt_to_equity") or {}).get("industry_benchmark")
+
+    # Detailed comparison + real effect + what could happen + what to watch
+    scr_roe = scr_top.get("roe_pct")
+    scr_roce = scr_top.get("roce_pct")
+    scr_pe = scr_top.get("stock_pe")
+    scr_mcap = scr_top.get("market_cap_cr")
+    mcap_cr = ratios_bundle.get("market_cap_cr") or scr_mcap
+
+    comparison_table = [
+        {
+            "metric": {"en": "ROE %", "hi": "ROE % (Equity Return)", "hindi": "ROE % (इक्विटी पर रिटर्न)", "gu": "ROE % (ઇક્વિટી રિટર્ન)"},
+            "company_val": f"{roe}%" if roe is not None else "N/A",
+            "screener_val": f"{scr_roe}%" if scr_roe is not None else "—",
+            "benchmark_val": f"~{bench_roe}%" if bench_roe is not None else "—",
+            "meaning": {
+                "en": "Strong capital compounding" if (roe or 0) >= (bench_roe or 15) else "Below sector peer efficiency",
+                "hi": "Shareholders ke paise par achhi kamai" if (roe or 0) >= (bench_roe or 15) else "Sector average se thoda kam return",
+                "hindi": "शेयरधारकों के पैसे पर अच्छी कमाई" if (roe or 0) >= (bench_roe or 15) else "सेक्टर औसत से कम रिटर्न",
+                "gu": "શેરધારકોના પૈસા પર સારી કમાણી" if (roe or 0) >= (bench_roe or 15) else "સેક્ટર સરેરાશ કરતાં ઓછું રિટર્ન",
+            },
+        },
+        {
+            "metric": {"en": "ROCE %", "hi": "ROCE % (Total Capital)", "hindi": "ROCE % (कुल पूंजी रिटर्न)", "gu": "ROCE % (કુલ મૂડી રિટર્ન)"},
+            "company_val": f"{roce}%" if roce is not None else "N/A",
+            "screener_val": f"{scr_roce}%" if scr_roce is not None else "—",
+            "benchmark_val": f"~{bench_roce}%" if bench_roce is not None else "—",
+            "meaning": {
+                "en": "Healthy core return on equity+debt" if (roce or 0) >= (bench_roce or 15) else "Moderate return on total capital (watch debt)",
+                "hi": "Poore business capital par achha return" if (roce or 0) >= (bench_roce or 15) else "Total capital par moderate return — karz/assets check karein",
+                "hindi": "कुल व्यापार पूंजी पर अच्छा रिटर्न" if (roce or 0) >= (bench_roce or 15) else "कुल पूंजी पर मध्यम रिटर्न — ऋण देखें",
+                "gu": "કુલ બિઝનેસ મૂડી પર સારું રિટર્ન" if (roce or 0) >= (bench_roce or 15) else "કુલ મૂડી પર મધ્યમ રિટર્ન — દેવું તપાસો",
+            },
+        },
+        {
+            "metric": {"en": "OPM % (Margin)", "hi": "OPM % (Bikri Par Munafa)", "hindi": "OPM % (बिक्री पर मार्जिन)", "gu": "OPM % (વેચાણ પર નફો)"},
+            "company_val": f"{opm}%" if opm is not None else "N/A",
+            "screener_val": f"{opm}%" if opm is not None else "—",
+            "benchmark_val": f"~{bench_opm}%" if bench_opm is not None else "—",
+            "meaning": {
+                "en": "Strong pricing power & margin cushion" if (opm or 0) >= (bench_opm or 15) else "Tight margins; sensitive to cost inflation",
+                "hi": "Mazboot margin — har ₹100 par badiya kamai" if (opm or 0) >= (bench_opm or 15) else "Margin kam hai — kharch badhne par profit dab sakta hai",
+                "hindi": "मजबूत मार्जिन और मूल्य निर्धारण शक्ति" if (opm or 0) >= (bench_opm or 15) else "कम मार्जिन — लागत बढ़ने पर मुनाफ़ा घट सकता है",
+                "gu": "મજબૂત માર્જિન અને ભાવ ટકાવવાની શક્તિ" if (opm or 0) >= (bench_opm or 15) else "માર્જિન ઓછું છે — ખર્ચ વધે તો નફો ઘટી શકે",
+            },
+        },
+        {
+            "metric": {"en": "P/E vs Fair Value", "hi": "P/E vs Asli Value", "hindi": "P/E बनाम उचित मूल्य", "gu": "P/E વિ વાજબી કિંમત"},
+            "company_val": f"{pe}x ({_fmt_rs(cur_price)})" if pe is not None else _fmt_rs(cur_price),
+            "screener_val": f"{scr_pe}x" if scr_pe is not None else "—",
+            "benchmark_val": f"DCF {_fmt_rs(fair_val)}" + (f" / Sec {bench_pe}x" if bench_pe else ""),
+            "meaning": {
+                "en": val_status,
+                "hi": f"{val_status} ({'Sasta discount par' if (mos or 0) >= 15 else ('Fair value ke paas' if (mos or 0) >= -10 else 'Fair value se mehenga')})",
+                "hindi": f"{val_status} ({'सस्ते मूल्य पर उपलब्ध' if (mos or 0) >= 15 else ('उचित मूल्य के पास' if (mos or 0) >= -10 else 'उचित मूल्य से महँगा')})",
+                "gu": f"{val_status} ({'સસ્તા ડિસ્કાઉન્ટ ભાવે' if (mos or 0) >= 15 else ('વાજબી ભાવની નજીક' if (mos or 0) >= -10 else 'વાજબી કિંમત કરતાં મોંઘો')})",
+            },
+        },
+        {
+            "metric": {"en": "Debt / Equity", "hi": "Karz (Debt / Equity)", "hindi": "ऋण / इक्विटी (D/E)", "gu": "દેવું / ઇક્વિટી (D/E)"},
+            "company_val": f"{de}x" if de is not None else "N/A",
+            "screener_val": "—",
+            "benchmark_val": f"<{bench_de}x" if bench_de is not None else "<1.0x",
+            "meaning": {
+                "en": "Conservative debt profile" if (de or 0) <= (bench_de or 0.8) else "High leverage — watch interest burden",
+                "hi": "Surakshit karz level" if (de or 0) <= (bench_de or 0.8) else "Karz zyada hai — byaaj aur repayment check karein",
+                "hindi": "सुरक्षित ऋण स्तर" if (de or 0) <= (bench_de or 0.8) else "अधिक ऋण — ब्याज बोझ पर ध्यान दें",
+                "gu": "સુરક્ષિત દેવાનું સ્તર" if (de or 0) <= (bench_de or 0.8) else "વધુ દેવું — વ્યાજના બોજ પર ધ્યાન રાખો",
+            },
+        },
+    ]
+
+    # Deep effect + what could happen + what to watch
+    high_val = (mos is not None and mos < -10) or val_status == "Potentially Overvalued"
+    leverage_gap = (roe is not None and roce is not None and roe > roce + 3.0 and (de or 0) > 0.4)
+    high_margin = (opm or 0) >= 22.0
+
+    profit_effect = {
+        "en": (
+            f"ROE is {roe if roe is not None else 'N/A'}% vs ROCE {roce if roce is not None else 'N/A'}% with {opm if opm is not None else 'N/A'}% OPM. "
+            + ("High operating margins give strong shock-absorption when costs rise. " if high_margin else "Moderate margins mean cost inflation or price cuts directly impact net profit. ")
+            + ("Because ROE exceeds ROCE with debt, financial leverage is amplifying equity returns (good in booms, riskier in downturns)." if leverage_gap else "ROCE supports equity returns organically without excessive debt amplification.")
+        ),
+        "hi": (
+            f"ROE {roe if roe is not None else 'N/A'}% aur ROCE {roce if roce is not None else 'N/A'}% ke saath OPM {opm if opm is not None else 'N/A'}% hai. "
+            + ("High OPM hone ka effect: company ke paas cost badhne par bhi profit bachane ki taqat (pricing power) hai. " if high_margin else "Moderate OPM hone ka effect: agar kachha maal ya kharch badha toh munafa turant kam ho sakta hai. ")
+            + ("Yahan ROE, ROCE se upar hai — iska matlab thoda karz (leverage) equity return ko badha raha hai; tezi mein achha lagta hai par mandi mein byaaj pressure deta hai." if leverage_gap else "Bina zyada karz ke company ka asli business achha return generate kar raha hai.")
+        ),
+        "hindi": (
+            f"ROE {roe if roe is not None else 'N/A'}% और ROCE {roce if roce is not None else 'N/A'}% के साथ OPM {opm if opm is not None else 'N/A'}% है। "
+            + ("उच्च OPM का प्रभाव: लागत बढ़ने पर भी कंपनी अपना मुनाफ़ा सुरक्षित रख पाती है। " if high_margin else "मध्यम/कम OPM का प्रभाव: खर्च बढ़ने या कीमत घटने पर शुद्ध मुनाफ़े पर तुरंत दबाव आता है। ")
+            + ("यहाँ ROE, ROCE से अधिक है, जिसका अर्थ है कि ऋण (leverage) इक्विटी रिटर्न बढ़ा रहा है — मंदी में ब्याज का बोझ जोखिम बढ़ा सकता है।" if leverage_gap else "बिना अत्यधिक ऋण के कंपनी स्वाभाविक रूप से अच्छा रिटर्न कमा रही है।")
+        ),
+        "gu": (
+            f"ROE {roe if roe is not None else 'N/A'}% અને ROCE {roce if roce is not None else 'N/A'}% સાથે OPM {opm if opm is not None else 'N/A'}% છે. "
+            + ("ઊંચા OPM ની અસર: ખર્ચ વધે ત્યારે પણ કંપની પોતાનો નફો ટકાવી રાખવાની ક્ષમતા ધરાવે છે. " if high_margin else "મધ્યમ/ઓછા OPM ની અસર: કાચા માલનો ખર્ચ વધે કે ભાવ ઘટે તો ચોખ્ખા નફા પર તરત અસર પડે છે. ")
+            + ("અહીં ROE, ROCE કરતાં વધુ છે — એટલે દેવું (leverage) રિટર્ન વધારી રહ્યું છે; મંદીમાં વ્યાજનું ભારણ જોખમ વધારી શકે." if leverage_gap else "વધુ દેવા વગર કંપનીનું મુખ્ય કામકાજ સારું રિટર્ન આપી રહ્યું છે.")
+        ),
+    }
+
+    valuation_effect = {
+        "en": (
+            f"Current price {_fmt_rs(cur_price)} (P/E {pe if pe is not None else 'N/A'}x) vs DCF Fair Value {_fmt_rs(fair_val)} (MoS {mos if mos is not None else 'N/A'}%). "
+            + ("Effect: Even if business quality is strong (Score " + f"{o_score}/100), overpaying today leaves little safety buffer — a slight growth slowdown can trigger a P/E de-rating." if high_val else "Effect: Price leaves reasonable valuation support, so earnings growth can translate cleanly into shareholder returns.")
+        ),
+        "hi": (
+            f"Abhi share {_fmt_rs(cur_price)} (P/E {pe if pe is not None else 'N/A'}x) par hai jabki DCF Fair Value {_fmt_rs(fair_val)} (Margin of Safety {mos if mos is not None else 'N/A'}%) hai. "
+            + (f"Iska Effect: Bhale hi Score ({o_score}/100) achha hai, par mehenge price par kharidne se safety margin nahi bachta — agar agle 1–2 quarter growth thodi bhi dheemi hui toh P/E ghat kar price mein correction aa sakta hai." if high_val else "Iska Effect: Price fair ya discount zone mein hai, isliye company ka profit badhne par share ko seedha faayda milne ka mauka rehta hai.")
+        ),
+        "hindi": (
+            f"वर्तमान भाव {_fmt_rs(cur_price)} (P/E {pe if pe is not None else 'N/A'}x) है जबकि DCF उचित मूल्य {_fmt_rs(fair_val)} (मार्जिन ऑफ़ सेफ़्टी {mos if mos is not None else 'N/A'}%) है। "
+            + (f"इसका प्रभाव: भले ही कंपनी का स्कोर ({o_score}/100) अच्छा है, पर महँगे भाव पर सुरक्षा कवच कम रहता है — यदि आगामी तिमाहियों में ग्रोथ धीमी पड़ी तो कीमत में गिरावट या समय बर्बादी (time correction) हो सकती है।" if high_val else "इसका प्रभाव: भाव उचित या सस्ते स्तर के करीब है, जिससे कंपनी की कमाई बढ़ने पर निवेशकों को सीधा लाभ मिलने की संभावना रहती है।")
+        ),
+        "gu": (
+            f"હાલનો ભાવ {_fmt_rs(cur_price)} (P/E {pe if pe is not None else 'N/A'}x) છે જ્યારે DCF વાજબી કિંમત {_fmt_rs(fair_val)} (માર્જિન ઓફ સેફ્ટી {mos if mos is not None else 'N/A'}%) છે. "
+            + (f"તેની અસર: કંપનીનો સ્કોર ({o_score}/100) સારો હોવા છતાં, મોંઘા ભાવે ખરીદવાથી સેફ્ટી માર્જિન રહેતું નથી — જો ગ્રોથ થોડો પણ ધીમો પડે તો ભાવમાં ઘટાડો કે લાંબો સમય સાઇડવેઝ રહી શકે." if high_val else "તેની અસર: ભાવ વાજબી કે ડિસ્કાઉન્ટ ઝોનમાં હોવાથી કંપનીનો નફો વધતાં શેરધારકોને સીધો ફાયદો મળી શકે છે.")
+        ),
+    }
+
+    what_could_happen = {
+        "en": (
+            f"Best Case: Revenue compounds near {opt_sc.get('projected_revenue_cagr_pct', b_rev)}% with steady OPM, growing earnings into valuation up toward Bull DCF {_fmt_rs(bull_val)}. "
+            f"Risk Case: If margins slip or growth slows to {cons_sc.get('projected_revenue_cagr_pct', 4)}%, multiples can compress toward Bear DCF {_fmt_rs(bear_val)} (or stay sideways for 1–2 years)."
+        ),
+        "hi": (
+            f"Achha Case (Kya Ho Sakta Hai): Agar sales {opt_sc.get('projected_revenue_cagr_pct', b_rev)}% ke aaspaas badhe aur OPM barkarar rahe, toh company tezi se grow karke Bull DCF {_fmt_rs(bull_val)} zone ki taraf ja sakti hai. "
+            f"Risk Case (Bura Scenario): Agar OPM gira ya growth {cons_sc.get('projected_revenue_cagr_pct', 4)}% par ruki, toh mehenga P/E gir kar Bear DCF {_fmt_rs(bear_val)} ke paas aa sakta hai ya stock 1–2 saal ek hi range mein fasa reh sakta hai."
+        ),
+        "hindi": (
+            f"सकारात्मक स्थिति (क्या हो सकता है): यदि बिक्री लगभग {opt_sc.get('projected_revenue_cagr_pct', b_rev)}% की दर से बढ़े और OPM स्थिर रहे, तो मुनाफ़ा बढ़कर शेयर को Bull DCF {_fmt_rs(bull_val)} स्तर की ओर ले जा सकता है। "
+            f"जोखिम स्थिति: यदि मार्जिन घटे या ग्रोथ {cons_sc.get('projected_revenue_cagr_pct', 4)}% पर सिमट जाए, तो महँगा P/E घटकर Bear DCF {_fmt_rs(bear_val)} तक आ सकता है या शेयर 1–2 साल सुस्त रह सकता है।"
+        ),
+        "gu": (
+            f"સકારાત્મક શક્યતા (શું થઈ શકે): જો વેચાણ લગભગ {opt_sc.get('projected_revenue_cagr_pct', b_rev)}% ના દરે વધે અને OPM ટકી રહે, તો કમાણી વધતાં શેર Bull DCF {_fmt_rs(bull_val)} તરફ જઈ શકે. "
+            f"જોખમી શક્યતા: જો માર્જિન ઘટે કે ગ્રોથ {cons_sc.get('projected_revenue_cagr_pct', 4)}% પર અટકે, તો ઊંચો P/E ઘટીને Bear DCF {_fmt_rs(bear_val)} સુધી આવી શકે અથવા 1–2 વર્ષ ભાવ અટવાઈ શકે."
+        ),
+    }
+
+    what_to_watch_list = [
+        {
+            "en": f"1. Quarterly OPM & Revenue Growth: Ensure OPM stays near {opm if opm is not None else 'N/A'}% and sales grow YoY rather than stalling.",
+            "hi": f"1. Quarterly OPM aur Sales Growth: Dekhein ki har quarter OPM ({opm if opm is not None else 'N/A'}%) stable rahe aur bikri lagatar badhe.",
+            "hindi": f"1. तिमाही OPM और बिक्री वृद्धि: देखें कि हर तिमाही मार्जिन ({opm if opm is not None else 'N/A'}%) स्थिर रहे और बिक्री लगातार बढ़े।",
+            "gu": f"1. ત્રિમાસિક OPM અને વેચાણ વૃદ્ધિ: જુઓ કે દર ક્વાર્ટરમાં માર્જિન ({opm if opm is not None else 'N/A'}%) જળવાઈ રહે અને વેચાણ વધે.",
+        },
+        {
+            "en": f"2. ROE vs ROCE & Debt Trend: Watch D/E ({de if de is not None else 'N/A'}x) and Interest Coverage so borrowing never eats profits.",
+            "hi": f"2. ROE vs ROCE aur Karz (D/E {de if de is not None else 'N/A'}x): Nazar rakhein ki karz kam ho aur byaaj munafe ko na khaye.",
+            "hindi": f"2. ROE बनाम ROCE और ऋण (D/E {de if de is not None else 'N/A'}x): ध्यान रखें कि कर्ज घटे और ब्याज खर्च मुनाफ़ा कम न करे।",
+            "gu": f"2. ROE વિ ROCE અને દેવું (D/E {de if de is not None else 'N/A'}x): ધ્યાન રાખો કે દેવું ઘટે અને વ્યાજ ખર્ચ નફાને ન ઘટાડે.",
+        },
+        {
+            "en": f"3. Buy Price Discipline: Compare {_fmt_rs(cur_price)} with Fair Value range {_fmt_rs(bear_val)}–{_fmt_rs(fair_val)} instead of chasing highs.",
+            "hi": f"3. Sahi Entry Price: Tezi mein kharidne ke bajay Fair Value range ({_fmt_rs(bear_val)}–{_fmt_rs(fair_val)}) ke paas aane par focus karein.",
+            "hindi": f"3. सही खरीद मूल्य: तेज़ी में पीछा करने की बजाय उचित मूल्य सीमा ({_fmt_rs(bear_val)}–{_fmt_rs(fair_val)}) के पास आने का ध्यान रखें।",
+            "gu": f"3. ખરીદીનો યોગ્ય ભાવ: તેજીમાં ઉતાવળ કરવાને બદલે વાજબી ભાવ રેન્જ ({_fmt_rs(bear_val)}–{_fmt_rs(fair_val)}) ની નજીક આવે ત્યારે ધ્યાન આપો.",
+        },
+        {
+            "en": f"4. Cash Flow & Governance: Verify OCF conversion ({cash_conv if cash_conv is not None else 'N/A'}%) and Promoter Pledge ({pledge}%).",
+            "hi": f"4. Asli Cash Flow aur Pledge: Check karein ki OCF conversion ({cash_conv if cash_conv is not None else 'N/A'}%) strong rahe aur Promoter Pledge ({pledge}%) na badhe.",
+            "hindi": f"4. असली कैश फ्लो और गिरवी शेयर: सुनिश्चित करें कि OCF ({cash_conv if cash_conv is not None else 'N/A'}%) मजबूत रहे और प्रमोटर गिरवी ({pledge}%) न बढ़े।",
+            "gu": f"4. અસલી કેશ ફ્લો અને ગીરવે શેર: તપાસો કે OCF ({cash_conv if cash_conv is not None else 'N/A'}%) મજબૂત રહે અને પ્રમોટર ગીરવે ({pledge}%) ન વધે.",
+        },
+    ]
+
+    deep_impact_analysis = {
+        "mcap_cr": mcap_cr,
+        "screener_url": scr_top.get("screener_url"),
+        "comparison_table": comparison_table,
+        "profit_effect": profit_effect,
+        "valuation_effect": valuation_effect,
+        "what_could_happen": what_could_happen,
+        "what_to_watch": what_to_watch_list,
+    }
 
     # Yearly breakdown rows (last 5 years)
     recent = pnl[-5:]
@@ -186,11 +371,6 @@ def generate_simple_beginner_guide(
     }
 
     # 3. Future Possibility
-    b_rev = base_sc.get("projected_revenue_cagr_pct")
-    b_pat = base_sc.get("projected_profit_cagr_pct")
-    o_rev = opt_sc.get("projected_revenue_cagr_pct")
-    c_rev = cons_sc.get("projected_revenue_cagr_pct")
-
     future_possibility = {
         "en": (
             f"In a realistic Base scenario, {name} is projected to grow revenue ~{b_rev}% and profits ~{b_pat}% annually "
@@ -358,6 +538,7 @@ def generate_simple_beginner_guide(
         "short_term": short_term,
         "long_term": long_term,
         "yearly_rows": yearly_rows,
+        "deep_impact_analysis": deep_impact_analysis,
         "key_snapshot": {
             "current_price": cur_price,
             "fair_value": fair_val,

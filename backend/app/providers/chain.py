@@ -364,6 +364,20 @@ class ProviderChain:
         else:
             record = _build_bundle_from_screener(sym, scr)
 
+        if scr:
+            record["screener_top_ratios"] = {
+                "market_cap_cr": scr.get("market_cap_cr"),
+                "current_price": scr.get("current_price"),
+                "stock_pe": scr.get("stock_pe"),
+                "book_value": scr.get("book_value"),
+                "dividend_yield_pct": scr.get("dividend_yield_pct"),
+                "roce_pct": scr.get("roce_pct"),
+                "roe_pct": scr.get("roe_pct"),
+                "week_52_high": scr.get("week_52_high"),
+                "week_52_low": scr.get("week_52_low"),
+                "screener_url": scr.get("screener_url"),
+            }
+
         # Apply best live price quote (Yahoo delayed live -> Screener fallback)
         is_live = False
         data_mode = "reference_snapshot"

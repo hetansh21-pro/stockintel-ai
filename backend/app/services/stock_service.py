@@ -153,6 +153,7 @@ def get_full_stock_analysis(
             "business_model": company["business_model"],
             "products_services": company["products_services"],
             "moat": company["moat"],
+            "screener_top_ratios": company.get("screener_top_ratios"),
             "provenance": company["provenance"],
         },
         "fundamentals": fundamentals,

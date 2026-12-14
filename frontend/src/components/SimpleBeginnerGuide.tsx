@@ -73,6 +73,36 @@ const LABELS: Record<string, Record<Language, string>> = {
   curPrice: { en: "Current Price", hi: "Abhi Price", hindi: "वर्तमान भाव", gu: "હાલનો ભાવ" },
   fairPrice: { en: "Est. Fair Price", hi: "Asli Fair Price", hindi: "उचित मूल्य", gu: "વાજબી કિંમત" },
   mos: { en: "Margin of Safety", hi: "Sasta / Mehenga", hindi: "मार्जिन ऑफ़ सेफ़्टी", gu: "માર્જિન ઓફ સેફ્ટી" },
+  compareHdr: {
+    en: "6. Screener Top Metrics Comparison — Real Effect & What To Watch",
+    hi: "6. Numbers Ki Tulna (Screener vs Sector) + Iska Effect Aur Kya Dhyan Rakhein",
+    hindi: "6. प्रमुख आंकड़ों की तुलना (Screener बनाम सेक्टर) + प्रभाव और सावधानियां",
+    gu: "6. મુખ્ય આંકડાઓની સરખામણી (Screener વિ સેક્ટર) + અસર અને શું ધ્યાન રાખવું",
+  },
+  profitEffectHdr: {
+    en: "Profit & Margin Effect (ROE / ROCE / OPM)",
+    hi: "ROE / ROCE / Margin Ka Asli Effect",
+    hindi: "ROE / ROCE / मार्जिन का असर",
+    gu: "ROE / ROCE / માર્જિનની અસર",
+  },
+  valEffectHdr: {
+    en: "Price vs Fair Value Effect (P/E & DCF)",
+    hi: "Price aur Valuation (P/E vs DCF) Ka Effect",
+    hindi: "कीमत और मूल्यांकन (P/E व DCF) का असर",
+    gu: "ભાવ અને મૂલ્યાંકન (P/E અને DCF) ની અસર",
+  },
+  happenHdr: {
+    en: "What Could Happen Next? (Good vs Risk Case)",
+    hi: "Aage Kya Ho Sakta Hai? (Achha vs Risk Case)",
+    hindi: "आगे क्या हो सकता है? (सकारात्मक बनाम जोखिम)",
+    gu: "આગળ શું થઈ શકે? (સારી અને જોખમી શક્યતા)",
+  },
+  watchHdr: {
+    en: "What To Watch Carefully (Checklist)",
+    hi: "Kya Dhyan Rakhein? (Zaroori Checklist)",
+    hindi: "किन बातों का ध्यान रखें? (चेकलिस्ट)",
+    gu: "કઈ બાબતોનું ધ્યાન રાખવું? (ચેકલિસ્ટ)",
+  },
 };
 
 function toneClass(tone: string): string {
@@ -297,6 +327,83 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
           </p>
         </div>
       </div>
+
+      {/* 6. Screener Top Metrics Comparison + Real Effect + What Can Happen + What To Watch */}
+      {guide.deep_impact_analysis && (
+        <div className="rounded-xl border p-4 md:p-5 space-y-4" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600">
+              {LABELS.compareHdr[lang]}
+            </h3>
+            {guide.deep_impact_analysis.screener_url && (
+              <a
+                href={guide.deep_impact_analysis.screener_url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-emerald-600 hover:underline"
+              >
+                Screener.in Top Table ↗
+              </a>
+            )}
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+            <table className="w-full text-xs tabular-nums">
+              <thead>
+                <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+                  <th className="py-2 px-3 font-semibold">Metric</th>
+                  <th className="py-2 px-3 text-right font-semibold">Company Value</th>
+                  <th className="py-2 px-3 text-right font-semibold">Screener Top Table</th>
+                  <th className="py-2 px-3 text-right font-semibold">Benchmark / Fair</th>
+                  <th className="py-2 px-3 font-semibold">Simple Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(guide.deep_impact_analysis.comparison_table || []).map((row: any, idx: number) => (
+                  <tr key={idx} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
+                    <td className="py-2 px-3 font-semibold">{pickBi(lang, row.metric)}</td>
+                    <td className="py-2 px-3 text-right font-bold">{row.company_val}</td>
+                    <td className="py-2 px-3 text-right">{row.screener_val}</td>
+                    <td className="py-2 px-3 text-right">{row.benchmark_val}</td>
+                    <td className="py-2 px-3" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, row.meaning)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div className="rounded-lg border p-3.5 space-y-1" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+              <div className="text-xs font-bold text-emerald-600 uppercase">{LABELS.profitEffectHdr[lang]}</div>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
+                {pickBi(lang, guide.deep_impact_analysis.profit_effect)}
+              </p>
+            </div>
+            <div className="rounded-lg border p-3.5 space-y-1" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+              <div className="text-xs font-bold text-amber-600 uppercase">{LABELS.valEffectHdr[lang]}</div>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
+                {pickBi(lang, guide.deep_impact_analysis.valuation_effect)}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border p-3.5 space-y-1" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+            <div className="text-xs font-bold text-indigo-600 uppercase">{LABELS.happenHdr[lang]}</div>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
+              {pickBi(lang, guide.deep_impact_analysis.what_could_happen)}
+            </p>
+          </div>
+
+          <div className="rounded-lg border p-3.5 space-y-1.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+            <div className="text-xs font-bold uppercase" style={{ color: "var(--text-primary)" }}>{LABELS.watchHdr[lang]}</div>
+            <ul className="space-y-1 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              {(guide.deep_impact_analysis.what_to_watch || []).map((w: any, i: number) => (
+                <li key={i}>{pickBi(lang, w)}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
