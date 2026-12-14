@@ -1,7 +1,7 @@
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, EmailStr, Field
 
-LanguageCode = Literal["en", "hi"]
+LanguageCode = Literal["en", "hi", "hindi", "gu"]
 DataMode = Literal[
     "live_delayed",
     "end_of_day",

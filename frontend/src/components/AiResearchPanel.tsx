@@ -177,7 +177,7 @@ export function AiResearchPanel({
             {lang === "hi" ? "Kharidne Par Kyun Vichar Karein" : "Why Consider Buying"}
           </h4>
           <ul className="space-y-2 text-xs leading-relaxed">
-            {(report.why_consider_buying?.[lang] || []).map((item: string, idx: number) => (
+            {((report.why_consider_buying as any)?.[lang] || report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).map((item: string, idx: number) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className="text-emerald-400">•</span>
                 <span>{item}</span>
@@ -192,7 +192,7 @@ export function AiResearchPanel({
             {lang === "hi" ? "Kharidne Se Kyun Bachein" : "Why Not Buy / Key Cautions"}
           </h4>
           <ul className="space-y-2 text-xs leading-relaxed">
-            {(report.why_not_buy?.[lang] || []).map((item: string, idx: number) => (
+            {((report.why_not_buy as any)?.[lang] || report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).map((item: string, idx: number) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className="text-rose-400">•</span>
                 <span>{item}</span>

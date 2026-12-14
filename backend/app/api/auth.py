@@ -26,7 +26,7 @@ def _to_user_response(u: User) -> UserResponse:
         email=u.email,
         full_name=u.full_name,
         role=u.role,
-        preferred_language="hi" if u.preferred_language == "hi" else "en",
+        preferred_language=u.preferred_language if u.preferred_language in ("en", "hi", "hindi", "gu") else "en",
         preferred_theme=u.preferred_theme,
     )
 

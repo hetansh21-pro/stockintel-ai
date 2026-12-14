@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Settings, ShieldCheck } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
+import { LANGUAGE_OPTIONS } from "@/lib/i18n";
 
 export default function SettingsPage() {
   const { lang, setLang, theme, setTheme, tryLive, setTryLive, user, setAuthModalOpen } = useApp();
@@ -27,21 +28,21 @@ export default function SettingsPage() {
             <p className="text-xs" style={{ color: "var(--text-muted)" }}>
               {lang === "hi" ? "Poori app aur PDFs ki bhasha badlein." : "Translates explanations, AI reports, warnings, and PDF downloads."}
             </p>
-            <div className="flex gap-2 pt-1">
-              <button
-                onClick={() => setLang("en")}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium border"
-                style={lang === "en" ? { background: "var(--accent)", color: "var(--accent-fg)", borderColor: "var(--accent)" } : { borderColor: "var(--border-strong)" }}
-              >
-                English
-              </button>
-              <button
-                onClick={() => setLang("hi")}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium border"
-                style={lang === "hi" ? { background: "var(--accent)", color: "var(--accent-fg)", borderColor: "var(--accent)" } : { borderColor: "var(--border-strong)" }}
-              >
-                Hinglish
-              </button>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.code}
+                  onClick={() => setLang(opt.code)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium border"
+                  style={
+                    lang === opt.code
+                      ? { background: "var(--accent)", color: "var(--accent-fg)", borderColor: "var(--accent)" }
+                      : { borderColor: "var(--border-strong)" }
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
 

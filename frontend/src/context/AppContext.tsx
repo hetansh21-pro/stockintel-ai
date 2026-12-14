@@ -54,7 +54,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const savedTheme = localStorage.getItem("asi_theme_v2") as "dark" | "light" | null;
     const savedToken = localStorage.getItem("asi_token");
     const savedTabs = localStorage.getItem("asi_tabs_v2");
-    if (savedLang === "en" || savedLang === "hi") setLangState(savedLang);
+    if (savedLang === "en" || savedLang === "hi" || savedLang === "hindi" || savedLang === "gu") {
+      setLangState(savedLang);
+    }
     if (savedTheme === "dark" || savedTheme === "light") setThemeState(savedTheme);
     if (savedTabs) {
       try {

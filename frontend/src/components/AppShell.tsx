@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
-import { tr } from "@/lib/i18n";
+import { LANGUAGE_OPTIONS, tr } from "@/lib/i18n";
 import { AuthModal } from "./AuthModal";
 import { CompanyLogo } from "./CompanyLogo";
 
@@ -235,7 +235,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Search className="w-3.5 h-3.5" />
                 </button>
 
-                <div className="relative hidden md:block flex-1 max-w-[260px] min-w-[150px]" ref={searchRef}>
+                <div className="relative hidden md:block flex-1 max-w-[210px] min-w-[125px]" ref={searchRef}>
                   <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
                   <input
                     ref={inputRef}
@@ -305,23 +305,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
 
             <div
-              className="flex items-center rounded-lg border p-0.5 text-xs font-medium shrink-0"
+              className="flex items-center rounded-lg border p-0.5 text-[11px] font-semibold shrink-0"
               style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
             >
-              <button
-                onClick={() => setLang("en")}
-                className="px-2 py-0.5 rounded-md transition"
-                style={lang === "en" ? { background: "var(--accent)", color: "var(--accent-fg)" } : { color: "var(--text-secondary)" }}
-              >
-                EN
-              </button>
-              <button
-                onClick={() => setLang("hi")}
-                className="px-2 py-0.5 rounded-md transition"
-                style={lang === "hi" ? { background: "var(--accent)", color: "var(--accent-fg)" } : { color: "var(--text-secondary)" }}
-              >
-                Hinglish
-              </button>
+              {LANGUAGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => setLang(opt.code)}
+                  className="px-1.5 sm:px-2 py-0.5 rounded-md transition whitespace-nowrap"
+                  style={
+                    lang === opt.code
+                      ? { background: "var(--accent)", color: "var(--accent-fg)" }
+                      : { color: "var(--text-secondary)" }
+                  }
+                >
+                  <span className="hidden sm:inline">{opt.label}</span>
+                  <span className="sm:hidden">{opt.shortLabel}</span>
+                </button>
+              ))}
             </div>
 
             <button

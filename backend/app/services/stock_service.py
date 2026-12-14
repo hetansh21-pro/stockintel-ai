@@ -11,6 +11,7 @@ from app.engines.management import analyze_management
 from app.engines.ratios import calculate_all_ratios
 from app.engines.red_flags import detect_red_flags
 from app.engines.scoring import compute_fundamental_score
+from app.engines.simple_guide import generate_simple_beginner_guide
 from app.engines.valuation import compute_valuation
 from app.models.schemas import DCFInputs
 from app.providers.chain import provider_chain
@@ -113,6 +114,17 @@ def get_full_stock_analysis(
         valuation=valuation,
         competitors=competitors,
     )
+    simple_guide = generate_simple_beginner_guide(
+        company=company,
+        fundamentals=fundamentals,
+        ratios_bundle=ratios,
+        growth=growth,
+        management=management,
+        red_flags=red_flags,
+        score_result=score,
+        valuation=valuation,
+        ai_report=ai_report,
+    )
 
     result = {
         "company": {
@@ -151,6 +163,7 @@ def get_full_stock_analysis(
         "score": score,
         "valuation": valuation,
         "competitors": competitors,
+        "simple_guide": simple_guide,
         "ai_report": ai_report,
         "news": _build_stock_news(company, try_live=try_live),
     }

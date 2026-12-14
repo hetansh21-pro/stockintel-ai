@@ -50,8 +50,10 @@ import { AiResearchPanel } from "./AiResearchPanel";
 import { CompanyLogo } from "./CompanyLogo";
 import { ScoreRing } from "./ScoreRing";
 import { ScreenerPriceChart } from "./ScreenerPriceChart";
+import { SimpleBeginnerGuide } from "./SimpleBeginnerGuide";
 
 export type StockTabKey =
+  | "simple_guide"
   | "overview"
   | "fundamentals"
   | "statements"
@@ -63,17 +65,18 @@ export type StockTabKey =
   | "news"
   | "ai_research";
 
-const SECTIONS: { key: StockTabKey; en: string; hi: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "overview", en: "Overview", hi: "Overview", icon: LayoutGrid },
-  { key: "fundamentals", en: "Growth & Charts", hi: "Growth & Charts", icon: TrendingUp },
-  { key: "statements", en: "Statements", hi: "Statements", icon: FileSpreadsheet },
-  { key: "ratios", en: "Ratios", hi: "Ratios", icon: Percent },
-  { key: "cashflow", en: "Cash Flow", hi: "Cash Flow", icon: Wallet },
-  { key: "management", en: "Shareholding", hi: "Shareholding", icon: Users },
-  { key: "competitors", en: "Peers", hi: "Peers", icon: GitCompareArrows },
-  { key: "valuation", en: "Valuation", hi: "Valuation", icon: Calculator },
-  { key: "news", en: "News", hi: "News", icon: Newspaper },
-  { key: "ai_research", en: "AI Research", hi: "AI Research", icon: Sparkles },
+const SECTIONS: { key: StockTabKey; en: string; hi: string; hindi: string; gu: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "simple_guide", en: "Simple Guide", hi: "Simple Guide", hindi: "सरल समझ", gu: "સરળ સમજૂતી", icon: Bot },
+  { key: "overview", en: "Overview", hi: "Overview", hindi: "सारांश", gu: "સારાંશ", icon: LayoutGrid },
+  { key: "fundamentals", en: "Growth & Charts", hi: "Growth & Charts", hindi: "ग्रोथ व चार्ट", gu: "ગ્રોથ અને ચાર્ટ", icon: TrendingUp },
+  { key: "statements", en: "Statements", hi: "Statements", hindi: "विवरण", gu: "હિસાબો", icon: FileSpreadsheet },
+  { key: "ratios", en: "Ratios", hi: "Ratios", hindi: "अनुपात", gu: "રેશિયો", icon: Percent },
+  { key: "cashflow", en: "Cash Flow", hi: "Cash Flow", hindi: "कैश फ्लो", gu: "કેશ ફ્લો", icon: Wallet },
+  { key: "management", en: "Shareholding", hi: "Shareholding", hindi: "शेयरधारिता", gu: "શેરહોલ્ડિંગ", icon: Users },
+  { key: "competitors", en: "Peers", hi: "Peers", hindi: "प्रतिस्पर्धी", gu: "હરીફો", icon: GitCompareArrows },
+  { key: "valuation", en: "Valuation", hi: "Valuation", hindi: "मूल्यांकन", gu: "મૂલ્યાંકન", icon: Calculator },
+  { key: "news", en: "News", hi: "News", hindi: "समाचार", gu: "સમાચાર", icon: Newspaper },
+  { key: "ai_research", en: "AI Research", hi: "AI Research", hindi: "AI रिसर्च", gu: "AI રિસર્ચ", icon: Sparkles },
 ];
 
 const SCORE_COLORS = ["#4f46e5", "#10b981", "#0ea5e9", "#8b5cf6", "#14b8a6", "#f59e0b", "#ec4899"];
@@ -102,7 +105,7 @@ function pickCagrDisplay(
 
 export function StockDetailTerminal({
   symbol,
-  initialTab = "overview",
+  initialTab = "simple_guide",
 }: {
   symbol: string;
   initialTab?: StockTabKey;
@@ -138,7 +141,7 @@ export function StockDetailTerminal({
         return;
       }
       const threshold = stickyTop + 88;
-      let current: StockTabKey = "overview";
+      let current: StockTabKey = "simple_guide";
       for (const sec of SECTIONS) {
         const el = document.getElementById(`sec-${sec.key}`);
         if (el) {
@@ -232,7 +235,7 @@ export function StockDetailTerminal({
     );
   }
 
-  const { company, fundamentals, ratios, growth, management, red_flags, score, valuation, competitors, ai_report, news } = data;
+  const { company, fundamentals, ratios, growth, management, red_flags, score, valuation, competitors, simple_guide, ai_report, news } = data;
   const prov = company.provenance;
   const pricePosPct =
     company.week_52_high > company.week_52_low
@@ -513,7 +516,7 @@ export function StockDetailTerminal({
                   }
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{lang === "hi" ? s.hi : s.en}</span>
+                  <span>{pickBi(lang, s)}</span>
                 </button>
               );
             })}
@@ -578,6 +581,9 @@ export function StockDetailTerminal({
           </div>
         </div>
       </section>
+
+      {/* FIRST SEGMENT: SIMPLE 4-LANGUAGE BEGINNER GUIDE */}
+      <SimpleBeginnerGuide guide={simple_guide} />
 
       {/* SCREENER.IN-STYLE HISTORICAL LAUNCH PRICE + DMA CHART */}
       <ScreenerPriceChart symbol={company.symbol} />
@@ -645,7 +651,7 @@ export function StockDetailTerminal({
                   <span>{lang === "hi" ? "Kyun Kharidein (Positives)" : "Why Consider Buying"}</span>
                 </div>
                 <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                  {(ai_report.why_consider_buying?.[lang] || []).slice(0, 2).map((pt: string, i: number) => (
+                  {((ai_report.why_consider_buying as any)?.[lang] || ai_report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).slice(0, 2).map((pt: string, i: number) => (
                     <li key={i}>• {pt}</li>
                   ))}
                 </ul>
@@ -656,7 +662,7 @@ export function StockDetailTerminal({
                   <span>{lang === "hi" ? "Kyun Bachein (Risks)" : "Why Not / Risks"}</span>
                 </div>
                 <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                  {(ai_report.why_not_buy?.[lang] || []).slice(0, 2).map((pt: string, i: number) => (
+                  {((ai_report.why_not_buy as any)?.[lang] || ai_report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).slice(0, 2).map((pt: string, i: number) => (
                     <li key={i}>• {pt}</li>
                   ))}
                 </ul>
@@ -901,7 +907,7 @@ export function StockDetailTerminal({
                   <span>{lang === "hi" ? "Pros / Positive Points" : "Pros (Why Consider)"}</span>
                 </h3>
                 <ul className="space-y-1.5 text-xs">
-                  {(ai_report.why_consider_buying?.[lang] || []).map((b: string, i: number) => (
+                  {((ai_report.why_consider_buying as any)?.[lang] || ai_report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).map((b: string, i: number) => (
                     <li key={i}>• {b}</li>
                   ))}
                 </ul>
@@ -912,7 +918,7 @@ export function StockDetailTerminal({
                   <span>{lang === "hi" ? "Cons / Key Risks" : "Cons (Risks & Cautions)"}</span>
                 </h3>
                 <ul className="space-y-1.5 text-xs">
-                  {(ai_report.why_not_buy?.[lang] || []).map((w: string, i: number) => (
+                  {((ai_report.why_not_buy as any)?.[lang] || ai_report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).map((w: string, i: number) => (
                     <li key={i}>• {w}</li>
                   ))}
                 </ul>

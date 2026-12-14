@@ -477,6 +477,16 @@ def _extract_entry_price(question: str, current_price: float) -> Optional[float]
     return nums[0] if nums else None
 
 
+def _lang_prompt_instruction(language: str) -> str:
+    if language == "hindi":
+        return "Respond in simple, pure Hindi (Devanagari script)"
+    if language == "gu":
+        return "Respond in simple, clear Gujarati (ગુજરાતી script)"
+    if language == "hi":
+        return "Respond in natural Hinglish (Hindi + English mix in Roman script)"
+    return "Respond in clear, beginner-friendly English"
+
+
 async def answer_ai_financial_chat(
     question: str,
     language: str,
@@ -520,7 +530,7 @@ async def answer_ai_financial_chat(
 
     if settings.LLM_PROVIDER == "openai" and settings.OPENAI_API_KEY:
         try:
-            lang_inst = "Respond in natural Hinglish (Hindi + English mix in Roman script)" if language == "hi" else "Respond in clear, beginner-friendly English"
+            lang_inst = _lang_prompt_instruction(language)
             async with httpx.AsyncClient(timeout=12.0) as client:
                 resp = await client.post(
                     "https://api.openai.com/v1/chat/completions",
@@ -546,7 +556,7 @@ async def answer_ai_financial_chat(
 
     if settings.LLM_PROVIDER == "gemini" and settings.GEMINI_API_KEY:
         try:
-            lang_inst = "Respond in natural Hinglish (Hindi + English mix in Roman script)" if language == "hi" else "Respond in clear, beginner-friendly English"
+            lang_inst = _lang_prompt_instruction(language)
             async with httpx.AsyncClient(timeout=12.0) as client:
                 resp = await client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}",
@@ -566,7 +576,7 @@ async def answer_ai_financial_chat(
             pass
 
     # Intelligent, intent-aware grounded financial analyst (zero hallucination)
-    is_hi = language == "hi"
+    is_hi = language in ("hi", "hindi", "gu")
     sym = company["symbol"]
     short_name = company["short_name"]
     pe = ratios.get("pe_ratio")
