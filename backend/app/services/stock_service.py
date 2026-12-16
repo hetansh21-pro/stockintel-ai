@@ -178,7 +178,9 @@ def get_full_stock_analysis(
     }
 
     if custom_dcf is None:
-        cache.set(cache_key, result, ttl_seconds=600)
+        # Avoid poison-caching a live Indian equity response for 10 min when Screener temporarily throttled
+        is_degraded_in = bool(try_live and company.get("market") == "IN" and not company.get("screener_top_ratios"))
+        cache.set(cache_key, result, ttl_seconds=15 if is_degraded_in else 600)
     return result
 
 
@@ -308,16 +310,32 @@ def search_stocks_enriched(
             if hit["symbol"] in seen_symbols:
                 continue
             seen_symbols.add(hit["symbol"])
-            results.append({
-                **hit,
-                "current_price": None,
-                "daily_change_pct": None,
-                "market_cap_cr": None,
-                "pe_ratio": None,
-                "fundamental_score": None,
-                "data_mode": "live_delayed",
-                "last_updated": "Click to load live NSE/BSE analysis",
-            })
+            cached_live = cache.get(f"analysis:{hit['symbol']}:1")
+            if cached_live:
+                c2 = cached_live["company"]
+                r2 = cached_live["ratios"]
+                s2 = cached_live["score"]
+                results.append({
+                    **hit,
+                    "current_price": c2.get("current_price"),
+                    "daily_change_pct": c2.get("daily_change_pct"),
+                    "market_cap_cr": r2.get("market_cap_cr"),
+                    "pe_ratio": r2.get("pe_ratio"),
+                    "fundamental_score": s2.get("overall_score"),
+                    "data_mode": c2["provenance"]["data_mode"],
+                    "last_updated": c2["provenance"]["retrieved_at"],
+                })
+            else:
+                results.append({
+                    **hit,
+                    "current_price": None,
+                    "daily_change_pct": None,
+                    "market_cap_cr": None,
+                    "pe_ratio": None,
+                    "fundamental_score": None,
+                    "data_mode": "live_delayed",
+                    "last_updated": "Click to load live NSE/BSE analysis",
+                })
 
     return results
 

@@ -78,7 +78,7 @@ def _build_bundle_from_screener(sym: str, scr: Dict[str, Any]) -> Dict[str, Any]
     about_txt = scr.get("about") or f"{scr['company_name']} operates in {sector} ({industry})."
     latest_rev = (scr.get("annual_pnl") or [{}])[-1].get("revenue") or 0.0
     shares_cr = scr.get("shares_outstanding_cr") or (
-        round(scr["market_cap_cr"] / price, 2) if (scr.get("market_cap_cr") and price > 0) else 10.0
+        round(scr["market_cap_cr"] / price, 2) if (scr.get("market_cap_cr") and price > 0) else None
     )
     sh = scr.get("shareholding") or {
         "promoter_pct": 0.0,
@@ -285,7 +285,8 @@ class ProviderChain:
             return ref_record
 
         # Live mode: query Screener.in and fast Yahoo v8 quote in parallel
-        fut_scr = _CHAIN_EXECUTOR.submit(self.screener.fetch_company_data, sym)
+        ref_cname = ref_record.get("company_name", "") if ref_record else ""
+        fut_scr = _CHAIN_EXECUTOR.submit(self.screener.fetch_company_data, sym, ref_cname)
         exch = ref_record.get("exchange", "NSE") if ref_record else ("BSE" if sym.isdigit() else "NSE")
         fut_yf_q = _CHAIN_EXECUTOR.submit(self.yahoo.get_quote, sym, exch)
 
@@ -306,6 +307,9 @@ class ProviderChain:
         if not ref_record and (not scr or len(scr.get("annual_pnl", [])) < 2):
             # Only run heavy yfinance statement download when Screener didn't cover it (e.g. global stocks)
             yf_bundle = self.yahoo.fetch_dynamic_company_bundle(sym)
+            if not scr and yf_bundle and yf_bundle.get("company_name"):
+                # Retry Screener lookup once using Yahoo's official company name (catches renamed tickers)
+                scr = self.screener.fetch_company_data(sym, company_name=yf_bundle["company_name"])
             if yf_bundle and not live_q:
                 live_q = {
                     "price": yf_bundle["current_price"],

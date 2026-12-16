@@ -155,8 +155,15 @@ def calculate_all_ratios(company: Dict[str, Any]) -> Dict[str, Any]:
 
     scr_top = company.get("screener_top_ratios") or {}
     price = company.get("current_price") or scr_top.get("current_price") or 0.0
-    shares = company.get("shares_outstanding_cr") or (bs_list[-1].get("shares_outstanding_cr") if bs_list else 1.0)
-    mcap = round(scr_top["market_cap_cr"], 2) if scr_top.get("market_cap_cr") else round(price * shares, 2)
+    shares = company.get("shares_outstanding_cr") or (bs_list[-1].get("shares_outstanding_cr") if bs_list else None)
+    if scr_top.get("market_cap_cr"):
+        mcap: Optional[float] = round(scr_top["market_cap_cr"], 2)
+    elif company.get("market_cap_cr"):
+        mcap = round(float(company["market_cap_cr"]), 2)
+    elif price and shares and shares > 0:
+        mcap = round(price * shares, 2)
+    else:
+        mcap = None
 
     # Historical trends per year
     trends: Dict[str, List[Dict[str, Any]]] = {
@@ -243,17 +250,17 @@ def calculate_all_ratios(company: Dict[str, Any]) -> Dict[str, Any]:
     latest_ebitda = latest_pnl.get("ebitda") or 0.0
     latest_eq = latest_bs.get("shareholders_equity") or 0.0
     latest_net_debt = latest_bs.get("net_debt") or 0.0
-    ev = mcap + latest_net_debt
+    ev = (mcap + latest_net_debt) if mcap is not None else None
 
-    pe = scr_top.get("stock_pe") if scr_top.get("stock_pe") is not None else (round(mcap / latest_np, 2) if latest_np > 0 else None)
+    pe = scr_top.get("stock_pe") if scr_top.get("stock_pe") is not None else (round(mcap / latest_np, 2) if (mcap is not None and latest_np > 0) else None)
     bv_scr = scr_top.get("book_value")
     pb = (
         round(price / bv_scr, 2)
         if (bv_scr and bv_scr > 0 and price > 0)
-        else (round(mcap / latest_eq, 2) if latest_eq > 0 else None)
+        else (round(mcap / latest_eq, 2) if (mcap is not None and latest_eq > 0) else None)
     )
-    ps = round(mcap / latest_rev, 2) if latest_rev > 0 else None
-    ev_ebitda = None if is_bank else (round(ev / latest_ebitda, 2) if latest_ebitda > 0 else None)
+    ps = round(mcap / latest_rev, 2) if (mcap is not None and latest_rev > 0) else None
+    ev_ebitda = None if is_bank else (round(ev / latest_ebitda, 2) if (ev is not None and latest_ebitda > 0) else None)
 
     pat_cagr_3y = calc_cagr(pnl_list[-4]["net_profit"], latest_np, 3) if len(pnl_list) >= 4 else None
     peg = round(pe / pat_cagr_3y, 2) if (pe and pat_cagr_3y and pat_cagr_3y > 0) else None

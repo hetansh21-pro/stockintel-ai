@@ -303,6 +303,7 @@ class YahooFinanceProvider(MarketDataProvider):
                 return None
 
             info = t.info or {}
+            fast_info = getattr(t, "fast_info", None)
             last_close = _safe_float(closes.iloc[-1]) or _safe_float(info.get("currentPrice")) or _safe_float(info.get("regularMarketPrice"))
             if last_close is None or last_close <= 0:
                 return None
@@ -312,8 +313,23 @@ class YahooFinanceProvider(MarketDataProvider):
             change_pct = round(((last_close - prev_close) / prev_close) * 100.0, 2) if prev_close else 0.0
 
             shares_raw = info.get("sharesOutstanding")
-            shares_cr = round(float(shares_raw) / 1e7, 2) if shares_raw else (
-                round((float(info.get("marketCap", 0)) / last_close) / 1e7, 2) if info.get("marketCap") and last_close else 10.0
+            mcap_raw = info.get("marketCap")
+            if not shares_raw and fast_info:
+                try:
+                    shares_raw = fast_info.get("shares")
+                except Exception:
+                    pass
+            if not mcap_raw and fast_info:
+                try:
+                    mcap_raw = fast_info.get("market_cap")
+                except Exception:
+                    pass
+
+            mcap_cr = _to_cr(mcap_raw)
+            shares_cr = (
+                round(float(shares_raw) / 1e7, 2)
+                if shares_raw
+                else (round(mcap_cr / last_close, 2) if (mcap_cr and last_close > 0) else None)
             )
             sector = info.get("sector") or "Indian Equities"
             industry = info.get("industry") or "Listed Enterprise"
@@ -538,6 +554,7 @@ class YahooFinanceProvider(MarketDataProvider):
                 "daily_change_pct": change_pct,
                 "week_52_high": _safe_float(info.get("fiftyTwoWeekHigh")) or last_close,
                 "week_52_low": _safe_float(info.get("fiftyTwoWeekLow")) or last_close,
+                "market_cap_cr": mcap_cr,
                 "shares_outstanding_cr": shares_cr,
                 "dividend_yield_pct": div_yield or 0.0,
                 "historical_pe_5y": _safe_float(info.get("trailingPE")),

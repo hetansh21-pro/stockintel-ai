@@ -1,13 +1,10 @@
 package com.stockintel.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -21,7 +18,6 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -29,25 +25,18 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private static final String PREFS_NAME = "stockintel_prefs";
-    private static final String KEY_SERVER_URL = "server_url";
-    private static final String DEFAULT_SERVER_URL = "http://192.168.0.106:3000";
+    private static final String FIXED_SERVER_URL = "https://stockintel-ai.vercel.app";
 
     private WebView webView;
     private ProgressBar progressBar;
     private LinearLayout errorOverlay;
     private TextView errorDetailText;
-    private String currentServerUrl;
+    private final String currentServerUrl = FIXED_SERVER_URL;
 
     private class AndroidBridge {
         @JavascriptInterface
         public String getServerUrl() {
-            return currentServerUrl;
-        }
-
-        @JavascriptInterface
-        public void openServerSettings() {
-            runOnUiThread(() -> showServerUrlDialog());
+            return FIXED_SERVER_URL;
         }
     }
 
@@ -58,9 +47,6 @@ public class MainActivity extends Activity {
         Window window = getWindow();
         window.setStatusBarColor(Color.parseColor("#0E0E11"));
         window.setNavigationBarColor(Color.parseColor("#0E0E11"));
-
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        currentServerUrl = prefs.getString(KEY_SERVER_URL, DEFAULT_SERVER_URL);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#09090B"));
@@ -159,9 +145,8 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
                     errorDetailText.setText(
-                            "Could not connect to:\n" + currentServerUrl +
-                            "\n\nEnsure your phone and server are reachable, " +
-                            "or tap 'Change Server URL' below."
+                            "Could not connect to:\n" + FIXED_SERVER_URL +
+                            "\n\nPlease check your internet connection and tap Retry."
                     );
                     errorOverlay.setVisibility(View.VISIBLE);
                 }
@@ -194,21 +179,8 @@ public class MainActivity extends Activity {
         retryBtn.setText("Retry Connection");
         retryBtn.setBackgroundColor(Color.parseColor("#4F46E5"));
         retryBtn.setTextColor(Color.WHITE);
-        retryBtn.setOnClickListener(v -> loadAppUrl(currentServerUrl));
+        retryBtn.setOnClickListener(v -> loadAppUrl(FIXED_SERVER_URL));
         layout.addView(retryBtn);
-
-        Button configBtn = new Button(this);
-        configBtn.setText("Change Server URL");
-        configBtn.setBackgroundColor(Color.parseColor("#1E293B"));
-        configBtn.setTextColor(Color.WHITE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        lp.setMargins(0, 24, 0, 0);
-        configBtn.setLayoutParams(lp);
-        configBtn.setOnClickListener(v -> showServerUrlDialog());
-        layout.addView(configBtn);
 
         return layout;
     }
@@ -216,37 +188,6 @@ public class MainActivity extends Activity {
     private void loadAppUrl(String url) {
         errorOverlay.setVisibility(View.GONE);
         webView.loadUrl(url);
-    }
-
-    private void showServerUrlDialog() {
-        final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        input.setText(currentServerUrl);
-        input.setSelection(input.getText().length());
-
-        new AlertDialog.Builder(this)
-                .setTitle("StockIntel Server URL")
-                .setMessage("Enter hosted or LAN URL (e.g. https://your-app.vercel.app or http://192.168.0.106:3000):")
-                .setView(input)
-                .setPositiveButton("Connect", (dialog, which) -> {
-                    String entered = input.getText().toString().trim();
-                    if (!entered.isEmpty()) {
-                        if (!entered.startsWith("http://") && !entered.startsWith("https://")) {
-                            entered = "http://" + entered;
-                        }
-                        if (entered.endsWith("/")) {
-                            entered = entered.substring(0, entered.length() - 1);
-                        }
-                        currentServerUrl = entered;
-                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                                .edit()
-                                .putString(KEY_SERVER_URL, currentServerUrl)
-                                .apply();
-                        loadAppUrl(currentServerUrl);
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     @Override

@@ -1,4 +1,6 @@
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -8,13 +10,46 @@ from bs4 import BeautifulSoup
 from app.core.cache import cache
 from app.providers.base import MarketDataProvider, now_iso
 
-import time
+_SCR_EXECUTOR = ThreadPoolExecutor(max_workers=8)
+_SCR_RATE_LOCK = threading.Lock()
+_LAST_SCR_REQ_AT = 0.0
+_MIN_SCR_GAP_S = 0.35
 
-_SCR_EXECUTOR = ThreadPoolExecutor(max_workers=10)
+# Updated / demerged / renamed Indian tickers on Screener.in
+_SYMBOL_ALIASES: Dict[str, List[str]] = {
+    "TATAMOTORS": ["TMPV", "TMCV", "Tata Motors"],
+    "ZOMATO": ["ETERNAL", "Eternal"],
+    "MCDOWELL-N": ["UNITDSPR", "United Spirits"],
+    "MOTHERSUMI": ["MOTHERSON", "Samvardhana Motherson"],
+    "LTI": ["LTIM", "LTIMindtree"],
+    "HDFC": ["HDFCBANK", "HDFC Bank"],
+    "CADILAHC": ["ZYDUSLIFE", "Zydus Lifesciences"],
+    "AMARAJABAT": ["ARE&M", "Amara Raja"],
+    "MINDTREE": ["LTIM"],
+    "TATAGLOBAL": ["TATACONSUM"],
+}
+
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9",
 }
+
+
+def _scr_get(client: httpx.Client, url: str, params: Optional[Dict[str, str]] = None) -> httpx.Response:
+    """Rate-paced Screener.in GET with gentle 429 retry backoff so shared cloud IPs avoid throttling."""
+    global _LAST_SCR_REQ_AT
+    for attempt in range(3):
+        with _SCR_RATE_LOCK:
+            now = time.monotonic()
+            wait_s = _MIN_SCR_GAP_S - (now - _LAST_SCR_REQ_AT)
+            if wait_s > 0:
+                time.sleep(wait_s)
+            _LAST_SCR_REQ_AT = time.monotonic()
+        resp = client.get(url, params=params)
+        if resp.status_code != 429:
+            return resp
+        time.sleep(0.8 * (attempt + 1))
+    return resp
 
 
 def _parse_num(raw: str) -> Optional[float]:
@@ -159,24 +194,32 @@ class ScreenerProvider(MarketDataProvider):
         cache.set(cache_key, out, ttl_seconds=300)
         return out
 
-    def _fetch_sync(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def _fetch_sync(self, symbol: str, company_name: str = "") -> Optional[Dict[str, Any]]:
         sym = symbol.strip().upper().replace(".NS", "").replace(".BO", "")
         if not sym:
             return None
 
-        urls_to_try = [
-            f"https://www.screener.in/company/{sym}/consolidated/",
-            f"https://www.screener.in/company/{sym}/",
-        ]
+        cand_syms = [sym] + [a for a in _SYMBOL_ALIASES.get(sym, []) if " " not in a]
+        urls_to_try: List[str] = []
+        for cs in cand_syms:
+            urls_to_try.append(f"https://www.screener.in/company/{cs}/consolidated/")
+            urls_to_try.append(f"https://www.screener.in/company/{cs}/")
+
+        search_queries = [sym]
+        for a in _SYMBOL_ALIASES.get(sym, []):
+            if a not in search_queries:
+                search_queries.append(a)
+        if company_name and company_name.strip() and company_name.strip() not in search_queries:
+            clean_name = re.sub(r"\b(Ltd\.?|Limited|India|Industries)\b", "", company_name, flags=re.I).strip()
+            if len(clean_name) >= 3:
+                search_queries.append(clean_name)
+
         html = ""
         used_url = ""
         try:
-            with httpx.Client(timeout=8.0, follow_redirects=True, headers=_HEADERS) as client:
+            with httpx.Client(timeout=12.0, follow_redirects=True, headers=_HEADERS) as client:
                 for u in urls_to_try:
-                    resp = client.get(u)
-                    if resp.status_code == 429:
-                        time.sleep(0.6)
-                        resp = client.get(u)
+                    resp = _scr_get(client, u)
                     if resp.status_code == 200 and 'id="top-ratios"' in resp.text:
                         # If consolidated has empty profit-loss sales, try standalone
                         if u.endswith("/consolidated/") and 'id="profit-loss"' in resp.text:
@@ -188,10 +231,12 @@ class ScreenerProvider(MarketDataProvider):
                         used_url = str(resp.url)
                         break
 
-                # Fallback: resolve Screener company URL via Screener search API (e.g. ZOMATO -> /company/ETERNAL/)
+                # Fallback: resolve Screener URL via Screener search API (renamed tickers or company name)
                 if not html:
-                    sr = client.get("https://www.screener.in/api/company/search/", params={"q": sym})
-                    if sr.status_code == 200:
+                    for sq in search_queries[:3]:
+                        sr = _scr_get(client, "https://www.screener.in/api/company/search/", params={"q": sq})
+                        if sr.status_code != 200:
+                            continue
                         for item in (sr.json() or [])[:3]:
                             upath = item.get("url") or ""
                             if not upath.startswith("/company/"):
@@ -200,13 +245,15 @@ class ScreenerProvider(MarketDataProvider):
                             if upath.endswith("/consolidated/"):
                                 cand_urls.append(f"https://www.screener.in{upath.replace('/consolidated/', '/')}")
                             for cu in cand_urls:
-                                resp = client.get(cu)
+                                resp = _scr_get(client, cu)
                                 if resp.status_code == 200 and 'id="top-ratios"' in resp.text:
                                     html = resp.text
                                     used_url = str(resp.url)
                                     break
                             if html:
                                 break
+                        if html:
+                            break
         except Exception:
             return None
 
@@ -500,20 +547,20 @@ class ScreenerProvider(MarketDataProvider):
             "retrieved_at": now_iso(),
         }
 
-    def fetch_company_data(self, symbol: str) -> Optional[Dict[str, Any]]:
+    def fetch_company_data(self, symbol: str, company_name: str = "") -> Optional[Dict[str, Any]]:
         sym = symbol.strip().upper().replace(".NS", "").replace(".BO", "")
         cache_key = f"scr:bundle:{sym}"
         cached = cache.get(cache_key)
         if cached is not None:
             return None if cached == "__NONE__" else cached
 
-        future = _SCR_EXECUTOR.submit(self._fetch_sync, sym)
+        future = _SCR_EXECUTOR.submit(self._fetch_sync, sym, company_name)
         try:
-            res = future.result(timeout=12.0)
+            res = future.result(timeout=18.0)
             if res is not None:
                 cache.set(cache_key, res, ttl_seconds=900)
             else:
-                cache.set(cache_key, "__NONE__", ttl_seconds=5)
+                cache.set(cache_key, "__NONE__", ttl_seconds=3)
             return res
         except Exception:
             return None

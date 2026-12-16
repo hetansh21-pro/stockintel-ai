@@ -114,17 +114,14 @@ export default function SettingsPage() {
                   <span>{pick4(lang, "Mobile App Server URL", "Mobile App Server URL", "मोबाइल ऐप सर्वर URL", "મોબાઈલ એપ સર્વર URL")}</span>
                 </div>
                 <p className="text-xs mt-0.5 font-mono" style={{ color: "var(--text-muted)" }}>
-                  {mobileServerUrl}
+                  https://stockintel-ai.vercel.app
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => (window as any)?.StockIntelAndroid?.openServerSettings?.()}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium border shrink-0 cursor-pointer"
-                style={{ borderColor: "var(--border-strong)", background: "var(--bg-card)" }}
+              <span
+                className="px-2.5 py-1 rounded-md text-xs font-semibold border shrink-0 bg-emerald-500/10 text-emerald-600 border-emerald-500/25"
               >
-                {pick4(lang, "Change URL", "URL Badlein", "URL बदलें", "URL બદલો")}
-              </button>
+                {pick4(lang, "Fixed · Locked", "Fixed · Locked", "लॉक्ड (Fixed)", "લોક્ડ (Fixed)")}
+              </span>
             </div>
           </div>
         )}
