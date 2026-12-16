@@ -107,32 +107,32 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
   return (
     <section
       id="sec-simple_guide"
-      className="scroll-mt-24 rounded-lg border p-4 sm:p-5 space-y-4"
+      className="scroll-mt-24 rounded-lg border p-4 sm:p-6 space-y-6"
       style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
     >
-      {/* Compact Header Row: Capsules + Title + Inline Language Selector */}
-      <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-        <div className="space-y-1 min-w-0 flex-1">
+      {/* Responsive Header Row: Stacks cleanly on mobile so Gujarati/Hindi text never squeezes */}
+      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4 pb-4 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+        <div className="space-y-2 min-w-0 w-full md:flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-500/12 text-indigo-500 whitespace-nowrap">
-              <Bot className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-500/12 text-indigo-500">
+              <Bot className="w-3.5 h-3.5 shrink-0" />
               <span>SIMPLE SUMMARY</span>
             </span>
-            <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${toneBadge(guide.verdict_tone)}`}>
+            <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold border whitespace-normal leading-snug ${toneBadge(guide.verdict_tone)}`}>
               {pickBi(lang, guide.verdict_badge)}
             </span>
           </div>
-          <h2 className="text-base sm:text-lg font-semibold tracking-tight leading-snug">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight leading-snug">
             {pickBi(lang, guide.title)}
           </h2>
-          <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+          <p className="text-sm leading-relaxed" style={{ color: "var(--text-muted)" }}>
             {LABELS.sub[lang]}
           </p>
         </div>
 
-        <div className="flex flex-col items-start sm:items-end gap-2 shrink-0">
+        <div className="flex flex-col items-start md:items-end gap-2.5 w-full md:w-auto md:shrink-0">
           <div
-            className="grid grid-cols-4 gap-0.5 rounded-md border p-0.5 text-[11px] font-semibold"
+            className="grid grid-cols-4 gap-0.5 rounded-md border p-0.5 text-xs font-semibold"
             style={{ borderColor: "var(--border-subtle)", background: "var(--bg-app)" }}
           >
             {LANGUAGE_OPTIONS.map((opt) => (
@@ -140,7 +140,7 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
                 key={opt.code}
                 type="button"
                 onClick={() => setLang(opt.code)}
-                className="px-2 py-1 rounded transition cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded transition cursor-pointer whitespace-nowrap"
                 style={
                   lang === opt.code
                     ? { background: "var(--accent)", color: "#ffffff" }
@@ -152,7 +152,7 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono-num">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-mono-num">
             <span>{LABELS.curPrice[lang]}: <strong>{formatINR(snap.current_price)}</strong></span>
             <span style={{ color: "var(--text-muted)" }}>·</span>
             <span>{LABELS.fairPrice[lang]}: <strong>{snap.fair_value != null ? formatINR(snap.fair_value, 0) : "N/A"}</strong></span>
@@ -168,44 +168,44 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
         </div>
       </div>
 
-      {/* Flat Simple Summary Sections (Zero Nested Cards) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-xs sm:text-[13px] leading-relaxed">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--accent)" }}>
+      {/* Flat Simple Summary Paragraphs with generous spacing */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 text-[15px] leading-7">
+        <div className="space-y-2">
+          <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent)" }}>
             {LABELS.whatDoes[lang]}
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.what_company_does)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.what_company_does)}</p>
         </div>
 
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: "var(--accent)" }}>
+        <div className="space-y-2">
+          <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent)" }}>
             {LABELS.future[lang]}
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.future_possibility)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.future_possibility)}</p>
         </div>
 
-        <div className="md:col-span-2 pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
-          <div className="text-[11px] font-semibold uppercase tracking-wider mb-1 text-emerald-500">
+        <div className="md:col-span-2 pt-4 border-t space-y-2" style={{ borderColor: "var(--border-subtle)" }}>
+          <div className="text-xs font-bold uppercase tracking-wider text-emerald-500">
             {LABELS.salesProfit[lang]}
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.sales_and_profit)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.sales_and_profit)}</p>
         </div>
       </div>
 
       {/* Year-by-Year Compact Swipeable Table (Sticky First Column) */}
       {yearlyRows.length > 0 && (
         <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
-          <table className="w-full text-xs font-mono-num border-collapse">
+          <table className="w-full text-[13px] font-mono-num border-collapse">
             <thead>
               <tr className="border-b" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                 <th
-                  className="sticky left-0 z-10 py-2 px-3 text-left font-semibold whitespace-nowrap border-r"
+                  className="sticky left-0 z-10 py-2.5 px-3 text-left font-semibold whitespace-nowrap border-r"
                   style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
                 >
                   Metric
                 </th>
                 {yearlyRows.map((r: any) => (
-                  <th key={r.period} className="py-2 px-3 text-right font-semibold whitespace-nowrap">
+                  <th key={r.period} className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">
                     {r.period}
                   </th>
                 ))}
@@ -214,20 +214,20 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
             <tbody>
               <tr className="border-b" style={{ borderColor: "var(--border-subtle)" }}>
                 <td
-                  className="sticky left-0 z-10 py-2 px-3 font-medium whitespace-nowrap border-r"
+                  className="sticky left-0 z-10 py-2.5 px-3 font-medium whitespace-nowrap border-r"
                   style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
                 >
                   Sales (Cr)
                 </td>
                 {yearlyRows.map((r: any) => (
-                  <td key={r.period} className="py-2 px-3 text-right whitespace-nowrap">
+                  <td key={r.period} className="py-2.5 px-3 text-right whitespace-nowrap">
                     {r.revenue != null ? r.revenue.toLocaleString("en-IN") : "—"}
                   </td>
                 ))}
               </tr>
               <tr className="border-b" style={{ borderColor: "var(--border-subtle)" }}>
                 <td
-                  className="sticky left-0 z-10 py-2 px-3 font-semibold whitespace-nowrap border-r"
+                  className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r"
                   style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
                 >
                   Net Profit (Cr)
@@ -235,7 +235,7 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
                 {yearlyRows.map((r: any) => (
                   <td
                     key={r.period}
-                    className={`py-2 px-3 text-right font-semibold whitespace-nowrap ${
+                    className={`py-2.5 px-3 text-right font-semibold whitespace-nowrap ${
                       (r.net_profit ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"
                     }`}
                   >
@@ -245,13 +245,13 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
               </tr>
               <tr>
                 <td
-                  className="sticky left-0 z-10 py-2 px-3 font-medium whitespace-nowrap border-r"
+                  className="sticky left-0 z-10 py-2.5 px-3 font-medium whitespace-nowrap border-r"
                   style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
                 >
                   Profit YoY / NPM
                 </td>
                 {yearlyRows.map((r: any) => (
-                  <td key={r.period} className="py-2 px-3 text-right whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
+                  <td key={r.period} className="py-2.5 px-3 text-right whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
                     {r.yoy_profit_pct != null ? `${r.yoy_profit_pct > 0 ? "+" : ""}${r.yoy_profit_pct}%` : "—"}
                     {r.npm_pct != null ? ` (${r.npm_pct}%)` : ""}
                   </td>
@@ -263,51 +263,51 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
       )}
 
       {/* Flat Positives / Risks & Short/Long Term Rows */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 pt-2 border-t text-xs sm:text-[13px] leading-relaxed" style={{ borderColor: "var(--border-subtle)" }}>
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider mb-1 text-emerald-500">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 pt-4 border-t text-[15px] leading-7" style={{ borderColor: "var(--border-subtle)" }}>
+        <div className="space-y-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-emerald-500">
             {LABELS.whyBuy[lang]}
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.why_invest)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.why_invest)}</p>
         </div>
 
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider mb-1 text-rose-500">
+        <div className="space-y-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-rose-500">
             {LABELS.whyNot[lang]}
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.why_not_and_risks)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.why_not_and_risks)}</p>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+        <div className="space-y-2 pt-2 border-t md:border-t-0 md:pt-0" style={{ borderColor: "var(--border-subtle)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
               {LABELS.shortTermHdr[lang]}
             </span>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${toneBadge(guide.short_term?.tone)}`}>
+            <span className={`px-2.5 py-0.5 rounded text-xs font-semibold border whitespace-normal leading-snug ${toneBadge(guide.short_term?.tone)}`}>
               {pickBi(lang, guide.short_term?.label)}
             </span>
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.short_term?.detail)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.short_term?.detail)}</p>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+        <div className="space-y-2 pt-2 border-t md:border-t-0 md:pt-0" style={{ borderColor: "var(--border-subtle)" }}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
               {LABELS.longTermHdr[lang]}
             </span>
-            <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${toneBadge(guide.long_term?.tone)}`}>
+            <span className={`px-2.5 py-0.5 rounded text-xs font-semibold border whitespace-normal leading-snug ${toneBadge(guide.long_term?.tone)}`}>
               {pickBi(lang, guide.long_term?.label)}
             </span>
           </div>
-          <p style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.long_term?.detail)}</p>
+          <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.long_term?.detail)}</p>
         </div>
       </div>
 
       {/* Screener Top Metrics Comparison Table (Sticky First Column + Swipeable) */}
       {guide.deep_impact_analysis && (
-        <div className="pt-3 border-t space-y-3" style={{ borderColor: "var(--border-subtle)" }}>
+        <div className="pt-5 border-t space-y-5" style={{ borderColor: "var(--border-subtle)" }}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--accent)" }}>
+            <h3 className="text-[13px] font-bold uppercase tracking-wider" style={{ color: "var(--accent)" }}>
               {LABELS.compareHdr[lang]}
             </h3>
             {guide.deep_impact_analysis.screener_url && (
@@ -315,7 +315,7 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
                 href={guide.deep_impact_analysis.screener_url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs font-semibold text-emerald-500 hover:underline whitespace-nowrap"
+                className="text-[13px] font-semibold text-emerald-500 hover:underline whitespace-nowrap"
               >
                 Screener.in Top Table ↗
               </a>
@@ -323,34 +323,34 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
           </div>
 
           <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
-            <table className="w-full text-xs font-mono-num border-collapse">
+            <table className="w-full text-[13px] font-mono-num border-collapse">
               <thead>
                 <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                   <th
-                    className="sticky left-0 z-10 py-2 px-3 font-semibold whitespace-nowrap border-r min-w-[140px]"
+                    className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r min-w-[140px]"
                     style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
                   >
                     Metric
                   </th>
-                  <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Company</th>
-                  <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Screener</th>
-                  <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Benchmark</th>
-                  <th className="py-2 px-3 font-semibold whitespace-nowrap font-sans">Simple Meaning</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">Company</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">Screener</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">Benchmark</th>
+                  <th className="py-2.5 px-3 font-semibold whitespace-nowrap font-sans">Simple Meaning</th>
                 </tr>
               </thead>
               <tbody>
                 {(guide.deep_impact_analysis.comparison_table || []).map((row: any, idx: number) => (
                   <tr key={idx} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
                     <td
-                      className="sticky left-0 z-10 py-2 px-3 font-semibold whitespace-nowrap border-r font-sans"
+                      className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r font-sans"
                       style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
                     >
                       {pickBi(lang, row.metric)}
                     </td>
-                    <td className="py-2 px-3 text-right font-semibold whitespace-nowrap">{row.company_val}</td>
-                    <td className="py-2 px-3 text-right whitespace-nowrap">{row.screener_val}</td>
-                    <td className="py-2 px-3 text-right whitespace-nowrap">{row.benchmark_val}</td>
-                    <td className="py-2 px-3 font-sans min-w-[240px]" style={{ color: "var(--text-secondary)" }}>
+                    <td className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">{row.company_val}</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.screener_val}</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.benchmark_val}</td>
+                    <td className="py-2.5 px-3 font-sans min-w-[260px] leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                       {pickBi(lang, row.meaning)}
                     </td>
                   </tr>
@@ -359,24 +359,24 @@ export function SimpleBeginnerGuide({ guide }: { guide: any }) {
             </table>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 text-xs leading-relaxed">
-            <div>
-              <span className="font-semibold text-emerald-500">{LABELS.profitEffectHdr[lang]}: </span>
-              <span style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.deep_impact_analysis.profit_effect)}</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 text-[15px] leading-7">
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-500">{LABELS.profitEffectHdr[lang]}</div>
+              <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.deep_impact_analysis.profit_effect)}</p>
             </div>
-            <div>
-              <span className="font-semibold text-amber-500">{LABELS.valEffectHdr[lang]}: </span>
-              <span style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.deep_impact_analysis.valuation_effect)}</span>
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-500">{LABELS.valEffectHdr[lang]}</div>
+              <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.deep_impact_analysis.valuation_effect)}</p>
             </div>
-            <div>
-              <span className="font-semibold" style={{ color: "var(--accent)" }}>{LABELS.happenHdr[lang]}: </span>
-              <span style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.deep_impact_analysis.what_could_happen)}</span>
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--accent)" }}>{LABELS.happenHdr[lang]}</div>
+              <p className="leading-7" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, guide.deep_impact_analysis.what_could_happen)}</p>
             </div>
-            <div>
-              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>{LABELS.watchHdr[lang]}: </span>
-              <span style={{ color: "var(--text-secondary)" }}>
+            <div className="space-y-1.5">
+              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: "var(--text-primary)" }}>{LABELS.watchHdr[lang]}</div>
+              <p className="leading-7" style={{ color: "var(--text-secondary)" }}>
                 {(guide.deep_impact_analysis.what_to_watch || []).map((w: any) => pickBi(lang, w)).join(" · ")}
-              </span>
+              </p>
             </div>
           </div>
         </div>

@@ -190,25 +190,25 @@ export default function NewsPage() {
                   </span>
                 </div>
 
-                <h3 className="text-base font-bold leading-snug">
+                <h3 className="text-base sm:text-lg font-bold leading-snug">
                   {n.headline_bi ? pickBi(lang, n.headline_bi) : n.headline}
                 </h3>
 
-                <div className="space-y-2 text-xs leading-relaxed">
-                  <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-elevated)", color: "var(--text-primary)" }}>
+                <div className="space-y-3.5 text-sm leading-relaxed">
+                  <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)", color: "var(--text-primary)" }}>
                     <strong className="text-indigo-600">
                       {pick4(lang, "What Happened: ", "Kya Hua: ", "क्या हुआ: ", "શું થયું: ")}
                     </strong>
                     {n.simple_summary ? pickBi(lang, n.simple_summary) : (n.verified_facts_bi ? pickBi(lang, n.verified_facts_bi) : n.verified_facts)}
                   </div>
-                  <div className="p-2.5 rounded-lg" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                  <div className="p-3 rounded-lg" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
                     <strong style={{ color: "var(--text-primary)" }}>
                       {pick4(lang, "Effect on Share: ", "Share Par Asar: ", "शेयर पर असर: ", "શેર પર અસર: ")}
                     </strong>
                     {pickBi(lang, n.ai_interpretation.why_it_matters)}
                   </div>
                   {n.what_to_do && (
-                    <div className="p-2.5 rounded-lg border border-indigo-500/20 bg-indigo-500/5" style={{ color: "var(--text-primary)" }}>
+                    <div className="p-3 rounded-lg border border-indigo-500/20 bg-indigo-500/5" style={{ color: "var(--text-primary)" }}>
                       <strong className="text-indigo-600">
                         {pick4(lang, "What To Do: ", "Kya Karein: ", "क्या करें: ", "શું કરવું: ")}
                       </strong>

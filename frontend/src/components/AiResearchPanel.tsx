@@ -189,10 +189,10 @@ export function AiResearchPanel({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-5">
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-3">
-            <CheckCircle2 className="w-4 h-4" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
             {pick4(lang, "Why Consider Buying", "Kharidne Par Kyun Vichar Karein", "क्यों खरीदें (मजबूत पक्ष)", "કેમ ખરીદવું (મજબૂત પાસાં)")}
           </h4>
-          <ul className="space-y-2 text-xs leading-relaxed">
+          <ul className="space-y-3 text-sm leading-relaxed">
             {((report.why_consider_buying as any)?.[lang] || report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).map((item: string, idx: number) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className="text-emerald-400">•</span>
@@ -204,10 +204,10 @@ export function AiResearchPanel({
 
         <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-5">
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-rose-400 mb-3">
-            <XCircle className="w-4 h-4" />
+            <XCircle className="w-4 h-4 shrink-0" />
             {pick4(lang, "Why Not Buy / Key Cautions", "Kharidne Se Kyun Bachein", "क्यों बचें (सावधानी व जोखिम)", "કેમ બચવું (સાવચેતી અને જોખમો)")}
           </h4>
-          <ul className="space-y-2 text-xs leading-relaxed">
+          <ul className="space-y-3 text-sm leading-relaxed">
             {((report.why_not_buy as any)?.[lang] || report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).map((item: string, idx: number) => (
               <li key={idx} className="flex items-start gap-2">
                 <span className="text-rose-400">•</span>
@@ -218,13 +218,13 @@ export function AiResearchPanel({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {["company_overview", "financial_health", "management_quality", "growth_potential", "valuation", "risk_analysis"].map((k) => {
           const sec = report.sections[k];
           return (
-            <div key={k} className="rounded-xl border p-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-              <h4 className="text-xs font-semibold uppercase tracking-wider mb-1.5">{pickBi(lang, sec.title)}</h4>
-              <p className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+            <div key={k} className="rounded-xl border p-5 space-y-2.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+              <h4 className="text-xs font-bold uppercase tracking-wider">{pickBi(lang, sec.title)}</h4>
+              <p className="text-sm leading-7" style={{ color: "var(--text-secondary)" }}>
                 {pickBi(lang, sec.body)}
               </p>
             </div>
@@ -233,23 +233,23 @@ export function AiResearchPanel({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-          <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400 mb-2.5">
-            <TrendingUp className="w-4 h-4" />
+        <div className="rounded-xl border p-5 space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+          <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
+            <TrendingUp className="w-4 h-4 shrink-0" />
             {pick4(lang, "What Should Improve", "Kya Sudharna Chahiye", "कंपनी में क्या सुधरना चाहिए", "કંપનીમાં શું સુધરવું જોઈએ")}
           </h4>
-          <ul className="space-y-1.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+          <ul className="space-y-2.5 text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {report.what_should_improve.map((item: any, idx: number) => (
               <li key={idx}>• {pickBi(lang, item)}</li>
             ))}
           </ul>
         </div>
-        <div className="rounded-xl border p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-          <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider mb-2.5">
-            <ShieldAlert className="w-4 h-4" />
+        <div className="rounded-xl border p-5 space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+          <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
             {pick4(lang, "What To Monitor", "Aage Kya Monitor Karein", "आगे किन बातों पर नजर रखें", "આગળ કઈ બાબતો પર નજર રાખવી")}
           </h4>
-          <ul className="space-y-1.5 text-xs" style={{ color: "var(--text-secondary)" }}>
+          <ul className="space-y-2.5 text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {report.what_to_monitor.map((item: any, idx: number) => (
               <li key={idx}>• {pickBi(lang, item)}</li>
             ))}

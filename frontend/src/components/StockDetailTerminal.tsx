@@ -691,24 +691,24 @@ export function StockDetailTerminal({
             </div>
 
             {/* Flat Positives vs Risks */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-0.5">
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5 font-bold text-emerald-600 uppercase text-[11px]">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm pt-2">
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-600 uppercase text-xs">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{pick4(lang, "Why Consider Buying", "Kyun Kharidein (Positives)", "क्यों खरीदें (मजबूत पक्ष)", "કેમ ખરીદવું (મજબૂત પાસાં)")}</span>
                 </div>
-                <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                <ul className="space-y-2 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                   {((ai_report.why_consider_buying as any)?.[lang] || ai_report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).slice(0, 2).map((pt: string, i: number) => (
                     <li key={i}>• {pt}</li>
                   ))}
                 </ul>
               </div>
-              <div className="space-y-1 md:border-l md:pl-3" style={{ borderColor: "var(--border-subtle)" }}>
-                <div className="flex items-center gap-1.5 font-bold text-rose-500 uppercase text-[11px]">
-                  <XCircle className="w-3.5 h-3.5 shrink-0" />
+              <div className="space-y-2 pt-3 border-t md:border-t-0 md:pt-0 md:border-l md:pl-4" style={{ borderColor: "var(--border-subtle)" }}>
+                <div className="flex items-center gap-1.5 font-bold text-rose-500 uppercase text-xs">
+                  <XCircle className="w-4 h-4 shrink-0" />
                   <span>{pick4(lang, "Why Not / Risks", "Kyun Bachein (Risks)", "क्यों बचें (जोखिम)", "કેમ બચવું (જોખમો)")}</span>
                 </div>
-                <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                <ul className="space-y-2 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                   {((ai_report.why_not_buy as any)?.[lang] || ai_report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).slice(0, 2).map((pt: string, i: number) => (
                     <li key={i}>• {pt}</li>
                   ))}
@@ -965,7 +965,7 @@ export function StockDetailTerminal({
                 ))}
               </div>
 
-              <div className="space-y-2 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+              <div className="space-y-4 text-sm leading-7 pt-2 border-t" style={{ color: "var(--text-secondary)", borderColor: "var(--border-subtle)" }}>
                 <p><strong style={{ color: "var(--text-primary)" }}>{pick4(lang, "Overview:", "Business:", "बिजनेस परिचय:", "બિઝનેસ પરિચય:")}</strong> {pickBi(lang, company.about)}</p>
                 <p><strong style={{ color: "var(--text-primary)" }}>{pick4(lang, "Model:", "Model:", "कमाई का मॉडल:", "કમાણીનું મોડલ:")}</strong> {pickBi(lang, company.business_model)}</p>
                 <p><strong style={{ color: "var(--text-primary)" }}>{pick4(lang, "Moat:", "Moat:", "मुख्य ताकत (Moat):", "મુખ્ય તાકાત (Moat):")}</strong> {pickBi(lang, company.moat)}</p>
@@ -974,23 +974,23 @@ export function StockDetailTerminal({
 
             {/* Screener.in-Style Pros & Cons */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 mb-2 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{pick4(lang, "Pros (Why Consider)", "Pros / Positive Points", "मजबूत पक्ष (अच्छी बातें)", "મજબૂત પાસાં (સારી બાબતો)")}</span>
                 </h3>
-                <ul className="space-y-1.5 text-xs">
+                <ul className="space-y-2.5 text-sm leading-relaxed">
                   {((ai_report.why_consider_buying as any)?.[lang] || ai_report.why_consider_buying?.[lang === "en" ? "en" : "hi"] || []).map((b: string, i: number) => (
                     <li key={i}>• {b}</li>
                   ))}
                 </ul>
               </div>
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2 flex items-center gap-1.5">
-                  <AlertOctagon className="w-4 h-4" />
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600 flex items-center gap-1.5">
+                  <AlertOctagon className="w-4 h-4 shrink-0" />
                   <span>{pick4(lang, "Cons (Risks & Cautions)", "Cons / Key Risks", "कमजोरियां व जोखिम (सावधानी)", "નબળાઈઓ અને જોખમો")}</span>
                 </h3>
-                <ul className="space-y-1.5 text-xs">
+                <ul className="space-y-2.5 text-sm leading-relaxed">
                   {((ai_report.why_not_buy as any)?.[lang] || ai_report.why_not_buy?.[lang === "en" ? "en" : "hi"] || []).map((w: string, i: number) => (
                     <li key={i}>• {w}</li>
                   ))}
@@ -1703,9 +1703,9 @@ export function StockDetailTerminal({
                 className="rounded-xl border p-4 shadow-xs space-y-2.5 flex flex-col justify-between"
                 style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
               >
-                <div className="space-y-2.5">
+                <div className="space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 font-semibold">
                         {item.category_bi ? pickBi(lang, item.category_bi) : item.category}
                       </span>
@@ -1723,11 +1723,11 @@ export function StockDetailTerminal({
                     </span>
                   </div>
 
-                  <h4 className="text-sm font-bold leading-snug">
+                  <h4 className="text-base font-bold leading-snug">
                     {item.headline_bi ? pickBi(lang, item.headline_bi) : item.headline}
                   </h4>
 
-                  <div className="text-xs p-2.5 rounded-lg leading-relaxed" style={{ background: "var(--bg-elevated)" }}>
+                  <div className="text-sm p-3 rounded-lg leading-relaxed" style={{ background: "var(--bg-elevated)" }}>
                     <strong style={{ color: "var(--text-primary)" }}>
                       {pick4(lang, "What Happened: ", "Kya Hua: ", "क्या हुआ: ", "શું થયું: ")}
                     </strong>
@@ -1740,7 +1740,7 @@ export function StockDetailTerminal({
                     </span>
                   </div>
 
-                  <div className="text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                  <div className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
                     <strong style={{ color: "var(--text-primary)" }}>
                       {pick4(lang, "Effect on Share: ", "Share Par Asar: ", "शेयर पर असर: ", "શેર પર અસર: ")}
                     </strong>
@@ -1748,7 +1748,7 @@ export function StockDetailTerminal({
                   </div>
 
                   {item.what_to_do && (
-                    <div className="text-xs p-2.5 rounded-lg border leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
+                    <div className="text-sm p-3 rounded-lg border leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)" }}>
                       <strong className="text-indigo-600">
                         {pick4(lang, "What To Do: ", "Kya Karein: ", "क्या करें: ", "શું કરવું: ")}
                       </strong>
@@ -1807,18 +1807,18 @@ export function StockDetailTerminal({
                 : item.verdict || "INFO";
 
               return (
-                <div key={idx} className="rounded-lg border p-4 space-y-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="text-sm font-bold text-indigo-600">{pickBi(lang, item.q)}</div>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 uppercase tracking-wide ${badgeCls}`}>
+                <div key={idx} className="rounded-lg border p-4 space-y-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="text-[15px] font-bold text-indigo-600 leading-snug">{pickBi(lang, item.q)}</div>
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border shrink-0 uppercase tracking-wide ${badgeCls}`}>
                       {verdictText}
                     </span>
                   </div>
-                  <div className="text-sm font-semibold leading-snug" style={{ color: "var(--text-primary)" }}>
+                  <div className="text-sm sm:text-[15px] font-semibold leading-relaxed" style={{ color: "var(--text-primary)" }}>
                     {pickBi(lang, item.a)}
                   </div>
                   {item.reason && (
-                    <div className="text-xs p-2.5 rounded-md border leading-relaxed" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
+                    <div className="text-sm p-3 rounded-md border leading-relaxed" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
                       <strong className="font-semibold" style={{ color: "var(--text-primary)" }}>
                         {pick4(lang, "Reason (Why): ", "Kyun (Reason): ", "कारण (क्यों): ", "કારણ (કેમ): ")}
                       </strong>
