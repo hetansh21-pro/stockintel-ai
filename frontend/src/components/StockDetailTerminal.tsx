@@ -121,18 +121,23 @@ export function StockDetailTerminal({
   const [showMatchTable, setShowMatchTable] = useState(true);
   const [reloadTick, setReloadTick] = useState(0);
   const navBtnRefs = useRef<Partial<Record<StockTabKey, HTMLButtonElement | null>>>({});
+  const navRowRef = useRef<HTMLDivElement | null>(null);
+  const stickyBarRef = useRef<HTMLDivElement | null>(null);
+  const manualLockUntilRef = useRef<number>(0);
 
   useEffect(() => {
     if (!data) return;
     const scroller = document.getElementById("app-main-scroll");
     const onScroll = () => {
-      if (scroller) {
+      if (Date.now() < manualLockUntilRef.current) return;
+      const barH = stickyBarRef.current?.getBoundingClientRect().height ?? 56;
+      const useMain = !!(scroller && scroller.scrollHeight > scroller.clientHeight + 4);
+      if (useMain && scroller) {
         if (scroller.clientHeight + scroller.scrollTop >= scroller.scrollHeight - 40) {
           setActiveNav("ai_research");
           return;
         }
-        const scrollerTop = scroller.getBoundingClientRect().top;
-        const threshold = scrollerTop + 88;
+        const threshold = scroller.getBoundingClientRect().top + barH + 24;
         let current: StockTabKey = "simple_guide";
         for (const sec of SECTIONS) {
           const el = document.getElementById(`sec-${sec.key}`);
@@ -146,7 +151,7 @@ export function StockDetailTerminal({
           setActiveNav("ai_research");
           return;
         }
-        const threshold = 96;
+        const threshold = barH + 32;
         let current: StockTabKey = "simple_guide";
         for (const sec of SECTIONS) {
           const el = document.getElementById(`sec-${sec.key}`);
@@ -157,15 +162,18 @@ export function StockDetailTerminal({
         setActiveNav(current);
       }
     };
-    const target: any = scroller || window;
+    const useMain = !!(scroller && scroller.scrollHeight > scroller.clientHeight + 4);
+    const target: any = useMain ? scroller : window;
     target.addEventListener("scroll", onScroll, { passive: true });
     return () => target.removeEventListener("scroll", onScroll);
   }, [data]);
 
   useEffect(() => {
+    const row = navRowRef.current;
     const btn = navBtnRefs.current[activeNav];
-    if (btn) {
-      btn.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    if (row && btn && row.scrollWidth > row.clientWidth) {
+      const targetLeft = btn.offsetLeft - row.clientWidth / 2 + btn.clientWidth / 2;
+      row.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
     }
   }, [activeNav]);
 
@@ -184,20 +192,25 @@ export function StockDetailTerminal({
   }, [symbol, tryLive, reloadTick]);
 
   const scrollToSection = (key: StockTabKey) => {
+    manualLockUntilRef.current = Date.now() + 850;
     setActiveNav(key);
     const el = document.getElementById(`sec-${key}`);
+    if (!el) return;
+    const barH = stickyBarRef.current?.getBoundingClientRect().height ?? 56;
+    const offset = barH + 10;
     const scroller = document.getElementById("app-main-scroll");
-    if (el && scroller) {
-      const y = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 64;
+    const useMain = !!(scroller && scroller.scrollHeight > scroller.clientHeight + 4);
+    if (useMain && scroller) {
+      const y = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - offset;
       scroller.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
-    } else if (el) {
-      const y = el.getBoundingClientRect().top + window.scrollY - 64;
+    } else {
+      const y = el.getBoundingClientRect().top + window.scrollY - offset;
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     }
   };
 
   useEffect(() => {
-    if (!loading && data && initialTab !== "overview") {
+    if (!loading && data && initialTab !== "simple_guide" && initialTab !== "overview") {
       setTimeout(() => scrollToSection(initialTab), 80);
     }
   }, [loading, data, initialTab]);
@@ -517,6 +530,7 @@ export function StockDetailTerminal({
 
       {/* STICKY DIRECT-SCROLL SECTION JUMP BAR */}
       <div
+        ref={stickyBarRef}
         className="sticky top-0 z-30 py-2"
       >
         <div
@@ -526,7 +540,7 @@ export function StockDetailTerminal({
             borderColor: "var(--border-subtle)",
           }}
         >
-          <div className="flex items-center lg:justify-between gap-1 overflow-x-auto no-scrollbar">
+          <div ref={navRowRef} className="relative flex items-center lg:justify-between gap-1 overflow-x-auto no-scrollbar">
             {SECTIONS.map((s) => {
               const Icon = s.icon;
               const isActive = activeNav === s.key;
@@ -538,7 +552,7 @@ export function StockDetailTerminal({
                   }}
                   type="button"
                   onClick={() => scrollToSection(s.key)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-all touch-manipulation cursor-pointer hover:opacity-90"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-all touch-manipulation select-none cursor-pointer hover:opacity-90"
                   style={
                     isActive
                       ? { background: "var(--accent)", color: "#ffffff" }
