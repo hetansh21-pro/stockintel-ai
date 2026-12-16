@@ -521,24 +521,42 @@ def fetch_live_news(
             return cached
 
     raw_rows: List[Dict[str, Any]] = []
-    if sym_upper:
-        search_term = company_name.strip() or sym_upper
-        if sym_upper not in search_term.upper():
-            query = f'("{search_term}" OR {sym_upper}) (results OR profit OR dividend OR order OR stock) India when:14d'
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        if sym_upper:
+            search_term = company_name.strip() or sym_upper
+            if sym_upper not in search_term.upper():
+                query = f'("{search_term}" OR {sym_upper}) (results OR profit OR dividend OR order OR stock) India when:14d'
+            else:
+                query = f'"{search_term}" (results OR profit OR dividend OR order OR stock) India when:14d'
+            fut_rss = pool.submit(_fetch_google_news_rss, query, limit)
+            fut_yf = pool.submit(_fetch_yfinance_news, sym_upper, 8)
+            try:
+                raw_rows.extend(fut_rss.result(timeout=4.0))
+            except Exception:
+                pass
+            if len(raw_rows) < 4:
+                try:
+                    fallback_q = f'"{search_term}" India business news when:45d'
+                    raw_rows.extend(_fetch_google_news_rss(fallback_q, max_items=limit))
+                except Exception:
+                    pass
+            try:
+                raw_rows.extend(fut_yf.result(timeout=3.5))
+            except Exception:
+                pass
         else:
-            query = f'"{search_term}" (results OR profit OR dividend OR order OR stock) India when:14d'
-        raw_rows.extend(_fetch_google_news_rss(query, max_items=limit))
-        if len(raw_rows) < 4:
-            fallback_q = f'"{search_term}" India business news when:45d'
-            raw_rows.extend(_fetch_google_news_rss(fallback_q, max_items=limit))
-        raw_rows.extend(_fetch_yfinance_news(sym_upper, max_items=8))
-    else:
-        queries = [
-            "Sensex Nifty Indian stock market news today when:3d",
-            "Indian companies NSE BSE quarterly profit dividend order win acquisition India when:5d",
-        ]
-        for q in queries:
-            raw_rows.extend(_fetch_google_news_rss(q, max_items=max(10, limit // 2 + 4)))
+            queries = [
+                "Sensex Nifty Indian stock market news today when:3d",
+                "Indian companies NSE BSE quarterly profit dividend order win acquisition India when:5d",
+            ]
+            futs = [pool.submit(_fetch_google_news_rss, q, max(10, limit // 2 + 4)) for q in queries]
+            for f in futs:
+                try:
+                    raw_rows.extend(f.result(timeout=4.5))
+                except Exception:
+                    pass
 
     seen_keys = set()
     normalized: List[Dict[str, Any]] = []

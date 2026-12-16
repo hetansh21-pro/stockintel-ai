@@ -63,6 +63,9 @@ def get_full_stock_analysis(
             merged_peer_syms.append(clean_p)
     merged_peer_syms = merged_peer_syms[:4]
 
+    # Launch live company news in parallel while computing/fetching sector peers
+    news_future = _PEER_EXECUTOR.submit(_build_stock_news, company, try_live)
+
     peer_bundles: List[Dict[str, Any]] = []
     if merged_peer_syms:
         curated_set = set(provider_chain.list_symbols())
@@ -76,7 +79,7 @@ def get_full_stock_analysis(
                 live_peer_budget -= 1
             futures.append((p_sym, _PEER_EXECUTOR.submit(provider_chain.get_company_bundle, p_sym, use_live_peer)))
 
-        deadline = time.monotonic() + 5.5
+        deadline = time.monotonic() + 5.0
         for p_sym, fut in futures:
             remaining = max(0.15, deadline - time.monotonic())
             try:
@@ -126,6 +129,11 @@ def get_full_stock_analysis(
         ai_report=ai_report,
     )
 
+    try:
+        resolved_news = news_future.result(timeout=4.5)
+    except Exception:
+        resolved_news = _build_stock_news(company, try_live=False)
+
     result = {
         "company": {
             "symbol": company["symbol"],
@@ -166,11 +174,11 @@ def get_full_stock_analysis(
         "competitors": competitors,
         "simple_guide": simple_guide,
         "ai_report": ai_report,
-        "news": _build_stock_news(company, try_live=try_live),
+        "news": resolved_news,
     }
 
     if custom_dcf is None:
-        cache.set(cache_key, result, ttl_seconds=240)
+        cache.set(cache_key, result, ttl_seconds=600)
     return result
 
 
@@ -234,6 +242,12 @@ def search_stocks_enriched(
     try_live: bool = False,
     include_external_search: bool = False,
 ) -> List[Dict[str, Any]]:
+    is_full_catalog = not query and not sector and not industry and not include_external_search
+    if is_full_catalog:
+        cached_cat = cache.get("catalog_enriched")
+        if cached_cat is not None:
+            return cached_cat
+
     matches = provider_chain.search_companies(query=query, sector=sector, industry=industry)
     results = []
     seen_symbols = set()
@@ -285,6 +299,9 @@ def search_stocks_enriched(
             "red_flags_count": len(analysis["red_flags"]),
         })
 
+    if is_full_catalog:
+        cache.set("catalog_enriched", results, ttl_seconds=600)
+
     if include_external_search and len(query.strip()) >= 2:
         live_hits = provider_chain.search_live_symbols(query)
         for hit in live_hits:
@@ -305,8 +322,11 @@ def search_stocks_enriched(
     return results
 
 
-def get_research_highlights(try_live: bool = False) -> Dict[str, Any]:
-    all_stocks = search_stocks_enriched(try_live=try_live)
+def get_research_highlights(
+    try_live: bool = False,
+    precomputed_stocks: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    all_stocks = precomputed_stocks if precomputed_stocks is not None else search_stocks_enriched(try_live=try_live)
     improving = [s for s in all_stocks if (s["profit_growth_5y"] or 0) >= 12 and s["quality_only_score"] >= 70]
     declining_prof = [s for s in all_stocks if (s["profit_growth_5y"] or 0) < 8 or (s["roe_pct"] or 0) <= 0]
     increasing_debt = [s for s in all_stocks if (s["debt_to_equity"] is None or s["debt_to_equity"] > 0.8)]

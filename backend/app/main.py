@@ -1,9 +1,12 @@
 import logging
+import os
 import re
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import auth, portfolio, stocks
 from app.core.config import get_settings
@@ -77,10 +80,22 @@ def _seed_demo_account():
         db.close()
 
 
+def _warm_caches():
+    try:
+        from app.api.stocks import dashboard_overview
+        from app.providers.news_provider import fetch_live_news
+        dashboard_overview(try_live=True)
+        fetch_live_news(limit=24)
+    except Exception:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     _seed_demo_account()
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        threading.Thread(target=_warm_caches, daemon=True).start()
     yield
 
 
@@ -92,6 +107,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(RateLimitMiddleware)
 
 

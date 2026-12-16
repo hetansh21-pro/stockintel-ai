@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Settings, ShieldCheck } from "lucide-react";
+import { Settings, ShieldCheck, Smartphone } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { LANGUAGE_OPTIONS, pick4 } from "@/lib/i18n";
@@ -9,9 +9,16 @@ import { LANGUAGE_OPTIONS, pick4 } from "@/lib/i18n";
 export default function SettingsPage() {
   const { lang, setLang, theme, setTheme, tryLive, setTryLive, user, setAuthModalOpen } = useApp();
   const [health, setHealth] = useState<any>(null);
+  const [mobileServerUrl, setMobileServerUrl] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch("/api/health").then(setHealth).catch(() => {});
+    const bridge = (window as any)?.StockIntelAndroid;
+    if (bridge && typeof bridge.getServerUrl === "function") {
+      try {
+        setMobileServerUrl(bridge.getServerUrl());
+      } catch {}
+    }
   }, []);
 
   return (
@@ -97,6 +104,30 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+
+        {mobileServerUrl !== null && (
+          <div className="p-4 rounded-xl border space-y-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
+                  <span>{pick4(lang, "Mobile App Server URL", "Mobile App Server URL", "मोबाइल ऐप सर्वर URL", "મોબાઈલ એપ સર્વર URL")}</span>
+                </div>
+                <p className="text-xs mt-0.5 font-mono" style={{ color: "var(--text-muted)" }}>
+                  {mobileServerUrl}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => (window as any)?.StockIntelAndroid?.openServerSettings?.()}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium border shrink-0 cursor-pointer"
+                style={{ borderColor: "var(--border-strong)", background: "var(--bg-card)" }}
+              >
+                {pick4(lang, "Change URL", "URL Badlein", "URL बदलें", "URL બદલો")}
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="p-4 rounded-xl border space-y-1.5 text-xs" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
           <div className="font-semibold flex items-center gap-2">

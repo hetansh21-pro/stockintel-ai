@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -37,6 +38,18 @@ public class MainActivity extends Activity {
     private LinearLayout errorOverlay;
     private TextView errorDetailText;
     private String currentServerUrl;
+
+    private class AndroidBridge {
+        @JavascriptInterface
+        public String getServerUrl() {
+            return currentServerUrl;
+        }
+
+        @JavascriptInterface
+        public void openServerSettings() {
+            runOnUiThread(() -> showServerUrlDialog());
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,7 +77,7 @@ public class MainActivity extends Activity {
         progressBar.setMax(100);
         progressBar.setVisibility(View.GONE);
         FrameLayout.LayoutParams progLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, 8
+                FrameLayout.LayoutParams.MATCH_PARENT, 6
         );
         progLp.gravity = Gravity.TOP;
         root.addView(progressBar, progLp);
@@ -76,27 +89,13 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // Subtle floating Server Settings button at bottom-right (tap to change LAN IP/URL)
-        TextView serverFab = new TextView(this);
-        serverFab.setText("Server URL");
-        serverFab.setTextColor(Color.parseColor("#CBD5E1"));
-        serverFab.setTextSize(11f);
-        serverFab.setPadding(24, 14, 24, 14);
-        serverFab.setBackgroundColor(Color.parseColor("#CC1E293B"));
-        serverFab.setOnClickListener(v -> showServerUrlDialog());
-        FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-        );
-        fabLp.gravity = Gravity.BOTTOM | Gravity.END;
-        fabLp.setMargins(0, 0, 24, 28);
-        root.addView(serverFab, fabLp);
-
         setContentView(root);
         loadAppUrl(currentServerUrl);
     }
 
+    @SuppressWarnings("deprecation")
     private void configureWebView(WebView view) {
+        view.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -105,8 +104,12 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setBuiltInZoomControls(false);
         settings.setSupportZoom(false);
+        settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setRenderPriority(WebSettings.RenderPriority.HIGH);
+
+        view.addJavascriptInterface(new AndroidBridge(), "StockIntelAndroid");
 
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true);
@@ -153,17 +156,12 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onPageFinished(WebView view, String url) {
-                super.onPageFinished(view, url);
-            }
-
-            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
                     errorDetailText.setText(
                             "Could not connect to:\n" + currentServerUrl +
-                            "\n\nEnsure your phone and computer are on the same Wi-Fi, " +
-                            "the StockIntel server is running, or tap 'Change Server URL' below."
+                            "\n\nEnsure your phone and server are reachable, " +
+                            "or tap 'Change Server URL' below."
                     );
                     errorOverlay.setVisibility(View.VISIBLE);
                 }
@@ -228,7 +226,7 @@ public class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
                 .setTitle("StockIntel Server URL")
-                .setMessage("Enter LAN or hosted URL (e.g. http://192.168.0.106:3000):")
+                .setMessage("Enter hosted or LAN URL (e.g. https://your-app.vercel.app or http://192.168.0.106:3000):")
                 .setView(input)
                 .setPositiveButton("Connect", (dialog, which) -> {
                     String entered = input.getText().toString().trim();

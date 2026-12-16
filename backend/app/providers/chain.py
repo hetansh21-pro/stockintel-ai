@@ -139,7 +139,7 @@ def _build_bundle_from_screener(sym: str, scr: Dict[str, Any]) -> Dict[str, Any]
             "litigation_note": "Check latest Annual Report Contingent Liabilities schedule.",
             "insider_transactions_note": f"Promoter holding {sh.get('promoter_pct', 0)}%; Institutional ~{round(sh.get('fii_pct', 0) + sh.get('dii_pct', 0), 2)}%.",
         },
-        "peers": resolve_sector_peers(sym, sector, industry, try_live=True, limit=4),
+        "peers": resolve_sector_peers(sym, sector, industry, try_live=False, limit=4),
         "news": [
             {
                 "id": f"scr-link-{sym}",
@@ -458,10 +458,23 @@ class ProviderChain:
         return self.reference.search(query=query, sector=sector, industry=industry)
 
     def search_live_symbols(self, query: str) -> List[Dict[str, Any]]:
+        from app.core.cache import cache
+
+        q_key = f"chain:live_search:{query.strip().lower()}"
+        cached = cache.get(q_key)
+        if cached is not None:
+            return cached
+
         fut_scr = _CHAIN_EXECUTOR.submit(self.screener.search_companies, query)
         fut_yf = _CHAIN_EXECUTOR.submit(self.yahoo.search_symbols, query)
-        scr_hits = fut_scr.result()
-        yf_hits = fut_yf.result()
+        try:
+            scr_hits = fut_scr.result(timeout=2.2)
+        except Exception:
+            scr_hits = []
+        try:
+            yf_hits = fut_yf.result(timeout=2.2)
+        except Exception:
+            yf_hits = []
 
         merged: Dict[str, Dict[str, Any]] = {}
         for h in scr_hits:
@@ -476,7 +489,9 @@ class ProviderChain:
                     merged[sym]["industry"] = h["industry"]
             else:
                 merged[sym] = {**h, "provider": "Yahoo Finance"}
-        return list(merged.values())[:10]
+        out = list(merged.values())[:10]
+        cache.set(q_key, out, ttl_seconds=300)
+        return out
 
     def list_symbols(self) -> List[str]:
         return self.reference.list_all_symbols()

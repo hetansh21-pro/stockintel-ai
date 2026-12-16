@@ -4,18 +4,29 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- All icon geometry sits cleanly inside the 60dp adaptive center safe zone [24..84] -->
+    <path
+        android:fillColor="#13192D"
+        android:strokeColor="#6366F1"
+        android:strokeWidth="2.8"
+        android:pathData="M36,27 H72 A9,9 0 0 1 81,36 V72 A9,9 0 0 1 72,81 H36 A9,9 0 0 1 27,72 V36 A9,9 0 0 1 36,27 Z" />
     <path
         android:fillColor="#22C55E"
-        android:pathData="M28,56h12v24h-12z" />
+        android:pathData="M36,56 A2,2 0 0 1 38,54 H42 A2,2 0 0 1 44,56 V71 H36 Z" />
     <path
         android:fillColor="#22C55E"
-        android:pathData="M48,43h12v37h-12z" />
+        android:pathData="M50,48 A2,2 0 0 1 52,46 H56 A2,2 0 0 1 58,48 V71 H50 Z" />
     <path
         android:fillColor="#10B981"
-        android:pathData="M68,28h12v52h-12z" />
+        android:pathData="M64,39 A2,2 0 0 1 66,37 H70 A2,2 0 0 1 72,39 V71 H64 Z" />
     <path
-        android:strokeColor="#818CF8"
-        android:strokeWidth="4"
+        android:fillColor="#00000000"
+        android:strokeColor="#A5B4FC"
+        android:strokeWidth="2.8"
         android:strokeLineCap="round"
-        android:pathData="M32,42 L54,30 L74,21" />
+        android:strokeLineJoin="round"
+        android:pathData="M37,45 L53,37 L69,31" />
+    <path
+        android:fillColor="#A5B4FC"
+        android:pathData="M69,28.5 a2.5,2.5 0 1,0 0.1,0 Z" />
 </vector>

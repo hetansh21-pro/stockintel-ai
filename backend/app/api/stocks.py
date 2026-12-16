@@ -46,14 +46,20 @@ def health_check():
 
 @router.get("/dashboard/overview")
 def dashboard_overview(try_live: bool = Query(default=False)):
+    dash_key = f"dash_overview:{int(try_live)}"
+    cached = cache.get(dash_key)
+    if cached is not None:
+        return cached
     indices = provider_chain.get_indices(try_live=try_live)
-    highlights = get_research_highlights(try_live=try_live)
-    all_stocks = search_stocks_enriched(try_live=try_live)
-    return {
+    all_stocks = search_stocks_enriched(try_live=False)
+    highlights = get_research_highlights(try_live=False, precomputed_stocks=all_stocks)
+    payload = {
         "indices": indices,
         "research_highlights": highlights,
         "universe_summary": all_stocks,
     }
+    cache.set(dash_key, payload, ttl_seconds=120)
+    return payload
 
 
 @router.get("/stocks/search")

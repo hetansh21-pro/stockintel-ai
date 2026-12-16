@@ -208,18 +208,22 @@ class YahooFinanceProvider(MarketDataProvider):
             ("^NSEBANK", "NIFTY BANK", "NSE"),
             ("^CNXIT", "NIFTY IT", "NSE"),
         ]
-        results = []
-        for sym, name, exch in index_map:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _fetch_one(item):
+            sym, name, exch = item
             q = self.get_quote(sym, exch)
-            if q:
-                results.append(
-                    {
-                        "symbol": sym,
-                        "display_symbol": name,
-                        "exchange": exch,
-                        **q,
-                    }
-                )
+            if not q:
+                return None
+            return {
+                "symbol": sym,
+                "display_symbol": name,
+                "exchange": exch,
+                **q,
+            }
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = [r for r in pool.map(_fetch_one, index_map) if r]
         return results
 
     def search_symbols(self, query: str) -> List[Dict[str, Any]]:
