@@ -153,9 +153,10 @@ def calculate_all_ratios(company: Dict[str, Any]) -> Dict[str, Any]:
     is_bank = sector_model == "banking"
     is_it = sector_model == "it_services"
 
-    price = company.get("current_price") or 0.0
+    scr_top = company.get("screener_top_ratios") or {}
+    price = company.get("current_price") or scr_top.get("current_price") or 0.0
     shares = company.get("shares_outstanding_cr") or (bs_list[-1].get("shares_outstanding_cr") if bs_list else 1.0)
-    mcap = round(price * shares, 2)
+    mcap = round(scr_top["market_cap_cr"], 2) if scr_top.get("market_cap_cr") else round(price * shares, 2)
 
     # Historical trends per year
     trends: Dict[str, List[Dict[str, Any]]] = {
@@ -244,21 +245,34 @@ def calculate_all_ratios(company: Dict[str, Any]) -> Dict[str, Any]:
     latest_net_debt = latest_bs.get("net_debt") or 0.0
     ev = mcap + latest_net_debt
 
-    pe = round(mcap / latest_np, 2) if latest_np > 0 else None
-    pb = round(mcap / latest_eq, 2) if latest_eq > 0 else None
+    pe = scr_top.get("stock_pe") if scr_top.get("stock_pe") is not None else (round(mcap / latest_np, 2) if latest_np > 0 else None)
+    bv_scr = scr_top.get("book_value")
+    pb = (
+        round(price / bv_scr, 2)
+        if (bv_scr and bv_scr > 0 and price > 0)
+        else (round(mcap / latest_eq, 2) if latest_eq > 0 else None)
+    )
     ps = round(mcap / latest_rev, 2) if latest_rev > 0 else None
     ev_ebitda = None if is_bank else (round(ev / latest_ebitda, 2) if latest_ebitda > 0 else None)
 
     pat_cagr_3y = calc_cagr(pnl_list[-4]["net_profit"], latest_np, 3) if len(pnl_list) >= 4 else None
     peg = round(pe / pat_cagr_3y, 2) if (pe and pat_cagr_3y and pat_cagr_3y > 0) else None
     fwd_pe = company.get("forward_pe")
-    div_yield = company.get("dividend_yield_pct")
+    div_yield = scr_top.get("dividend_yield_pct") if scr_top.get("dividend_yield_pct") is not None else company.get("dividend_yield_pct")
 
     def latest_val(key: str) -> Optional[float]:
+        if key == "roe" and scr_top.get("roe_pct") is not None:
+            return round(float(scr_top["roe_pct"]), 2)
+        if key == "roce" and scr_top.get("roce_pct") is not None:
+            return round(float(scr_top["roce_pct"]), 2)
         arr = trends.get(key, [])
         return arr[-1]["value"] if arr else None
 
-    source_lbl = f"{company['short_name']} Consolidated Financials (FY20–FY25) + Market Price"
+    source_lbl = (
+        f"{company['short_name']} Screener.in + Consolidated Filings"
+        if scr_top
+        else f"{company['short_name']} Consolidated Financials + Market Price"
+    )
 
     ratios: List[Dict[str, Any]] = [
         # Profitability

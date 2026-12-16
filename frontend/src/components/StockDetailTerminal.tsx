@@ -351,40 +351,45 @@ export function StockDetailTerminal({
   return (
     <div className="space-y-6">
       {/* COMPANY HEADER */}
-      <div className="rounded-2xl border p-5 shadow-xs" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+      <div className="rounded-lg border p-4 sm:p-5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5">
+          <div className="flex items-start gap-3 min-w-0">
             <CompanyLogo symbol={company.symbol} website={company.website} initials={company.logo_initials} size="lg" />
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-xl md:text-2xl font-bold tracking-tight">{company.company_name}</h1>
-                <span className="font-mono text-xs px-2 py-0.5 rounded-md border font-semibold" style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}>
+                <h1 className="text-lg sm:text-xl font-semibold tracking-tight leading-snug">{company.company_name}</h1>
+                <span
+                  className="font-mono text-[11px] px-2 py-0.5 rounded-md border font-semibold whitespace-nowrap shrink-0"
+                  style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)", color: "var(--text-primary)" }}
+                >
                   {company.symbol} · {company.exchange}
                 </span>
               </div>
-              <div className="text-xs mt-1 flex flex-wrap items-center gap-3" style={{ color: "var(--text-muted)" }}>
+              <div className="text-xs mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1" style={{ color: "var(--text-muted)" }}>
                 <span>{company.sector} → {company.industry}</span>
-                <span>BSE: {company.bse_code}</span>
-                <a href={company.nse_url} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1" style={{ color: "var(--accent)" }}>
+                <span className="whitespace-nowrap">BSE: {company.bse_code}</span>
+                <a href={company.nse_url} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1 whitespace-nowrap" style={{ color: "var(--accent)" }}>
                   NSE <ExternalLink className="w-3 h-3" />
                 </a>
                 {prov.provider_match?.screener_url && (
-                  <a href={prov.provider_match.screener_url} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1 text-emerald-600 font-medium">
+                  <a href={prov.provider_match.screener_url} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1 text-emerald-500 font-medium whitespace-nowrap">
                     Screener.in <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
-                <a href={company.website} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1" style={{ color: "var(--accent)" }}>
-                  Website <ExternalLink className="w-3 h-3" />
-                </a>
+                {company.website && (
+                  <a href={company.website} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1 whitespace-nowrap" style={{ color: "var(--accent)" }}>
+                    Website <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="text-right tabular-nums">
-              <div className="text-2xl font-bold">{formatINR(company.current_price)}</div>
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right font-mono-num">
+              <div className="text-xl sm:text-2xl font-semibold">{formatINR(company.current_price)}</div>
               <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-                <span className={company.daily_change_pct >= 0 ? "text-emerald-600 font-semibold" : "text-rose-600 font-semibold"}>
+                <span className={company.daily_change_pct >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
                   {formatPct(company.daily_change_pct)}
                 </span>
                 {" · "}MCap {formatCr(ratios.market_cap_cr)}
@@ -392,7 +397,7 @@ export function StockDetailTerminal({
             </div>
             <button
               onClick={addToWatchlist}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition hover:opacity-90"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition hover:opacity-90 whitespace-nowrap cursor-pointer"
               style={{ background: "var(--accent)", color: "#ffffff" }}
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
@@ -401,7 +406,7 @@ export function StockDetailTerminal({
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t flex flex-wrap items-center justify-between gap-3 text-xs" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+        <div className="mt-3.5 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <span className={`w-1.5 h-1.5 rounded-full ${prov.is_live_quote ? "bg-emerald-500" : "bg-amber-500"}`} />
@@ -410,9 +415,9 @@ export function StockDetailTerminal({
             <span>· {prov.source} · {prov.statement_type} ({prov.currency} {prov.unit})</span>
           </div>
 
-          <div className="flex items-center gap-2 tabular-nums">
+          <div className="flex items-center gap-2 font-mono-num">
             <span>52W: {formatINR(company.week_52_low, 0)}</span>
-            <div className="w-28 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+            <div className="w-24 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
               <div className="h-full rounded-full bg-indigo-500" style={{ width: `${pricePosPct}%` }} />
             </div>
             <span>{formatINR(company.week_52_high, 0)}</span>
@@ -422,71 +427,71 @@ export function StockDetailTerminal({
         {prov.provider_match && (
           <div className="mt-3 pt-3 border-t space-y-2.5" style={{ borderColor: "var(--border-subtle)" }}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <span className="font-semibold" style={{ color: "var(--text-secondary)" }}>
                   {pick4(lang, "Multi-Provider Match:", "Data Providers Matched:", "डेटा स्रोत मिलान:", "ડેટા સ્ત્રોત મેચ:")}
                 </span>
                 {(prov.provider_match.providers_active || []).map((pName: string) => (
                   <span
                     key={pName}
-                    className="px-2 py-0.5 rounded-md border text-xs font-semibold bg-emerald-500/10 text-emerald-600 border-emerald-500/25"
+                    className="px-2 py-0.5 rounded-md border text-[11px] font-semibold bg-emerald-500/10 text-emerald-500 border-emerald-500/25 whitespace-nowrap"
                   >
                     ✓ {pName}
                   </span>
                 ))}
                 <span
-                  className={`px-2 py-0.5 rounded-md text-xs font-semibold ${
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap ${
                     prov.provider_match.overall_status === "Verified Match"
-                      ? "bg-indigo-500/15 text-indigo-600"
+                      ? "bg-indigo-500/15 text-indigo-500"
                       : prov.provider_match.overall_status === "Minor Variance"
-                      ? "bg-amber-500/15 text-amber-600"
-                      : "bg-slate-500/15 text-slate-500"
+                      ? "bg-amber-500/15 text-amber-500"
+                      : "bg-slate-500/15 text-slate-400"
                   }`}
                 >
-                  {prov.provider_match.overall_status} ({prov.provider_match.matched_count}/{prov.provider_match.checked_count} cross-checked)
+                  {prov.provider_match.overall_status} ({prov.provider_match.matched_count}/{prov.provider_match.checked_count})
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowMatchTable((prev) => !prev)}
-                className="text-xs font-semibold hover:underline"
+                className="text-xs font-semibold hover:underline whitespace-nowrap"
                 style={{ color: "var(--accent)" }}
               >
-                {showMatchTable ? "Hide Provider Comparison ▲" : "Show Provider Comparison ▼"}
+                {showMatchTable ? "Hide Comparison ▲" : "Show Comparison ▼"}
               </button>
             </div>
 
             {showMatchTable && (
-              <div className="overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <table className="w-full text-xs tabular-nums">
+              <div className="overflow-x-auto rounded-md border" style={{ borderColor: "var(--border-subtle)" }}>
+                <table className="w-full text-xs font-mono-num border-collapse">
                   <thead>
-                    <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                      <th className="py-2 px-3 font-semibold">Metric</th>
-                      <th className="py-2 px-3 text-right font-semibold">Screener.in</th>
-                      <th className="py-2 px-3 text-right font-semibold">Yahoo Finance</th>
-                      <th className="py-2 px-3 text-right font-semibold">Reference</th>
-                      <th className="py-2 px-3 text-right font-semibold">Used Value</th>
-                      <th className="py-2 px-3 text-right font-semibold">Match Status</th>
+                    <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                      <th className="sticky left-0 z-10 py-2 px-3 font-semibold whitespace-nowrap border-r min-w-[150px]" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>Metric</th>
+                      <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Screener.in</th>
+                      <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Yahoo Finance</th>
+                      <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Reference</th>
+                      <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Used Value</th>
+                      <th className="py-2 px-3 text-right font-semibold whitespace-nowrap">Match</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(prov.provider_match.rows || []).map((mr: any) => (
                       <tr key={mr.metric} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
-                        <td className="py-1.5 px-3 font-medium">{mr.metric} ({mr.unit})</td>
-                        <td className="py-1.5 px-3 text-right">{mr.screener !== null ? mr.screener.toLocaleString("en-IN") : "—"}</td>
-                        <td className="py-1.5 px-3 text-right">{mr.yahoo !== null ? mr.yahoo.toLocaleString("en-IN") : "—"}</td>
-                        <td className="py-1.5 px-3 text-right">{mr.reference !== null ? mr.reference.toLocaleString("en-IN") : "—"}</td>
-                        <td className="py-1.5 px-3 text-right font-bold">{mr.selected !== null ? mr.selected.toLocaleString("en-IN") : "—"}</td>
-                        <td className="py-1.5 px-3 text-right">
+                        <td className="sticky left-0 z-10 py-1.5 px-3 font-medium font-sans whitespace-nowrap border-r" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>{mr.metric} ({mr.unit})</td>
+                        <td className="py-1.5 px-3 text-right whitespace-nowrap">{mr.screener !== null ? mr.screener.toLocaleString("en-IN") : "—"}</td>
+                        <td className="py-1.5 px-3 text-right whitespace-nowrap">{mr.yahoo !== null ? mr.yahoo.toLocaleString("en-IN") : "—"}</td>
+                        <td className="py-1.5 px-3 text-right whitespace-nowrap">{mr.reference !== null ? mr.reference.toLocaleString("en-IN") : "—"}</td>
+                        <td className="py-1.5 px-3 text-right font-semibold whitespace-nowrap">{mr.selected !== null ? mr.selected.toLocaleString("en-IN") : "—"}</td>
+                        <td className="py-1.5 px-3 text-right whitespace-nowrap">
                           <span
-                            className={`px-2 py-0.5 rounded font-semibold ${
+                            className={`px-2 py-0.5 rounded font-semibold font-sans text-[11px] ${
                               mr.status === "Matched"
-                                ? "bg-emerald-500/15 text-emerald-600"
+                                ? "bg-emerald-500/15 text-emerald-500"
                                 : mr.status === "Minor Variance"
-                                ? "bg-amber-500/15 text-amber-600"
+                                ? "bg-amber-500/15 text-amber-500"
                                 : mr.status === "Divergence"
-                                ? "bg-rose-500/15 text-rose-600"
-                                : "bg-slate-500/10 text-slate-500"
+                                ? "bg-rose-500/15 text-rose-500"
+                                : "bg-slate-500/10 text-slate-400"
                             }`}
                           >
                             {mr.status}{mr.variance_pct !== null ? ` (${mr.variance_pct}%)` : ""}
@@ -629,25 +634,25 @@ export function StockDetailTerminal({
       <ScreenerPriceChart symbol={company.symbol} />
 
       {/* SECTION 1: TOP AI CONCLUSION + YEARLY PROFIT SUMMARY + OVERVIEW */}
-      <section id="sec-overview" className="scroll-mt-32 space-y-5">
+      <section id="sec-overview" className="scroll-mt-32 space-y-4">
         {/* TOP BEGINNER SUMMARY: AI CONCLUSION (BUY OR NOT) + EVERY YEAR PROFIT */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Card 1: AI Equity Research Conclusion (7 cols) */}
-          <div className="lg:col-span-7 rounded-2xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Card 1: AI Equity Research Conclusion (7 cols) — Flat clean layout */}
+          <div className="lg:col-span-7 rounded-lg border p-4 space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                  <Bot className="w-4 h-4" />
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                  <Bot className="w-3.5 h-3.5" />
                   <span>{pick4(lang, "AI Equity Research Conclusion — Buy or Not?", "AI Equity Research Conclusion — Kharidna Chahiye Ya Nahi?", "AI रिसर्च निष्कर्ष — खरीदें या नहीं?", "AI રિસર્ચ નિષ્કર્ષ — ખરીદવું કે નહીં?")}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold border uppercase tracking-wide ${topVerdict.badgeCls}`}>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border uppercase tracking-wide whitespace-nowrap ${topVerdict.badgeCls}`}>
                     {stance}
                   </span>
                   <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>
                     {ai_report.research_label}
                   </span>
-                  <span className="text-xs px-2 py-0.5 rounded-md font-semibold" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+                  <span className="text-[11px] px-2 py-0.5 rounded font-semibold whitespace-nowrap" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
                     Score: {score.overall_score}/100
                   </span>
                 </div>
@@ -656,27 +661,28 @@ export function StockDetailTerminal({
               <button
                 type="button"
                 onClick={() => scrollToSection("ai_research")}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition hover:opacity-90 shrink-0"
+                className="px-2.5 py-1.5 rounded text-xs font-semibold transition hover:opacity-90 shrink-0 whitespace-nowrap"
                 style={{ background: "var(--accent)", color: "#ffffff" }}
               >
                 {pick4(lang, "Full AI Report ↓", "Poora AI Report ↓", "पूरी AI रिपोर्ट ↓", "સંપૂર્ણ AI રિપોર્ટ ↓")}
               </button>
             </div>
 
-            <div className={`rounded-xl border px-3.5 py-2.5 text-sm font-semibold ${topVerdict.badgeCls}`}>
+            <div className={`rounded border-l-4 px-3 py-2 text-xs sm:text-sm font-semibold ${topVerdict.badgeCls}`}>
               {pick4(lang, topVerdict.headlineEn, topVerdict.headlineHi, topVerdict.headlineHindi, topVerdict.headlineGu)}
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5 text-center tabular-nums">
-              <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+            {/* Flat 3-Metric Strip (no nested inner cards) */}
+            <div className="grid grid-cols-3 divide-x border-t border-b py-2.5 text-center tabular-nums" style={{ borderColor: "var(--border-subtle)" }}>
+              <div className="px-2">
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Current Price", "Abhi Ka Price", "मौजूदा भाव", "હાલનો ભાવ")}</div>
                 <div className="text-sm font-bold mt-0.5">{formatINR(company.current_price)}</div>
               </div>
-              <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+              <div className="px-2" style={{ borderColor: "var(--border-subtle)" }}>
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Fair Value (DCF)", "Sahi Price (Fair Value)", "अनुमानित उचित मूल्य", "યોગ્ય અંદાજિત મૂલ્ય")}</div>
                 <div className="text-sm font-bold mt-0.5">{fairVal != null ? formatINR(fairVal, 0) : "N/A"}</div>
               </div>
-              <div className="rounded-xl border p-2.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+              <div className="px-2" style={{ borderColor: "var(--border-subtle)" }}>
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Margin of Safety", "Sasta / Mehenga", "सस्ता / महंगा अंतर", "સસ્તું / મોંઘું અંતર")}</div>
                 <div className={`text-sm font-bold mt-0.5 ${mosPct != null && mosPct >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
                   {mosPct != null ? `${mosPct > 0 ? "+" : ""}${mosPct}%` : "N/A"}
@@ -684,10 +690,11 @@ export function StockDetailTerminal({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-emerald-600 uppercase">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
+            {/* Flat Positives vs Risks */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-0.5">
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-600 uppercase text-[11px]">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                   <span>{pick4(lang, "Why Consider Buying", "Kyun Kharidein (Positives)", "क्यों खरीदें (मजबूत पक्ष)", "કેમ ખરીદવું (મજબૂત પાસાં)")}</span>
                 </div>
                 <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
@@ -696,9 +703,9 @@ export function StockDetailTerminal({
                   ))}
                 </ul>
               </div>
-              <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3 space-y-1.5">
-                <div className="flex items-center gap-1.5 font-bold text-rose-500 uppercase">
-                  <XCircle className="w-3.5 h-3.5" />
+              <div className="space-y-1 md:border-l md:pl-3" style={{ borderColor: "var(--border-subtle)" }}>
+                <div className="flex items-center gap-1.5 font-bold text-rose-500 uppercase text-[11px]">
+                  <XCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{pick4(lang, "Why Not / Risks", "Kyun Bachein (Risks)", "क्यों बचें (जोखिम)", "કેમ બચવું (જોખમો)")}</span>
                 </div>
                 <ul className="space-y-1 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
@@ -710,14 +717,14 @@ export function StockDetailTerminal({
             </div>
           </div>
 
-          {/* Card 2: Every Year Profit Simple Summary (5 cols) */}
-          <div className="lg:col-span-5 rounded-2xl border p-5 shadow-xs space-y-3.5" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+          {/* Card 2: Every Year Profit Simple Summary (5 cols) — Flat clean layout */}
+          <div className="lg:col-span-5 rounded-lg border p-4 space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold">
                   {pick4(lang, "Every Year Profit (Simple View)", "Har Saal Kitna Profit Deti Hai?", "कंपनी हर साल कितना मुनाफा कमाती है?", "કંપની દર વર્ષે કેટલો નફો કમાય છે?")}
                 </h2>
-                <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+                <p className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
                   {pick4(
                     lang,
                     "Annual Sales vs Net Profit earned by the company each year",
@@ -727,13 +734,13 @@ export function StockDetailTerminal({
                   )}
                 </p>
               </div>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded whitespace-nowrap" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                 ₹ in Crores
               </span>
             </div>
 
             {latestYr && (
-              <div className="rounded-xl border px-3 py-2 text-xs leading-relaxed" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+              <div className="border-t border-b py-2 text-xs leading-relaxed" style={{ borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
                 {lang === "hindi" ? (
                   <>
                     <strong>{latestYr.period}</strong> में कंपनी ने{" "}
@@ -766,7 +773,7 @@ export function StockDetailTerminal({
               </div>
             )}
 
-            <div className="space-y-2.5 tabular-nums">
+            <div className="space-y-2 tabular-nums">
               {annualProfitRows.map((yr: any) => {
                 const isProfit = (yr.net_profit || 0) >= 0;
                 const barPct = Math.max(4, Math.min(100, Math.round((Math.abs(yr.net_profit || 0) / maxAbsProfit) * 100)));
@@ -774,14 +781,14 @@ export function StockDetailTerminal({
                   <div key={yr.period} className="space-y-1">
                     <div className="flex items-center justify-between text-xs gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono font-bold px-2 py-0.5 rounded text-[11px]" style={{ background: "var(--bg-elevated)" }}>
+                        <span className="font-mono font-bold px-1.5 py-0.5 rounded text-[11px] shrink-0" style={{ background: "var(--bg-elevated)" }}>
                           {yr.period}
                         </span>
                         <span className="truncate" style={{ color: "var(--text-muted)" }}>
                           {pick4(lang, "Sales:", "Bikri:", "बिक्री:", "વેચાણ:")} {yr.revenue != null ? `₹${yr.revenue.toLocaleString("en-IN")} Cr` : "N/A"}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {yr.yoy_pct !== null && (
                           <span
                             className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${
@@ -797,13 +804,13 @@ export function StockDetailTerminal({
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
                         <div
                           className={`h-full rounded-full ${isProfit ? "bg-emerald-500" : "bg-rose-500"}`}
                           style={{ width: `${barPct}%` }}
                         />
                       </div>
-                      <span className="text-[11px] w-16 text-right" style={{ color: "var(--text-muted)" }}>
+                      <span className="text-[11px] w-16 text-right shrink-0" style={{ color: "var(--text-muted)" }}>
                         {yr.per100 != null ? `${yr.per100}% margin` : ""}
                       </span>
                     </div>
@@ -1185,75 +1192,103 @@ export function StockDetailTerminal({
             )}
           </div>
         ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs tabular-nums">
+        <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
+          <table className="w-full text-xs font-mono-num border-collapse">
             <thead>
-              <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                <th className="py-2 pr-4 font-semibold">Metric</th>
+              <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                <th
+                  className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r min-w-[165px] sm:min-w-[205px]"
+                  style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+                >
+                  Metric
+                </th>
                 {fundamentals[statementView].map((row: any) => (
-                  <th key={row.period} className="py-2 px-3 text-right font-semibold">{row.period}</th>
+                  <th key={row.period} className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">
+                    {row.period}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {(statementView === "annual_pnl"
                 ? [
-                    ["revenue", "Revenue (Sales)"],
-                    ["operating_expenses", "Operating Expenses"],
-                    ["operating_profit", "Operating Profit"],
-                    ["opm_pct", "OPM (%)"],
-                    ["other_income", "Other Income"],
-                    ["depreciation", "Depreciation"],
-                    ["ebit", "EBIT"],
-                    ["interest", "Interest"],
-                    ["pbt", "Profit Before Tax"],
-                    ["tax", "Tax"],
-                    ["net_profit", "Net Profit"],
-                    ["npm_pct", "Net Margin (%)"],
-                    ["eps", "EPS (INR)"],
+                    ["revenue", "Sales +", true],
+                    ["operating_expenses", "Expenses", false],
+                    ["operating_profit", "Operating Profit", true],
+                    ["opm_pct", "OPM %", false],
+                    ["other_income", "Other Income", false],
+                    ["depreciation", "Depreciation", false],
+                    ["ebit", "EBIT", false],
+                    ["interest", "Interest", false],
+                    ["pbt", "Profit Before Tax", false],
+                    ["tax", "Tax", false],
+                    ["net_profit", "Net Profit +", true],
+                    ["npm_pct", "Net Margin %", false],
+                    ["eps", "EPS in Rs", false],
                   ]
                 : statementView === "quarterly_pnl"
                 ? [
-                    ["revenue", "Revenue (Sales)"],
-                    ["operating_profit", "Operating Profit"],
-                    ["opm_pct", "OPM (%)"],
-                    ["interest", "Interest"],
-                    ["pbt", "PBT"],
-                    ["net_profit", "Net Profit"],
-                    ["eps", "EPS (INR)"],
-                    ["sales_growth_qoq_pct", "Sales QoQ (%)"],
-                    ["profit_growth_qoq_pct", "Profit QoQ (%)"],
+                    ["revenue", "Sales +", true],
+                    ["operating_profit", "Operating Profit", true],
+                    ["opm_pct", "OPM %", false],
+                    ["interest", "Interest", false],
+                    ["pbt", "Profit Before Tax", false],
+                    ["net_profit", "Net Profit +", true],
+                    ["eps", "EPS in Rs", false],
+                    ["sales_growth_qoq_pct", "Sales QoQ %", false],
+                    ["profit_growth_qoq_pct", "Profit QoQ %", false],
                   ]
                 : statementView === "balance_sheet"
                 ? [
-                    ["share_capital", "Share Capital"],
-                    ["reserves", "Reserves"],
-                    ["shareholders_equity", "Shareholders' Equity"],
-                    ["total_borrowings", "Total Borrowings"],
-                    ["total_liabilities", "Total Liabilities"],
-                    ["cash_and_equivalents", "Cash & Equivalents"],
-                    ["net_debt", "Net Debt"],
-                    ["trade_receivables", "Trade Receivables"],
-                    ["inventory", "Inventory"],
-                    ["current_assets", "Current Assets"],
-                    ["current_liabilities", "Current Liabilities"],
-                    ["fixed_assets", "Fixed Assets"],
-                    ["total_assets", "Total Assets"],
-                    ["book_value_per_share", "Book Value / Share (INR)"],
+                    ["share_capital", "Equity Capital", false],
+                    ["reserves", "Reserves", false],
+                    ["shareholders_equity", "Shareholders' Equity", true],
+                    ["total_borrowings", "Borrowings +", true],
+                    ["current_liabilities", "Other Liabilities", false],
+                    ["total_liabilities", "Total Liabilities", true],
+                    ["fixed_assets", "Fixed Assets +", false],
+                    ["cash_and_equivalents", "Cash & Equivalents", false],
+                    ["trade_receivables", "Trade Receivables", false],
+                    ["inventory", "Inventory", false],
+                    ["current_assets", "Current Assets", false],
+                    ["total_assets", "Total Assets", true],
+                    ["net_debt", "Net Debt", false],
+                    ["book_value_per_share", "Book Value / Share", false],
                   ]
                 : [
-                    ["operating_cash_flow", "Cash Flow from Operations"],
-                    ["investing_cash_flow", "Cash Flow from Investing"],
-                    ["financing_cash_flow", "Cash Flow from Financing"],
-                    ["capex", "Capital Expenditure"],
-                    ["free_cash_flow", "Free Cash Flow"],
-                    ["ocf_to_net_profit_pct", "OCF / Net Profit (%)"],
+                    ["operating_cash_flow", "Cash from Operating Activity +", true],
+                    ["investing_cash_flow", "Cash from Investing Activity +", false],
+                    ["financing_cash_flow", "Cash from Financing Activity +", false],
+                    ["capex", "Capital Expenditure", false],
+                    ["free_cash_flow", "Free Cash Flow", true],
+                    ["ocf_to_net_profit_pct", "OCF / Net Profit %", false],
                   ]
-              ).map(([field, label]) => (
-                <tr key={field} className="border-b last:border-b-0 hover:bg-slate-500/5" style={{ borderColor: "var(--border-subtle)" }}>
-                  <td className="py-2 pr-4 font-medium" style={{ color: "var(--text-secondary)" }}>{label}</td>
+              ).map(([field, label, isHighlight]: any) => (
+                <tr
+                  key={field}
+                  className="border-b last:border-b-0"
+                  style={{
+                    borderColor: "var(--border-subtle)",
+                    background: isHighlight ? "rgba(79, 70, 229, 0.04)" : "transparent",
+                  }}
+                >
+                  <td
+                    className={`sticky left-0 z-10 py-2 px-3 font-sans whitespace-nowrap border-r ${
+                      isHighlight ? "font-semibold" : "font-medium"
+                    }`}
+                    style={{
+                      background: "var(--bg-card)",
+                      borderColor: "var(--border-subtle)",
+                      color: isHighlight ? "var(--text-primary)" : "var(--text-secondary)",
+                    }}
+                  >
+                    {label}
+                  </td>
                   {fundamentals[statementView].map((row: any) => (
-                    <td key={row.period} className="py-2 px-3 text-right">
+                    <td
+                      key={row.period}
+                      className={`py-2 px-3 text-right whitespace-nowrap ${isHighlight ? "font-semibold" : ""}`}
+                    >
                       {row[field] !== null && row[field] !== undefined ? row[field].toLocaleString("en-IN") : "—"}
                     </td>
                   ))}
@@ -1265,11 +1300,11 @@ export function StockDetailTerminal({
         )}
       </section>
 
-      {/* SECTION 4: FINANCIAL RATIOS WITH SPARKLINE DIAGRAMS */}
-      <section id="sec-ratios" className="scroll-mt-32 space-y-4">
+      {/* SECTION 4: FINANCIAL RATIOS (CLEAN TABLE WITH STICKY FIRST COLUMN) */}
+      <section id="sec-ratios" className="scroll-mt-32 rounded-lg border p-4 sm:p-5 space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold">
+            <h2 className="text-base font-semibold">
               {pick4(
                 lang,
                 "Financial Ratios — Meaning, Effect & What To Do",
@@ -1281,10 +1316,10 @@ export function StockDetailTerminal({
             <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
               {pick4(
                 lang,
-                "Not just numbers: every ratio card explains what it means, what effect it creates on returns/risk, and what action to watch.",
-                "Sirf numbers nahi — har ratio ka aasaan matlab, uska asar aur aapko kya dekhna chahiye sab yahan samjhaya gaya hai.",
-                "केवल संख्याएं नहीं — हर अनुपात का सरल अर्थ, उसका असर और निवेशक को क्या देखना चाहिए सब यहाँ समझाया गया है।",
-                "માત્ર આંકડા નહીં — દરેક રેશિયોનો સરળ અર્થ, તેની અસર અને રોકાણકારે શું જોવું જોઈએ તે અહીં સમજાવ્યું છે."
+                "Swipe across columns to inspect Value, Status, Sector Benchmark, Meaning & Action.",
+                "Har ratio ka value, good/bad status, matlab aur aapko kya dekhna chahiye — ek clean table mein.",
+                "हर अनुपात का मूल्य, स्थिति, मतलब और क्या करें — एक साफ तालिका में।",
+                "દરેક રેશિયોની કિંમત, સ્થિતિ, અર્થ અને શું કરવું — એક સ્વચ્છ કોષ્ટકમાં."
               )}
             </p>
           </div>
@@ -1293,11 +1328,11 @@ export function StockDetailTerminal({
               <button
                 key={cat}
                 onClick={() => setRatioCategory(cat)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                className="px-2.5 py-1 rounded-md text-xs font-medium transition cursor-pointer whitespace-nowrap"
                 style={
                   ratioCategory === cat
                     ? { background: "var(--accent)", color: "#ffffff" }
-                    : { background: "var(--bg-card)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }
+                    : { background: "var(--bg-elevated)", border: "1px solid var(--border-subtle)", color: "var(--text-secondary)" }
                 }
               >
                 {cat}
@@ -1306,83 +1341,74 @@ export function StockDetailTerminal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {ratios.ratios
-            .filter((r: any) => ratioCategory === "All" || r.category === ratioCategory)
-            .map((r: any) => {
-              const validTrend = (r.historical_trend || []).filter((p: any) => p.value !== null && p.value !== undefined);
-              const statusText =
-                r.status === "favourable"
-                  ? pick4(lang, "Favourable", "ACHHA (Strong)", "अच्छा (मजबूत)", "સારું (મજબૂત)")
-                  : r.status === "concerning"
-                  ? pick4(lang, "Concerning", "CHINTA (Weak)", "चिंताजनक (कमजोर)", "ચિંતાજનક (નબળું)")
-                  : r.status === "not_applicable"
-                  ? "N/A"
-                  : pick4(lang, "Neutral", "THEEK (Normal)", "सामान्य", "સામાન્ય");
-              return (
-                <div key={r.key} className="rounded-xl border p-4 shadow-xs space-y-2.5 flex flex-col justify-between" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">{r.category}</span>
-                      <h4 className="text-sm font-bold">{pickBi(lang, r.name)}</h4>
-                    </div>
-                    <div className="text-right tabular-nums shrink-0">
-                      <div className="text-lg font-bold">
+        <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
+          <table className="w-full text-xs border-collapse">
+            <thead>
+              <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                <th className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r min-w-[165px]" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  Ratio
+                </th>
+                <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">Value</th>
+                <th className="py-2.5 px-3 text-center font-semibold whitespace-nowrap">Status</th>
+                <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Benchmark</th>
+                <th className="py-2.5 px-3 font-semibold min-w-[240px]">
+                  {pick4(lang, "Meaning & Why It Matters", "Matlab aur Asar", "मतलब और असर", "અર્થ અને અસર")}
+                </th>
+                <th className="py-2.5 px-3 font-semibold min-w-[240px]">
+                  {pick4(lang, "What To Do", "Kya Karein", "क्या करें", "શું કરવું")}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {ratios.ratios
+                .filter((r: any) => ratioCategory === "All" || r.category === ratioCategory)
+                .map((r: any) => {
+                  const statusText =
+                    r.status === "favourable"
+                      ? pick4(lang, "Strong", "ACHHA", "अच्छा", "સારું")
+                      : r.status === "concerning"
+                      ? pick4(lang, "Weak", "CHINTA", "कमजोर", "નબળું")
+                      : r.status === "not_applicable"
+                      ? "N/A"
+                      : pick4(lang, "Normal", "THEEK", "सामान्य", "સામાન્ય");
+                  return (
+                    <tr key={r.key} className="border-b last:border-b-0 align-top" style={{ borderColor: "var(--border-subtle)" }}>
+                      <td className="sticky left-0 z-10 py-2.5 px-3 border-r" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+                        <div className="font-semibold" style={{ color: "var(--text-primary)" }}>{pickBi(lang, r.name)}</div>
+                        <div className="text-[10px] uppercase tracking-wider mt-0.5" style={{ color: "var(--accent)" }}>{r.category}</div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-num font-semibold whitespace-nowrap">
                         {r.current_value !== null && r.current_value !== undefined ? `${r.current_value}${r.unit}` : "N/A"}
-                      </div>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded font-semibold uppercase ${
-                          r.status === "favourable"
-                            ? "bg-emerald-500/15 text-emerald-600"
-                            : r.status === "concerning"
-                            ? "bg-rose-500/15 text-rose-600"
-                            : r.status === "not_applicable"
-                            ? "bg-slate-500/15 text-slate-500"
-                            : "bg-amber-500/15 text-amber-600"
-                        }`}
-                      >
-                        {statusText}
-                      </span>
-                    </div>
-                  </div>
-
-                  {validTrend.length >= 3 && (
-                    <div className="h-12 w-full">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={validTrend}>
-                          <Area type="monotone" dataKey="value" stroke="#4f46e5" fill="rgba(79,70,229,0.14)" strokeWidth={1.8} />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    </div>
-                  )}
-
-                  <div className="text-xs font-mono px-2.5 py-1 rounded" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
-                    {r.formula}
-                  </div>
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-primary)" }}>
-                    <strong>{pick4(lang, "Meaning: ", "Kya Hai: ", "मतलब: ", "અર્થ: ")}</strong>
-                    {pickBi(lang, r.explanation)}
-                  </p>
-                  {r.why_it_matters && (
-                    <p className="text-xs leading-relaxed p-2 rounded-lg" style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
-                      <strong>{pick4(lang, "Why It Matters: ", "Kyun Zaroori Hai: ", "क्यों जरूरी है: ", "કેમ જરૂરી છે: ")}</strong>
-                      {pickBi(lang, r.why_it_matters)}
-                    </p>
-                  )}
-                  {r.what_to_do && (
-                    <p className="text-xs leading-relaxed p-2 rounded-lg border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)", color: "var(--text-secondary)" }}>
-                      <strong className="text-indigo-600">
-                        {pick4(lang, "Effect & What To Do: ", "Effect aur Kya Karein: ", "असर और क्या करें: ", "અસર અને શું કરવું: ")}
-                      </strong>
-                      {pickBi(lang, r.what_to_do)}
-                    </p>
-                  )}
-                  <div className="text-xs pt-1.5 border-t" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                    {pickBi(lang, r.industry_benchmark_note)}
-                  </div>
-                </div>
-              );
-            })}
+                      </td>
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold uppercase ${
+                            r.status === "favourable"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : r.status === "concerning"
+                              ? "bg-rose-500/15 text-rose-500"
+                              : r.status === "not_applicable"
+                              ? "bg-slate-500/15 text-slate-400"
+                              : "bg-amber-500/15 text-amber-500"
+                          }`}
+                        >
+                          {statusText}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
+                        {pickBi(lang, r.industry_benchmark_note)}
+                      </td>
+                      <td className="py-2.5 px-3 leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                        {pickBi(lang, r.explanation)}
+                      </td>
+                      <td className="py-2.5 px-3 leading-relaxed" style={{ color: "var(--text-primary)" }}>
+                        {r.what_to_do ? pickBi(lang, r.what_to_do) : pickBi(lang, r.why_it_matters)}
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -1552,46 +1578,55 @@ export function StockDetailTerminal({
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums">
+          <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
+            <table className="w-full text-xs sm:text-sm font-mono-num border-collapse">
               <thead>
-                <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                  <th className="py-2 pr-3 font-semibold">Company</th>
-                  <th className="py-2 px-2 text-right font-semibold">MCap (Cr)</th>
-                  <th className="py-2 px-2 text-right font-semibold">Rev 3Y %</th>
-                  <th className="py-2 px-2 text-right font-semibold">PAT 3Y %</th>
-                  <th className="py-2 px-2 text-right font-semibold">ROE %</th>
-                  <th className="py-2 px-2 text-right font-semibold">ROCE %</th>
-                  <th className="py-2 px-2 text-right font-semibold">D/E</th>
-                  <th className="py-2 px-2 text-right font-semibold">P/E</th>
-                  <th className="py-2 px-2 text-right font-semibold">P/B</th>
-                  <th className="py-2 px-2 text-right font-semibold">OPM %</th>
-                  <th className="py-2 pl-2 text-right font-semibold">Score</th>
+                <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                  <th
+                    className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r min-w-[160px]"
+                    style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+                  >
+                    Company
+                  </th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">MCap (Cr)</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">Rev 3Y %</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">PAT 3Y %</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">ROE %</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">ROCE %</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">D/E</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">P/E</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">P/B</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">OPM %</th>
+                  <th className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">Score</th>
                 </tr>
               </thead>
               <tbody>
                 {competitors.comparison_table.map((row: any, idx: number) => (
                   <tr
                     key={row.symbol}
-                    className={`border-b last:border-b-0 hover:bg-slate-500/5 ${idx === 0 ? "bg-indigo-500/5" : ""}`}
+                    className={`border-b last:border-b-0 ${idx === 0 ? "bg-indigo-500/5" : ""}`}
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
-                    <td className="py-2.5 pr-3 font-semibold">
-                      <Link href={`/stocks/${row.symbol}`} className="flex items-center gap-2 hover:underline">
+                    <td
+                      className="sticky left-0 z-10 py-2.5 px-3 font-sans font-semibold whitespace-nowrap border-r"
+                      style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+                    >
+                      <Link href={`/stocks/${row.symbol}`} className="inline-flex items-center gap-2 hover:underline">
                         <CompanyLogo symbol={row.symbol} name={row.short_name} website={row.website} initials={row.logo_initials} size="sm" />
-                        <span>{row.short_name} ({row.symbol})</span>
+                        <span className="truncate max-w-[115px]">{row.short_name}</span>
+                        <span className="font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>({row.symbol})</span>
                       </Link>
                     </td>
-                    <td className="py-2.5 px-2 text-right">{row.market_cap_cr?.toLocaleString("en-IN")}</td>
-                    <td className="py-2.5 px-2 text-right">{row.revenue_growth_3y_pct ?? "—"}%</td>
-                    <td className="py-2.5 px-2 text-right">{row.profit_growth_3y_pct ?? "—"}%</td>
-                    <td className="py-2.5 px-2 text-right">{row.roe_pct ?? "—"}%</td>
-                    <td className="py-2.5 px-2 text-right">{row.roce_pct ?? "—"}%</td>
-                    <td className="py-2.5 px-2 text-right">{row.debt_to_equity ?? "—"}x</td>
-                    <td className="py-2.5 px-2 text-right">{row.pe_ratio ?? "—"}x</td>
-                    <td className="py-2.5 px-2 text-right">{row.pb_ratio ?? "—"}x</td>
-                    <td className="py-2.5 px-2 text-right">{row.opm_pct ?? "—"}%</td>
-                    <td className="py-2.5 pl-2 text-right font-bold">{row.overall_score ?? "—"}</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.market_cap_cr?.toLocaleString("en-IN")}</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.revenue_growth_3y_pct ?? "—"}%</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.profit_growth_3y_pct ?? "—"}%</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.roe_pct ?? "—"}%</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.roce_pct ?? "—"}%</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.debt_to_equity ?? "—"}x</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.pe_ratio ?? "—"}x</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.pb_ratio ?? "—"}x</td>
+                    <td className="py-2.5 px-3 text-right whitespace-nowrap">{row.opm_pct ?? "—"}%</td>
+                    <td className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">{row.overall_score ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>

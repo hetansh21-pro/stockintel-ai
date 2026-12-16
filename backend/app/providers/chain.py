@@ -295,6 +295,13 @@ class ProviderChain:
         except Exception:
             live_q = None
 
+        # If Screener resolved an updated symbol (e.g. ZOMATO -> ETERNAL), try Yahoo quote on it too
+        if not live_q and scr and scr.get("resolved_symbol") and scr["resolved_symbol"] != sym:
+            try:
+                live_q = self.yahoo.get_quote(scr["resolved_symbol"], exch)
+            except Exception:
+                pass
+
         yf_bundle = None
         if not ref_record and (not scr or len(scr.get("annual_pnl", [])) < 2):
             # Only run heavy yfinance statement download when Screener didn't cover it (e.g. global stocks)
@@ -377,6 +384,17 @@ class ProviderChain:
                 "week_52_low": scr.get("week_52_low"),
                 "screener_url": scr.get("screener_url"),
             }
+            # Propagate Screener authoritative metrics into the base bundle so every engine uses them consistently
+            if scr.get("dividend_yield_pct") is not None:
+                record["dividend_yield_pct"] = scr["dividend_yield_pct"]
+            if scr.get("shares_outstanding_cr"):
+                record["shares_outstanding_cr"] = scr["shares_outstanding_cr"]
+            if scr.get("market_cap_cr"):
+                record["market_cap_cr"] = scr["market_cap_cr"]
+            if scr.get("week_52_high") and not record.get("week_52_high"):
+                record["week_52_high"] = scr["week_52_high"]
+            if scr.get("week_52_low") and not record.get("week_52_low"):
+                record["week_52_low"] = scr["week_52_low"]
 
         # Apply best live price quote (Yahoo delayed live -> Screener fallback)
         is_live = False

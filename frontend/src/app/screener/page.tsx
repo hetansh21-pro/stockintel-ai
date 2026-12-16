@@ -254,41 +254,49 @@ export default function ScreenerPage() {
             <div className="text-sm font-semibold mb-3" style={{ color: "var(--text-secondary)" }}>
               {results.length} {pick4(lang, "Matching Companies", "Companies Mili", "कंपनियां मिलीं", "કંપનીઓ મળી")}
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm tabular-nums">
+            <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
+              <table className="w-full text-xs sm:text-sm font-mono-num border-collapse">
                 <thead>
-                  <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                    <th className="py-2 pr-3 font-medium">Company</th>
-                    <th className="py-2 px-2 font-medium">Industry</th>
-                    <th className="py-2 px-2 text-right font-medium">Price</th>
-                    <th className="py-2 px-2 text-right font-medium">MCap</th>
-                    <th className="py-2 px-2 text-right font-medium">P/E</th>
-                    <th className="py-2 px-2 text-right font-medium">ROE %</th>
-                    <th className="py-2 px-2 text-right font-medium">ROCE %</th>
-                    <th className="py-2 px-2 text-right font-medium">D/E</th>
-                    <th className="py-2 px-2 text-right font-medium">5Y Profit %</th>
-                    <th className="py-2 pl-2 text-right font-medium">Score</th>
+                  <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                    <th
+                      className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r font-sans min-w-[165px]"
+                      style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+                    >
+                      Company
+                    </th>
+                    <th className="py-2.5 px-3 font-medium whitespace-nowrap font-sans">Industry</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">Price</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">MCap</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">P/E</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">ROE %</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">ROCE %</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">D/E</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">5Y Profit %</th>
+                    <th className="py-2.5 px-3 text-right font-medium whitespace-nowrap">Score</th>
                   </tr>
                 </thead>
                 <tbody>
                   {results.map((s) => (
                     <tr key={s.symbol} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-2.5 pr-3 font-medium">
-                        <Link href={`/stocks/${s.symbol}`} onClick={() => openStockTab(s.symbol, s.short_name)} className="flex items-center gap-2 hover:underline">
+                      <td
+                        className="sticky left-0 z-10 py-2.5 px-3 font-medium border-r font-sans whitespace-nowrap"
+                        style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+                      >
+                        <Link href={`/stocks/${s.symbol}`} onClick={() => openStockTab(s.symbol, s.short_name)} className="inline-flex items-center gap-2 hover:underline">
                           <CompanyLogo symbol={s.symbol} website={s.website} initials={s.logo_initials} size="sm" />
-                          <span>{s.short_name}</span>
-                          <span className="font-mono text-xs" style={{ color: "var(--text-muted)" }}>({s.symbol})</span>
+                          <span className="truncate max-w-[115px]">{s.short_name}</span>
+                          <span className="font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>({s.symbol})</span>
                         </Link>
                       </td>
-                      <td className="py-2.5 px-2" style={{ color: "var(--text-secondary)" }}>{s.industry}</td>
-                      <td className="py-2.5 px-2 text-right">{formatINR(s.current_price)}</td>
-                      <td className="py-2.5 px-2 text-right">{formatCr(s.market_cap_cr)}</td>
-                      <td className="py-2.5 px-2 text-right">{s.pe_ratio !== null && s.pe_ratio !== undefined ? `${s.pe_ratio}x` : "N/A"}</td>
-                      <td className="py-2.5 px-2 text-right">{s.roe_pct !== null && s.roe_pct !== undefined ? `${s.roe_pct}%` : "N/A"}</td>
-                      <td className="py-2.5 px-2 text-right">{s.roce_pct !== null && s.roce_pct !== undefined ? `${s.roce_pct}%` : "N/A"}</td>
-                      <td className="py-2.5 px-2 text-right">{s.debt_to_equity !== null && s.debt_to_equity !== undefined ? `${s.debt_to_equity}x` : "N/A"}</td>
-                      <td className="py-2.5 px-2 text-right">{s.profit_growth_5y !== null && s.profit_growth_5y !== undefined ? `${s.profit_growth_5y}%` : "N/A"}</td>
-                      <td className="py-2.5 pl-2 text-right font-semibold">{s.fundamental_score}/100</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-sans" style={{ color: "var(--text-secondary)" }}>{s.industry}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{formatINR(s.current_price)}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{formatCr(s.market_cap_cr)}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{s.pe_ratio !== null && s.pe_ratio !== undefined ? `${s.pe_ratio}x` : "N/A"}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{s.roe_pct !== null && s.roe_pct !== undefined ? `${s.roe_pct}%` : "N/A"}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{s.roce_pct !== null && s.roce_pct !== undefined ? `${s.roce_pct}%` : "N/A"}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{s.debt_to_equity !== null && s.debt_to_equity !== undefined ? `${s.debt_to_equity}x` : "N/A"}</td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">{s.profit_growth_5y !== null && s.profit_growth_5y !== undefined ? `${s.profit_growth_5y}%` : "N/A"}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold whitespace-nowrap">{s.fundamental_score}/100</td>
                     </tr>
                   ))}
                 </tbody>

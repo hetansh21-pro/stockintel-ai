@@ -481,13 +481,18 @@ export default function ComparePage() {
             <h2 className="text-base font-bold">
               {pick4(lang, "Complete Side-by-Side Financial Matrix", "Complete Side-by-Side Financial Matrix", "पूर्ण वित्तीय तुलना तालिका (Side-by-Side)", "સંપૂર્ણ નાણાકીય સરખામણી કોષ્ટક")}
             </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm tabular-nums">
+            <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
+              <table className="w-full text-xs sm:text-sm font-mono-num border-collapse">
                 <thead>
-                  <tr className="border-b text-left" style={{ borderColor: "var(--border-strong)" }}>
-                    <th className="py-3 pr-4 font-bold min-w-[210px]" style={{ color: "var(--text-muted)" }}>Financial Metric</th>
+                  <tr className="border-b text-left" style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}>
+                    <th
+                      className="sticky left-0 z-10 py-3 px-3 font-semibold min-w-[175px] border-r whitespace-nowrap font-sans"
+                      style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+                    >
+                      Financial Metric
+                    </th>
                     {rows.map((r) => (
-                      <th key={r.symbol} className="py-3 px-3 text-right font-bold min-w-[140px]">
+                      <th key={r.symbol} className="py-3 px-3 text-right font-semibold min-w-[130px] whitespace-nowrap font-sans">
                         <Link
                           href={`/stocks/${r.symbol}`}
                           onClick={() => openStockTab(r.symbol, r.short_name)}
@@ -505,15 +510,19 @@ export default function ComparePage() {
                     <React.Fragment key={grp.group}>
                       <tr style={{ background: "var(--bg-elevated)" }}>
                         <td
-                          colSpan={rows.length + 1}
-                          className="py-2 px-3 text-xs font-bold uppercase tracking-wider text-indigo-600"
+                          className="sticky left-0 z-10 py-2 px-3 text-xs font-semibold uppercase tracking-wider border-r font-sans whitespace-nowrap"
+                          style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--accent)" }}
                         >
                           {grp.group}
                         </td>
+                        <td colSpan={rows.length} />
                       </tr>
                       {grp.metrics.map((m) => (
-                        <tr key={m.label} className="border-b last:border-b-0 hover:bg-slate-500/5" style={{ borderColor: "var(--border-subtle)" }}>
-                          <td className="py-2.5 pr-4 font-medium" style={{ color: "var(--text-secondary)" }}>
+                        <tr key={m.label} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
+                          <td
+                            className="sticky left-0 z-10 py-2.5 px-3 font-medium border-r font-sans whitespace-nowrap"
+                            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}
+                          >
                             {m.label}
                           </td>
                           {rows.map((r) => {
@@ -521,7 +530,7 @@ export default function ComparePage() {
                             return (
                               <td
                                 key={r.symbol}
-                                className={`py-2.5 px-3 text-right ${best ? "font-bold text-emerald-600" : ""}`}
+                                className={`py-2.5 px-3 text-right whitespace-nowrap ${best ? "font-semibold text-emerald-500" : ""}`}
                               >
                                 {m.render(r)}
                               </td>

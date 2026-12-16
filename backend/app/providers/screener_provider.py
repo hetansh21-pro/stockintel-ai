@@ -324,6 +324,17 @@ class ScreenerProvider(MarketDataProvider):
             eps = _pick_series(q_rows, ["eps in rs"], idx)
             if rev is None and net_profit is None:
                 continue
+            prev_q = quarterly_pnl[-1] if quarterly_pnl else None
+            sales_qoq = (
+                round(((rev - prev_q["revenue"]) / abs(prev_q["revenue"])) * 100.0, 2)
+                if (prev_q and prev_q.get("revenue") and abs(prev_q["revenue"]) > 0 and rev is not None)
+                else None
+            )
+            profit_qoq = (
+                round(((net_profit - prev_q["net_profit"]) / abs(prev_q["net_profit"])) * 100.0, 2)
+                if (prev_q and prev_q.get("net_profit") is not None and abs(prev_q["net_profit"]) > 0 and net_profit is not None)
+                else None
+            )
             quarterly_pnl.append({
                 "period": period,
                 "revenue": rev,
@@ -333,6 +344,8 @@ class ScreenerProvider(MarketDataProvider):
                 "pbt": pbt,
                 "net_profit": net_profit,
                 "eps": eps,
+                "sales_growth_qoq_pct": sales_qoq,
+                "profit_growth_qoq_pct": profit_qoq,
             })
         quarterly_pnl = quarterly_pnl[-8:]
 
@@ -446,8 +459,12 @@ class ScreenerProvider(MarketDataProvider):
                 public_pct = latest_sh["public"]
                 sh_history = sh_history[-4:]
 
+        m_slug = re.search(r"/company/([^/]+)/", used_url or "")
+        resolved_sym = m_slug.group(1).upper() if m_slug else sym
+
         return {
             "symbol": sym,
+            "resolved_symbol": resolved_sym,
             "company_name": company_name,
             "bse_code": bse_code,
             "bse_url": bse_url,
