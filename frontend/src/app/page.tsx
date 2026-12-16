@@ -113,12 +113,17 @@ export default function DashboardPage() {
   }, [heroQuery, heroOpen, tryLive]);
 
   useEffect(() => {
+    if (!user) {
+      setOverview(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     apiFetch(`/api/dashboard/overview?try_live=${tryLive}`)
       .then((d) => setOverview(d))
       .catch(() => setOverview(null))
       .finally(() => setLoading(false));
-  }, [tryLive]);
+  }, [tryLive, user]);
 
   useEffect(() => {
     if (token) {
@@ -348,8 +353,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* 2. TOP 3 CLEAN SUMMARY CARDS (Exact Money Note SimpleHomeView 3-Card Geometry, StockIntel Colors) */}
-      {loading || !overview ? (
+      {/* 2. TOP 3 CLEAN SUMMARY CARDS — Shown only when signed in so Home loads instantly */}
+      {user && (loading || !overview ? (
         <div className="grid gap-4 sm:grid-cols-3">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-32 rounded-lg border animate-pulse" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }} />
@@ -357,7 +362,7 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-3">
-          {/* Card 1: Market Benchmark (with compact breakdown lines like MoneyPad "My Total Money") */}
+          {/* Card 1: Market Benchmark */}
           <div
             className="rounded-lg border p-5"
             style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
@@ -405,7 +410,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Card 2: My Portfolio (Clickable Card matching MoneyPad "People Owe You") */}
+          {/* Card 2: My Portfolio */}
           <Link
             href="/portfolio"
             className="block rounded-lg border p-5 transition hover:opacity-95"
@@ -414,7 +419,7 @@ export default function DashboardPage() {
             <div className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
               {pick4(lang, "My Portfolio", "Mera Portfolio", "मेरा पोर्टफोलियो", "મારો પોર્ટફોલિયો")}
             </div>
-            {user && portfolio ? (
+            {portfolio ? (
               <>
                 <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-emerald-500">
                   {formatINR(portfolio.summary.total_value, 0)}
@@ -429,17 +434,16 @@ export default function DashboardPage() {
             ) : (
               <>
                 <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style={{ color: "var(--accent)" }}>
-                  {indices[3] ? indices[3].value.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : "Track P&L"}
+                  {formatINR(0, 0)}
                 </div>
                 <div className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
-                  {indices[3] ? `${indices[3].display_symbol} (${formatPct(indices[3].change_pct)}) · ` : ""}
                   {pick4(lang, "Open Portfolio →", "Portfolio kholein →", "पोर्टफोलियो खोलें →", "પોર્ટફોલિયો ખોલો →")}
                 </div>
               </>
             )}
           </Link>
 
-          {/* Card 3: Watchlist / Tracked Stocks (Clickable Card matching MoneyPad "You Owe People") */}
+          {/* Card 3: Watchlist / Tracked Stocks */}
           <Link
             href="/watchlist"
             className="block rounded-lg border p-5 transition hover:opacity-95"
@@ -456,7 +460,7 @@ export default function DashboardPage() {
             </div>
           </Link>
         </div>
-      )}
+      ))}
 
       {/* 3. QUICK ACTION BUTTONS ROW (Exact Money Note Quick Action Row) */}
       <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
@@ -620,8 +624,8 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* 5. MARKET ANALYTICS CHART + SECTOR MIX */}
-      {overview && (
+      {/* 5. MARKET ANALYTICS CHART + SECTOR MIX (Shown when signed in) */}
+      {user && overview && (
         <section className="grid gap-4 lg:grid-cols-12">
           <div
             className="lg:col-span-8 rounded-lg border p-5 space-y-4"

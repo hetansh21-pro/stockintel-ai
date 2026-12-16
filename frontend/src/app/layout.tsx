@@ -16,10 +16,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Stock Intelligence | Equity Research & Fundamental Analysis",
+  title: "StockIntel AI | Equity Research & Fundamental Analysis",
   description:
     "AI-Powered Indian Stock Research, Fundamental Analysis, DCF Valuation, Red Flag Detection & Investment Intelligence Terminal",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/apple-icon.png",
+  },
 };
 
 export default function RootLayout({
