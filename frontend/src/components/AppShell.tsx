@@ -519,17 +519,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
-            <span className="hidden lg:inline">{tr(lang, "researchDisclaimerShort")}</span>
+            <span className="hidden lg:inline whitespace-nowrap">
+              {pick4(
+                lang,
+                "Educational Research Only — Verify Before Investing",
+                "Educational Research Only — Khud check karke invest karein",
+                "केवल शैक्षिक शोध — निवेश से पहले स्वयं जांच करें",
+                "ફક્ત શૈક્ષણિક સંશોધન — રોકાણ પહેલાં જાતે ચકાસો"
+              )}
+            </span>
           </div>
         </div>
 
         {/* Open Stock Tabs Strip */}
         {openTabs.length > 0 && (
           <div
-            className="shrink-0 border-b px-4 sm:px-6 py-1.5"
+            className="shrink-0 border-b px-3.5 sm:px-6 py-1.5"
             style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
           >
-            <div className="mx-auto max-w-5xl flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
+            <div className="w-full flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
               <Link href="/" className="px-2.5 py-1 rounded-md font-medium whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
                 Home
               </Link>
@@ -567,9 +575,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Scrollable Workspace Area (Money Note max-w-5xl spacing) */}
+        {/* Scrollable Full-Width Workspace Area */}
         <main id="app-main-scroll" ref={mainScrollRef} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-5xl px-4 py-5 sm:px-8 sm:py-7">
+          <div className="w-full px-3.5 py-4 sm:px-6 sm:py-5">
             {children}
 
             <footer className="mt-10 border-t pt-5 pb-4 text-xs flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>

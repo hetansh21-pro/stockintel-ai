@@ -384,13 +384,19 @@ class ProviderChain:
                 "week_52_low": scr.get("week_52_low"),
                 "screener_url": scr.get("screener_url"),
             }
-            # Propagate Screener authoritative metrics into the base bundle so every engine uses them consistently
+            # Propagate Screener authoritative metrics into the base bundle so every engine & match table uses them consistently
             if scr.get("dividend_yield_pct") is not None:
                 record["dividend_yield_pct"] = scr["dividend_yield_pct"]
             if scr.get("shares_outstanding_cr"):
                 record["shares_outstanding_cr"] = scr["shares_outstanding_cr"]
             if scr.get("market_cap_cr"):
                 record["market_cap_cr"] = scr["market_cap_cr"]
+            if scr.get("stock_pe") is not None:
+                record["stock_pe"] = scr["stock_pe"]
+            if scr.get("roe_pct") is not None:
+                record["roe_pct"] = scr["roe_pct"]
+            if scr.get("roce_pct") is not None:
+                record["roce_pct"] = scr["roce_pct"]
             if scr.get("week_52_high") and not record.get("week_52_high"):
                 record["week_52_high"] = scr["week_52_high"]
             if scr.get("week_52_low") and not record.get("week_52_low"):
