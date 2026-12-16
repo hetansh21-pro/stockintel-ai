@@ -410,17 +410,17 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Card 2: My Portfolio */}
+          {/* Card 2: My Portfolio — Only show Portfolio value if user actually built holdings; otherwise show Index Price cleanly */}
           <Link
             href="/portfolio"
             className="block rounded-lg border p-5 transition hover:opacity-95"
             style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
           >
-            <div className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
-              {pick4(lang, "My Portfolio", "Mera Portfolio", "मेरा पोर्टफोलियो", "મારો પોર્ટફોલિયો")}
-            </div>
-            {portfolio ? (
+            {portfolio && (portfolio.summary?.holdings_count ?? 0) > 0 ? (
               <>
+                <div className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+                  {pick4(lang, "My Portfolio", "Mera Portfolio", "मेरा पोर्टफोलियो", "મારો પોર્ટફોલિયો")}
+                </div>
                 <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-emerald-500">
                   {formatINR(portfolio.summary.total_value, 0)}
                 </div>
@@ -433,11 +433,21 @@ export default function DashboardPage() {
               </>
             ) : (
               <>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+                    {indices[3]?.display_symbol || "NIFTY IT"}
+                  </span>
+                  {indices[3] && (
+                    <span className={`text-xs font-semibold tabular-nums ${indices[3].change_pct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {formatPct(indices[3].change_pct)}
+                    </span>
+                  )}
+                </div>
                 <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style={{ color: "var(--accent)" }}>
-                  {formatINR(0, 0)}
+                  {indices[3] ? indices[3].value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
                 </div>
                 <div className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
-                  {pick4(lang, "Open Portfolio →", "Portfolio kholein →", "पोर्टफोलियो खोलें →", "પોર્ટફોલિયો ખોલો →")}
+                  {pick4(lang, "Market Index · Build Portfolio →", "Market Index · Portfolio banayein →", "बाजार सूचकांक · पोर्टफोलियो बनाएं →", "બજાર સૂચકાંક · પોર્ટફોલિયો બનાવો →")}
                 </div>
               </>
             )}
