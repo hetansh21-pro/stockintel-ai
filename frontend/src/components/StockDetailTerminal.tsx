@@ -370,15 +370,15 @@ export function StockDetailTerminal({
             <CompanyLogo symbol={company.symbol} website={company.website} initials={company.logo_initials} size="lg" />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-semibold tracking-tight leading-snug">{company.company_name}</h1>
+                <h1 className="text-xl sm:text-2xl font-semibold tracking-tight leading-snug">{company.company_name}</h1>
                 <span
-                  className="font-mono text-[11px] px-2 py-0.5 rounded-md border font-semibold whitespace-nowrap shrink-0"
+                  className="font-mono text-xs px-2.5 py-0.5 rounded-md border font-semibold whitespace-nowrap shrink-0"
                   style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)", color: "var(--text-primary)" }}
                 >
                   {company.symbol} · {company.exchange}
                 </span>
               </div>
-              <div className="text-xs mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1" style={{ color: "var(--text-muted)" }}>
+              <div className="text-xs sm:text-[13px] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1" style={{ color: "var(--text-muted)" }}>
                 <span>{company.sector} → {company.industry}</span>
                 <span className="whitespace-nowrap">BSE: {company.bse_code}</span>
                 <a href={company.nse_url} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-1 whitespace-nowrap" style={{ color: "var(--accent)" }}>
@@ -400,8 +400,8 @@ export function StockDetailTerminal({
 
           <div className="flex items-center gap-3 shrink-0">
             <div className="text-right font-mono-num">
-              <div className="text-xl sm:text-2xl font-semibold">{formatINR(company.current_price)}</div>
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+              <div className="text-2xl sm:text-3xl font-semibold">{formatINR(company.current_price)}</div>
+              <div className="text-xs sm:text-[13px]" style={{ color: "var(--text-muted)" }}>
                 <span className={company.daily_change_pct >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
                   {formatPct(company.daily_change_pct)}
                 </span>
@@ -476,7 +476,7 @@ export function StockDetailTerminal({
 
             {showMatchTable && (
               <div className="overflow-x-auto rounded-md border" style={{ borderColor: "var(--border-subtle)" }}>
-                <table className="w-full text-xs font-mono-num border-collapse">
+                <table className="w-full text-xs sm:text-sm font-mono-num border-collapse">
                   <thead>
                     <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                       <th className="sticky left-0 z-10 py-2 px-3 font-semibold whitespace-nowrap border-r min-w-[150px]" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>Metric</th>
@@ -552,7 +552,7 @@ export function StockDetailTerminal({
                   }}
                   type="button"
                   onClick={() => scrollToSection(s.key)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-all touch-manipulation select-none cursor-pointer hover:opacity-90"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition-all touch-manipulation select-none cursor-pointer hover:opacity-90"
                   style={
                     isActive
                       ? { background: "var(--accent)", color: "#ffffff" }
@@ -1171,7 +1171,7 @@ export function StockDetailTerminal({
       <section id="sec-statements" className="scroll-mt-32 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold mr-2">{pick4(lang, "Financial Statements", "Financial Statements (Poora Hisaab)", "वित्तीय विवरण (पूरा हिसाब-किताब)", "નાણાકીય વિગતો (પૂરો હિસાબ)")}</h2>
+            <h2 className="text-base font-bold mr-2">{pick4(lang, "Financial Statements", "Financial Statements (Poora Hisaab)", "वित्तीय विवरण (पूरा हिसाब-किताब)", "નાણાકીય વિગતો (પૂરો હિસાબ)")}</h2>
             {[
               { key: "annual_pnl", label: pick4(lang, "Annual P&L", "Annual P&L (Salana)", "सालाना P&L", "વાર્ષિક P&L") },
               { key: "quarterly_pnl", label: pick4(lang, "Quarterly P&L", "Quarterly (Timaahi)", "तिमाही नतीजे", "ત્રિમાસિક પરિણામ") },
@@ -1181,7 +1181,7 @@ export function StockDetailTerminal({
               <button
                 key={s.key}
                 onClick={() => setStatementView(s.key as any)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                className="px-3 py-1.5 rounded-lg text-xs sm:text-[13px] font-semibold transition"
                 style={
                   statementView === s.key
                     ? { background: "var(--accent)", color: "#ffffff" }
@@ -1192,7 +1192,7 @@ export function StockDetailTerminal({
               </button>
             ))}
           </div>
-          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Consolidated · INR Crores</span>
+          <span className="text-xs sm:text-[13px]" style={{ color: "var(--text-muted)" }}>Consolidated · INR Crores</span>
         </div>
 
         {fundamentals[statementView].length === 0 ? (
@@ -1207,7 +1207,7 @@ export function StockDetailTerminal({
           </div>
         ) : (
         <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
-          <table className="w-full text-xs font-mono-num border-collapse">
+          <table className="w-full text-xs sm:text-sm font-mono-num border-collapse">
             <thead>
               <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                 <th
@@ -1356,7 +1356,7 @@ export function StockDetailTerminal({
         </div>
 
         <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
-          <table className="w-full text-xs border-collapse">
+          <table className="w-full text-xs sm:text-sm border-collapse">
             <thead>
               <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                 <th className="sticky left-0 z-10 py-2.5 px-3 font-semibold whitespace-nowrap border-r min-w-[165px]" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
@@ -1430,7 +1430,7 @@ export function StockDetailTerminal({
       <section id="sec-cashflow" className="scroll-mt-32 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold">
+            <h2 className="text-base font-bold">
               {pick4(
                 lang,
                 "Cash Flow Quality: OCF vs Net Profit vs Free Cash Flow",
@@ -1439,7 +1439,7 @@ export function StockDetailTerminal({
                 "કેશ ફ્લો ગુણવત્તા: અસલી રોકડ વિરુદ્ધ કાગળ પરનો નફો"
               )}
             </h2>
-            <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
+            <p className="text-xs sm:text-sm mt-1 leading-relaxed" style={{ color: "var(--text-muted)" }}>
               {pick4(
                 lang,
                 "Checks whether reported profits are backed by real operating cash (OCF) and surplus Free Cash Flow (FCF) after CapEx.",
@@ -1449,7 +1449,7 @@ export function StockDetailTerminal({
               )}
             </p>
           </div>
-          <span className="text-xs px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-600 font-semibold tabular-nums">
+          <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-emerald-500/10 text-emerald-600 font-semibold tabular-nums">
             5Y Cash Conversion: {fmtUnit(fundamentals.cash_flow_metrics.cash_conversion_5y_pct, "%")}
           </span>
         </div>
@@ -1474,17 +1474,17 @@ export function StockDetailTerminal({
             </BarChart>
           </ResponsiveContainer>
         </div>
-        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, fundamentals.cash_flow_narrative)}</p>
+        <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>{pickBi(lang, fundamentals.cash_flow_narrative)}</p>
       </section>
 
       {/* SECTION 6: MANAGEMENT & SHAREHOLDING DONUT + PROGRESS BARS */}
       <section id="sec-management" className="scroll-mt-32 grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="rounded-xl border p-5 shadow-xs space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-          <h2 className="text-sm font-bold flex items-center gap-2">
+          <h2 className="text-base font-bold flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-indigo-600" />
             <span>{pick4(lang, "Shareholding Breakdown", "Shareholding (Kisne Kitne Shares Rakhe Hain)", "शेयरधारिता (किसके पास कितने शेयर)", "શેરહોલ્ડિંગ (કોની પાસે કેટલા શેર)")}</span>
           </h2>
-          <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: "var(--text-muted)" }}>
             {pick4(
               lang,
               "Promoter = founders/owners; FII/DII = institutional & mutual fund investors. Steady/rising institutional holding adds confidence.",
@@ -1662,7 +1662,7 @@ export function StockDetailTerminal({
             </ResponsiveContainer>
           </div>
 
-          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+          <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {pickBi(lang, competitors.balanced_ai_comparison)}
           </p>
         </div>
