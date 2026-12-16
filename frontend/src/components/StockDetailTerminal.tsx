@@ -115,7 +115,6 @@ export function StockDetailTerminal({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeNav, setActiveNav] = useState<StockTabKey>(initialTab);
-  const [stickyTop, setStickyTop] = useState<number>(57);
   const [statementView, setStatementView] = useState<"annual_pnl" | "quarterly_pnl" | "balance_sheet" | "cash_flow">("annual_pnl");
   const [ratioCategory, setRatioCategory] = useState<string>("All");
   const [watchlistMsg, setWatchlistMsg] = useState("");
@@ -124,38 +123,44 @@ export function StockDetailTerminal({
   const navBtnRefs = useRef<Partial<Record<StockTabKey, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
-    const updateOffset = () => {
-      const hdr = document.getElementById("app-main-header");
-      if (hdr) setStickyTop(hdr.getBoundingClientRect().height);
-    };
-    updateOffset();
-    window.addEventListener("resize", updateOffset);
-    return () => window.removeEventListener("resize", updateOffset);
-  }, [openTabs.length, data]);
-
-  useEffect(() => {
     if (!data) return;
+    const scroller = document.getElementById("app-main-scroll");
     const onScroll = () => {
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
-        setActiveNav("ai_research");
-        return;
-      }
-      const threshold = stickyTop + 88;
-      let current: StockTabKey = "simple_guide";
-      for (const sec of SECTIONS) {
-        const el = document.getElementById(`sec-${sec.key}`);
-        if (el) {
-          const rect = el.getBoundingClientRect();
-          if (rect.top <= threshold) {
+      if (scroller) {
+        if (scroller.clientHeight + scroller.scrollTop >= scroller.scrollHeight - 40) {
+          setActiveNav("ai_research");
+          return;
+        }
+        const scrollerTop = scroller.getBoundingClientRect().top;
+        const threshold = scrollerTop + 88;
+        let current: StockTabKey = "simple_guide";
+        for (const sec of SECTIONS) {
+          const el = document.getElementById(`sec-${sec.key}`);
+          if (el && el.getBoundingClientRect().top <= threshold) {
             current = sec.key;
           }
         }
+        setActiveNav(current);
+      } else {
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40) {
+          setActiveNav("ai_research");
+          return;
+        }
+        const threshold = 96;
+        let current: StockTabKey = "simple_guide";
+        for (const sec of SECTIONS) {
+          const el = document.getElementById(`sec-${sec.key}`);
+          if (el && el.getBoundingClientRect().top <= threshold) {
+            current = sec.key;
+          }
+        }
+        setActiveNav(current);
       }
-      setActiveNav(current);
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [data, stickyTop]);
+    const target: any = scroller || window;
+    target.addEventListener("scroll", onScroll, { passive: true });
+    return () => target.removeEventListener("scroll", onScroll);
+  }, [data]);
 
   useEffect(() => {
     const btn = navBtnRefs.current[activeNav];
@@ -181,8 +186,12 @@ export function StockDetailTerminal({
   const scrollToSection = (key: StockTabKey) => {
     setActiveNav(key);
     const el = document.getElementById(`sec-${key}`);
-    if (el) {
-      const y = el.getBoundingClientRect().top + window.scrollY - stickyTop - 62;
+    const scroller = document.getElementById("app-main-scroll");
+    if (el && scroller) {
+      const y = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 64;
+      scroller.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    } else if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - 64;
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
     }
   };
@@ -503,11 +512,10 @@ export function StockDetailTerminal({
 
       {/* STICKY DIRECT-SCROLL SECTION JUMP BAR */}
       <div
-        className="sticky z-30 py-2"
-        style={{ top: stickyTop }}
+        className="sticky top-0 z-30 py-2"
       >
         <div
-          className="rounded-xl border p-1.5 shadow-sm backdrop-blur-md"
+          className="rounded-lg border p-1.5 backdrop-blur-md"
           style={{
             background: "color-mix(in srgb, var(--bg-surface) 92%, transparent)",
             borderColor: "var(--border-subtle)",
@@ -525,9 +533,7 @@ export function StockDetailTerminal({
                   }}
                   type="button"
                   onClick={() => scrollToSection(s.key)}
-                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all touch-manipulation cursor-pointer ${
-                    isActive ? "shadow-xs" : "hover:opacity-90"
-                  }`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-all touch-manipulation cursor-pointer hover:opacity-90"
                   style={
                     isActive
                       ? { background: "var(--accent)", color: "#ffffff" }
@@ -543,61 +549,76 @@ export function StockDetailTerminal({
         </div>
       </div>
 
-      {/* TOP 4 VIBRANT KPI CARDS (Home Screen Style) */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)" }}>
+      {/* TOP 4 CLEAN SUMMARY KPI CARDS (Money Note clean bordered style + StockIntel colors) */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div
+          className="rounded-lg border p-4 flex items-center justify-between gap-2"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+        >
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "Market Cap & Price", "Company Keemat & Share", "कंपनी का आकार व भाव", "કંપનીનું કદ અને ભાવ")}</div>
-            <div className="text-xl font-bold tabular-nums">{formatCr(ratios.market_cap_cr)}</div>
-            <div className="text-xs text-white/95 tabular-nums">{formatINR(company.current_price)} ({formatPct(company.daily_change_pct)})</div>
-            <div className="text-[11px] text-white/80">{pick4(lang, "Total market size", "Kul market value", "कंपनी का कुल बाजार मूल्य", "કુલ બજાર મૂલ્ય")}</div>
+            <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Market Cap & Price", "Company Keemat & Share", "कंपनी का आकार व भाव", "કંપનીનું કદ અને ભાવ")}</div>
+            <div className="font-mono-num text-xl font-semibold">{formatCr(ratios.market_cap_cr)}</div>
+            <div className="font-mono-num text-xs" style={{ color: "var(--accent)" }}>
+              {formatINR(company.current_price)}{" "}
+              <span className={company.daily_change_pct >= 0 ? "text-emerald-500" : "text-rose-500"}>
+                ({formatPct(company.daily_change_pct)})
+              </span>
+            </div>
+            <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Total market size", "Kul market value", "कंपनी का कुल बाजार मूल्य", "કુલ બજાર મૂલ્ય")}</div>
           </div>
           <div className="w-16 h-12 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={fundamentals.annual_pnl}>
-                <Area type="monotone" dataKey="revenue" stroke="#fff" fill="rgba(255,255,255,0.25)" strokeWidth={2} />
+                <Area type="monotone" dataKey="revenue" stroke="#4f46e5" fill="rgba(79,70,229,0.18)" strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #10b981 0%, #059669 100%)" }}>
+        <div
+          className="rounded-lg border p-4 flex items-center justify-between gap-2"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+        >
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "ROE & ROCE", "Paise Par Return (ROE/ROCE)", "पूंजी पर मुनाफा (ROE/ROCE)", "મૂડી પર વળતર (ROE/ROCE)")}</div>
-            <div className="text-xl font-bold tabular-nums">
-              {fmtUnit(ratios.roe_pct, "%")} <span className="text-sm font-normal text-white/80">/ {fmtUnit(ratios.roce_pct, "%")}</span>
+            <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>{pick4(lang, "ROE & ROCE", "Paise Par Return (ROE/ROCE)", "पूंजी पर मुनाफा (ROE/ROCE)", "મૂડી પર વળતર (ROE/ROCE)")}</div>
+            <div className="font-mono-num text-xl font-semibold text-emerald-500">
+              {fmtUnit(ratios.roe_pct, "%")} <span className="text-xs font-normal" style={{ color: "var(--text-muted)" }}>/ {fmtUnit(ratios.roce_pct, "%")}</span>
             </div>
-            <div className="text-xs text-white/95">OPM: {fmtUnit(ratios.opm_pct, "%")}</div>
-            <div className="text-[11px] text-white/80">{pick4(lang, "Capital efficiency", "Har ₹100 par munafa", "निवेश की गई पूंजी पर कमाई", "રોકેલી મૂડી પર કમાણી")}</div>
+            <div className="font-mono-num text-xs" style={{ color: "var(--text-secondary)" }}>OPM: {fmtUnit(ratios.opm_pct, "%")}</div>
+            <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Capital efficiency", "Har ₹100 par munafa", "निवेश की गई पूंजी पर कमाई", "રોકેલી મૂડી પર કમાણી")}</div>
           </div>
           <div className="w-16 h-12 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={fundamentals.annual_pnl}>
-                <Bar dataKey="net_profit" fill="rgba(255,255,255,0.8)" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="net_profit" fill="#10b981" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)" }}>
+        <div
+          className="rounded-lg border p-4 flex items-center justify-between gap-2"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+        >
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "Valuation & DCF", "Sasta Ya Mehenga (DCF)", "सस्ता या महंगा (DCF)", "સસ્તું કે મોંઘું (DCF)")}</div>
-            <div className="text-xl font-bold tabular-nums">P/E {fmtUnit(ratios.pe_ratio, "x")}</div>
-            <div className="text-xs text-white/95 tabular-nums">{pick4(lang, "DCF Base:", "Asli Value:", "अनुमानित मूल्य:", "યોગ્ય મૂલ્ય:")} {formatINR(valuation.dcf.base_value, 0)}</div>
-            <div className="text-[11px] text-white/85">{valuation.valuation_status}</div>
+            <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Valuation & DCF", "Sasta Ya Mehenga (DCF)", "सस्ता या महंगा (DCF)", "સસ્તું કે મોંઘું (DCF)")}</div>
+            <div className="font-mono-num text-xl font-semibold text-amber-500">P/E {fmtUnit(ratios.pe_ratio, "x")}</div>
+            <div className="font-mono-num text-xs" style={{ color: "var(--text-secondary)" }}>{pick4(lang, "DCF Base:", "Asli Value:", "अनुमानित मूल्य:", "યોગ્ય મૂલ્ય:")} {formatINR(valuation.dcf.base_value, 0)}</div>
+            <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{valuation.valuation_status}</div>
           </div>
         </div>
 
-        <div className="rounded-xl p-4 text-white shadow-xs flex items-center justify-between gap-2" style={{ background: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)" }}>
+        <div
+          className="rounded-lg border p-4 flex items-center justify-between gap-2"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+        >
           <div className="space-y-1">
-            <div className="text-xs font-medium text-white/85 uppercase">{pick4(lang, "Fundamental Score", "Overall Mazbooti Score", "मजबूती स्कोर (Score)", "મજબૂતી સ્કોર (Score)")}</div>
-            <div className="text-xl font-bold tabular-nums">{score.overall_score} / 100</div>
-            <div className="text-xs font-semibold text-white/95">{ai_report.investment_stance}</div>
-            <div className="text-[11px] text-white/80">{pick4(lang, "Quality + valuation check", "100 mein se health score", "गुणवत्ता और कीमत का कुल स्कोर", "ગુણવત્તા અને ભાવનો કુલ સ્કોર")}</div>
+            <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Fundamental Score", "Overall Mazbooti Score", "मजबूती स्कोर (Score)", "મજબૂતી સ્કોર (Score)")}</div>
+            <div className="font-mono-num text-xl font-semibold" style={{ color: "var(--accent)" }}>{score.overall_score} / 100</div>
+            <div className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>{ai_report.investment_stance}</div>
+            <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Quality + valuation check", "100 mein se health score", "गुणवत्ता और कीमत का कुल स्कोर", "ગુણવત્તા અને ભાવનો કુલ સ્કોર")}</div>
           </div>
-          <div className="bg-white/20 rounded-full p-1">
-            <ScoreRing score={score.overall_score} size={44} />
-          </div>
+          <ScoreRing score={score.overall_score} size={46} />
         </div>
       </section>
 

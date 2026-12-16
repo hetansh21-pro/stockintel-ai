@@ -6,10 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   ArrowRight,
-  BookmarkPlus,
-  Eye,
+  Bookmark,
+  Briefcase,
+  GitCompareArrows,
+  Newspaper,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -17,8 +20,6 @@ import {
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   Pie,
@@ -32,8 +33,6 @@ import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
 import { pick4, tr } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
-import { ScoreRing } from "@/components/ScoreRing";
-import { ScreenerBarsIcon } from "@/components/AppShell";
 import { StockSearchInput, StockSearchResult } from "@/components/StockSearchInput";
 
 const DONUT_COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#0ea5e9", "#8b5cf6"];
@@ -66,7 +65,6 @@ export default function DashboardPage() {
   const [activeIndexIdx, setActiveIndexIdx] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  // User-driven Tracked Companies (starts empty by default, no pre-populated stocks)
   const [trackedSymbols, setTrackedSymbols] = useState<string[]>([]);
   const [trackedRows, setTrackedRows] = useState<TrackedSummary[]>([]);
   const [loadingTracked, setLoadingTracked] = useState(false);
@@ -75,6 +73,7 @@ export default function DashboardPage() {
   const [heroResults, setHeroResults] = useState<any[]>([]);
   const [heroOpen, setHeroOpen] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
+  const heroInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     try {
@@ -209,6 +208,9 @@ export default function DashboardPage() {
   };
 
   const indices: any[] = overview?.indices || [];
+  const primaryIdx = indices[0];
+  const secondaryIdx = indices[1];
+  const thirdIdx = indices[2];
   const selectedIndex = indices[activeIndexIdx] || indices[0];
 
   const sectorRows = (() => {
@@ -239,40 +241,40 @@ export default function DashboardPage() {
     return [];
   })();
 
-  const kpiGradients = [
-    "linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)",
-    "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-    "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)",
-    "linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%)",
-  ];
-
-  const fourthIndex = indices[3];
-
   return (
-    <div className="space-y-8">
-      {/* SCREENER.IN-STYLE CENTERED HOME HERO */}
-      <section className="py-6 md:py-10 text-center space-y-5">
-        <div className="space-y-2">
-          <div className="inline-flex items-center justify-center gap-2.5">
-            <span className="text-3xl md:text-4xl font-bold tracking-tight">stockintel</span>
-            <ScreenerBarsIcon className="w-7 h-7" />
-          </div>
-          <p className="text-base" style={{ color: "var(--text-secondary)" }}>
+    <div className="space-y-6">
+      {/* 1. CLEAN SEARCH HEADER CARD (Money Note clean minimal top panel) */}
+      <div
+        className="rounded-lg border p-5 sm:p-6 space-y-4"
+        style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+      >
+        <div className="space-y-1">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">
             {pick4(
               lang,
-              "Stock analysis and fundamental research tool for investors in India.",
-              "Indian investors ke liye stock analysis aur screening platform.",
-              "भारतीय निवेशकों के लिए आसान स्टॉक रिसर्च और फंडामेंटल विश्लेषण प्लेटफॉर्म।",
-              "ભારતીય રોકાણકારો માટે સરળ સ્ટોક રિસર્ચ અને ફંડામેન્ટલ વિશ્લેષણ પ્લેટફોર્મ."
+              "Research Indian Stocks",
+              "Indian Stocks Ka Complete Research",
+              "भारतीय शेयरों का सरल और पूरा विश्लेषण",
+              "ભારતીય શેરોનું સરળ અને સંપૂર્ણ વિશ્લેષણ"
+            )}
+          </h1>
+          <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+            {pick4(
+              lang,
+              "Search any NSE or BSE company for financials, ratios, fair value, red flags, and clear buy/wait analysis.",
+              "Kisi bhi NSE/BSE company ka profit, debt, sahi price aur buy/wait analysis dekhein.",
+              "किसी भी NSE/BSE कंपनी का मुनाफ़ा, कर्ज, सही भाव और खरीदें/रुकें विश्लेषण एक जगह देखें।",
+              "કોઈપણ NSE/BSE કંપનીનો નફો, દેવું, યોગ્ય ભાવ અને ખરીદવું/રાહ જોવી વિશ્લેષણ એક જ જગ્યાએ જુઓ."
             )}
           </p>
         </div>
 
-        <div className="max-w-2xl mx-auto relative" ref={heroRef}>
+        <div className="relative" ref={heroRef}>
           <form onSubmit={handleHeroSearchSubmit} className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2" style={{ color: "var(--text-muted)" }} />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: "var(--text-muted)" }} />
               <input
+                ref={heroInputRef}
                 value={heroQuery}
                 onFocus={() => setHeroOpen(true)}
                 onChange={(e) => {
@@ -281,27 +283,27 @@ export default function DashboardPage() {
                 }}
                 placeholder={pick4(
                   lang,
-                  "Search for any NSE/BSE company (e.g. TCS, Reliance, SBIN, VEDL)",
+                  "Search company name or NSE/BSE symbol (e.g. TCS, Reliance, SBIN, VEDL)...",
                   "Koi bhi NSE/BSE company search karein (TCS, Reliance, SBIN, VEDL...)",
                   "कोई भी NSE/BSE कंपनी खोजें (जैसे TCS, Reliance, SBIN, VEDL...)",
                   "કોઈપણ NSE/BSE કંપની શોધો (જેમ કે TCS, Reliance, SBIN, VEDL...)"
                 )}
-                className="w-full rounded-lg border pl-11 pr-4 py-3 text-base shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition"
-                style={{ borderColor: "var(--border-strong)", background: "var(--bg-surface)" }}
+                className="w-full rounded-md border pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                style={{ borderColor: "var(--border-strong)", background: "var(--bg-app)" }}
               />
             </div>
             <button
               type="submit"
-              className="px-6 py-3 rounded-lg text-base font-semibold shadow-sm transition hover:opacity-90 shrink-0"
-              style={{ background: "var(--accent)", color: "#ffffff" }}
+              className="px-5 py-2.5 rounded-md text-sm font-medium transition hover:opacity-90 shrink-0 cursor-pointer"
+              style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
             >
-              Search
+              {pick4(lang, "Analyze", "Analyze", "खोजें", "વિશ્લેષણ")}
             </button>
           </form>
 
           {heroOpen && (heroResults.length > 0 || heroQuery.trim().length >= 2) && (
             <div
-              className="absolute left-0 right-0 mt-1.5 rounded-xl border shadow-xl max-h-80 overflow-y-auto z-40 text-left"
+              className="absolute left-0 right-0 mt-1.5 rounded-lg border shadow-xl max-h-80 overflow-y-auto z-40"
               style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
             >
               {heroResults.map((s) => (
@@ -329,13 +331,13 @@ export default function DashboardPage() {
                     {s.current_price !== null && s.current_price !== undefined ? (
                       <>
                         <div className="text-sm font-semibold">{formatINR(s.current_price)}</div>
-                        <div className={`text-xs ${s.daily_change_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                        <div className={`text-xs ${s.daily_change_pct >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
                           {formatPct(s.daily_change_pct)} · {formatCr(s.market_cap_cr)}
                         </div>
                       </>
                     ) : (
-                      <span className="text-sm font-medium inline-flex items-center gap-1" style={{ color: "var(--accent)" }}>
-                        Analyze <ArrowRight className="w-4 h-4" />
+                      <span className="text-xs font-medium inline-flex items-center gap-1" style={{ color: "var(--accent)" }}>
+                        Analyze <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     )}
                   </div>
@@ -344,121 +346,295 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
-      </section>
+      </div>
 
-      {/* ANALYTICS DASHBOARD KPI CARDS */}
+      {/* 2. TOP 3 CLEAN SUMMARY CARDS (Exact Money Note SimpleHomeView 3-Card Geometry, StockIntel Colors) */}
       {loading || !overview ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-28 rounded-xl border animate-pulse" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }} />
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-32 rounded-lg border animate-pulse" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }} />
           ))}
         </div>
       ) : (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {indices.slice(0, 3).map((idx, i) => {
-            const up = idx.change_pct >= 0;
-            return (
-              <button
-                key={idx.symbol}
-                onClick={() => setActiveIndexIdx(i)}
-                className="text-left rounded-xl p-4 text-white shadow-sm transition hover:opacity-95 flex items-center justify-between gap-2"
-                style={{ background: kpiGradients[i] }}
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="text-xs font-semibold text-white/85 uppercase tracking-wide">{idx.display_symbol}</div>
-                  <div className="text-2xl font-bold tabular-nums">
-                    {idx.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                  <div className="text-xs text-white/95 flex items-center gap-1 tabular-nums">
-                    {up ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                    <span>{formatPct(idx.change_pct)} · {idx.trend}</span>
-                  </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {/* Card 1: Market Benchmark (with compact breakdown lines like MoneyPad "My Total Money") */}
+          <div
+            className="rounded-lg border p-5"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+                {primaryIdx?.display_symbol || "NIFTY 50"}
+              </span>
+              {primaryIdx && (
+                <span
+                  className={`text-xs font-semibold tabular-nums ${
+                    primaryIdx.change_pct >= 0 ? "text-emerald-500" : "text-rose-500"
+                  }`}
+                >
+                  {formatPct(primaryIdx.change_pct)}
+                </span>
+              )}
+            </div>
+            <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight">
+              {primaryIdx ? primaryIdx.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
+            </div>
+            <div className="mt-3 space-y-1 text-xs" style={{ color: "var(--text-muted)" }}>
+              {secondaryIdx && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>{secondaryIdx.display_symbol}</span>
+                  <span className="font-mono-num font-semibold" style={{ color: "var(--text-primary)" }}>
+                    {secondaryIdx.value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}{" "}
+                    <span className={secondaryIdx.change_pct >= 0 ? "text-emerald-500" : "text-rose-500"}>
+                      ({formatPct(secondaryIdx.change_pct)})
+                    </span>
+                  </span>
                 </div>
-                <div className="w-20 h-14 shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    {i === 2 ? (
-                      <BarChart data={idx.history}>
-                        <Bar dataKey="value" fill="rgba(255,255,255,0.75)" radius={[2, 2, 0, 0]} />
-                      </BarChart>
-                    ) : (
-                      <AreaChart data={idx.history}>
-                        <Area
-                          type="monotone"
-                          dataKey="value"
-                          stroke="#ffffff"
-                          fill="rgba(255,255,255,0.22)"
-                          strokeWidth={2}
-                        />
-                      </AreaChart>
-                    )}
-                  </ResponsiveContainer>
+              )}
+              {thirdIdx && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>{thirdIdx.display_symbol}</span>
+                  <span className="font-mono-num font-semibold" style={{ color: "var(--text-primary)" }}>
+                    {thirdIdx.value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}{" "}
+                    <span className={thirdIdx.change_pct >= 0 ? "text-emerald-500" : "text-rose-500"}>
+                      ({formatPct(thirdIdx.change_pct)})
+                    </span>
+                  </span>
                 </div>
-              </button>
-            );
-          })}
+              )}
+            </div>
+          </div>
 
-          {user && portfolio ? (
-            <Link
-              href="/portfolio"
-              className="rounded-xl p-4 text-white shadow-sm flex items-center justify-between gap-2 hover:opacity-95"
-              style={{ background: kpiGradients[3] }}
-            >
-              <div className="w-full space-y-1">
-                <div className="text-xs font-semibold text-white/85 uppercase tracking-wide">MY PORTFOLIO</div>
-                <div className="text-2xl font-bold tabular-nums">{formatINR(portfolio.summary.total_value, 0)}</div>
-                <div className="text-xs text-white/95 tabular-nums">
-                  {formatPct(portfolio.summary.total_return_pct)} · {portfolio.summary.holdings_count} stocks
+          {/* Card 2: My Portfolio (Clickable Card matching MoneyPad "People Owe You") */}
+          <Link
+            href="/portfolio"
+            className="block rounded-lg border p-5 transition hover:opacity-95"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+              {pick4(lang, "My Portfolio", "Mera Portfolio", "मेरा पोर्टफोलियो", "મારો પોર્ટફોલિયો")}
+            </div>
+            {user && portfolio ? (
+              <>
+                <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-emerald-500">
+                  {formatINR(portfolio.summary.total_value, 0)}
                 </div>
-              </div>
-            </Link>
-          ) : fourthIndex ? (
-            <button
-              onClick={() => setActiveIndexIdx(3)}
-              className="text-left rounded-xl p-4 text-white shadow-sm transition hover:opacity-95 flex items-center justify-between gap-2"
-              style={{ background: kpiGradients[3] }}
-            >
-              <div className="min-w-0 space-y-1">
-                <div className="text-xs font-semibold text-white/85 uppercase tracking-wide">{fourthIndex.display_symbol}</div>
-                <div className="text-2xl font-bold tabular-nums">
-                  {fourthIndex.value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <div className="mt-2 text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
+                  <span className={portfolio.summary.total_return_pct >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                    {formatPct(portfolio.summary.total_return_pct)}
+                  </span>{" "}
+                  · {portfolio.summary.holdings_count} holdings →
                 </div>
-                <div className="text-xs text-white/95 flex items-center gap-1 tabular-nums">
-                  {fourthIndex.change_pct >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                  <span>{formatPct(fourthIndex.change_pct)} · {fourthIndex.trend}</span>
+              </>
+            ) : (
+              <>
+                <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight" style={{ color: "var(--accent)" }}>
+                  {indices[3] ? indices[3].value.toLocaleString("en-IN", { maximumFractionDigits: 0 }) : "Track P&L"}
                 </div>
-              </div>
-              <div className="w-20 h-14 shrink-0">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={fourthIndex.history}>
-                    <Area
-                      type="monotone"
-                      dataKey="value"
-                      stroke="#ffffff"
-                      fill="rgba(255,255,255,0.22)"
-                      strokeWidth={2}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            </button>
-          ) : null}
-        </section>
+                <div className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
+                  {indices[3] ? `${indices[3].display_symbol} (${formatPct(indices[3].change_pct)}) · ` : ""}
+                  {pick4(lang, "Open Portfolio →", "Portfolio kholein →", "पोर्टफोलियो खोलें →", "પોર્ટફોલિયો ખોલો →")}
+                </div>
+              </>
+            )}
+          </Link>
+
+          {/* Card 3: Watchlist / Tracked Stocks (Clickable Card matching MoneyPad "You Owe People") */}
+          <Link
+            href="/watchlist"
+            className="block rounded-lg border p-5 transition hover:opacity-95"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="text-sm font-medium" style={{ color: "var(--text-muted)" }}>
+              {pick4(lang, "Tracked & Watchlist", "Tracked & Watchlist", "ट्रैक व वॉचलिस्ट", "ટ્રેક અને વોચલિસ્ટ")}
+            </div>
+            <div className="font-mono-num mt-2 text-2xl sm:text-3xl font-semibold tracking-tight">
+              {trackedSymbols.length + (watchlist?.items?.length || 0)}
+            </div>
+            <div className="mt-2 text-xs" style={{ color: "var(--text-muted)" }}>
+              {pick4(lang, "Click to manage Watchlist & alerts →", "Watchlist & price alerts dekhein →", "वॉचलिस्ट और अलर्ट देखें →", "વોચલિસ્ટ અને એલર્ટ જુઓ →")}
+            </div>
+          </Link>
+        </div>
       )}
 
-      {/* ROW 2: MARKET ANALYTICS CHART + SECTOR MIX DONUT */}
-      {overview && (
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-indigo-500/15 text-indigo-600 flex items-center justify-center shrink-0">
-                  <Activity className="w-4 h-4" />
+      {/* 3. QUICK ACTION BUTTONS ROW (Exact Money Note Quick Action Row) */}
+      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
+        <button
+          type="button"
+          onClick={() => heroInputRef.current?.focus()}
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md px-4 text-sm font-medium transition hover:opacity-90 cursor-pointer"
+          style={{ background: "var(--accent)", color: "var(--accent-fg)" }}
+        >
+          <Search className="h-4 w-4 shrink-0" />
+          <span>{pick4(lang, "Search Stock", "Stock Search", "शेयर खोजें", "શેર શોધો")}</span>
+        </button>
+        <Link
+          href="/screener"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+        >
+          <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          <span>{pick4(lang, "Stock Screener", "Screener", "स्क्रीनर", "સ્ક્રીનર")}</span>
+        </Link>
+        <Link
+          href="/compare"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+        >
+          <GitCompareArrows className="h-4 w-4 shrink-0" />
+          <span>{pick4(lang, "Compare Peers", "Compare", "तुलना करें", "સરખામણી")}</span>
+        </Link>
+        <Link
+          href="/news"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+        >
+          <Newspaper className="h-4 w-4 shrink-0" />
+          <span>{pick4(lang, "Simple News", "Taaza News", "ताज़ा खबरें", "તાજા સમાચાર")}</span>
+        </Link>
+        <Link
+          href="/portfolio"
+          className="col-span-2 sm:col-span-1 inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+        >
+          <Briefcase className="h-4 w-4 shrink-0" />
+          <span>{pick4(lang, "Portfolio", "Portfolio", "पोर्टफोलियो", "પોર્ટફોલિયો")}</span>
+        </Link>
+      </div>
+
+      {/* 4. TRACKED COMPANIES 3-COLUMN CARD GRID (Exact Money Note "Your Accounts" Card Grid) */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">
+              {pick4(lang, "Your Tracked Companies", "Aapke Tracked Stocks", "आपकी ट्रैक की गई कंपनियां", "તમારી ટ્રેક કરેલી કંપનીઓ")}
+            </h2>
+            <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+              {pick4(
+                lang,
+                "Search and pin companies below for instant price, P/E, ROE & health check",
+                "Apni pasand ke stocks pin karein — click karte hi poora report khulega",
+                "नीचे अपनी पसंद की कंपनियां पिन करें — क्लिक करते ही पूरी रिसर्च खुलेगी",
+                "નીચે તમારી પસંદની કંપનીઓ પિન કરો — ક્લિક કરતા જ સંપૂર્ણ રિસર્ચ ખુલશે"
+              )}
+            </p>
+          </div>
+          {trackedSymbols.length > 0 && (
+            <button
+              onClick={() => setTrackedSymbols([])}
+              className="h-8 px-3 rounded-md border text-xs font-medium transition hover:opacity-80"
+              style={{ borderColor: "var(--border-subtle)", background: "var(--bg-card)", color: "var(--text-muted)" }}
+            >
+              Clear All
+            </button>
+          )}
+        </div>
+
+        <StockSearchInput
+          autoClearOnSelect
+          excludeSymbols={trackedSymbols}
+          onSelect={addTrackedStock}
+          placeholder={pick4(
+            lang,
+            "+ Add company to quick grid (e.g. TCS, VEDL, SBIN, RELIANCE)...",
+            "+ Grid mein add karne ke liye company search karein...",
+            "+ ग्रिड में जोड़ने के लिए कंपनी खोजें...",
+            "+ ગ્રીડમાં ઉમેરવા કંપની શોધો..."
+          )}
+        />
+
+        {loadingTracked && trackedRows.length === 0 ? (
+          <div className="rounded-lg border p-6 text-center text-sm animate-pulse" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+            Loading tracked companies...
+          </div>
+        ) : trackedRows.length === 0 ? (
+          <div
+            className="rounded-lg border p-6 text-center text-sm space-y-1.5"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+          >
+            <Plus className="w-5 h-5 mx-auto opacity-50" />
+            <div>
+              {pick4(
+                lang,
+                "No tracked companies yet. Search above to pin stocks here.",
+                "Abhi koi stock pin nahi hai. Upar search karke add karein.",
+                "अभी कोई कंपनी पिन नहीं है। ऊपर खोजकर जोड़ें।",
+                "હજુ કોઈ કંપની પિન નથી. ઉપર શોધીને ઉમેરો."
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            {trackedRows.map((s) => (
+              <div
+                key={s.symbol}
+                className="rounded-lg border p-4 space-y-2 transition hover:opacity-95"
+                style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href={`/stocks/${s.symbol}`}
+                    onClick={() => openStockTab(s.symbol, s.short_name)}
+                    className="flex min-w-0 items-center gap-2 text-base font-medium hover:underline"
+                  >
+                    <CompanyLogo symbol={s.symbol} name={s.short_name} website={s.website} initials={s.logo_initials} size="sm" />
+                    <span className="truncate">{s.short_name}</span>
+                  </Link>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className="rounded border px-1.5 py-0.5 text-[11px] font-medium"
+                      style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}
+                    >
+                      {s.symbol}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeTrackedStock(s.symbol)}
+                      title={`Remove ${s.symbol}`}
+                      className="rounded p-1 transition hover:text-rose-500"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
+
+                <Link href={`/stocks/${s.symbol}`} onClick={() => openStockTab(s.symbol, s.short_name)} className="block space-y-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-mono-num text-2xl font-semibold">
+                      {formatINR(s.current_price)}
+                    </span>
+                    <span className={`font-mono-num text-xs font-semibold ${s.daily_change_pct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {formatPct(s.daily_change_pct)}
+                    </span>
+                  </div>
+                  <div className="text-xs flex items-center justify-between" style={{ color: "var(--text-muted)" }}>
+                    <span>P/E {s.pe_ratio ? `${s.pe_ratio}x` : "N/A"} · ROE {s.roe_pct !== null && s.roe_pct !== undefined ? `${s.roe_pct}%` : "N/A"}</span>
+                    <span className="font-semibold" style={{ color: "var(--accent)" }}>Score {s.fundamental_score}/100</span>
+                  </div>
+                </Link>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 5. MARKET ANALYTICS CHART + SECTOR MIX */}
+      {overview && (
+        <section className="grid gap-4 lg:grid-cols-12">
+          <div
+            className="lg:col-span-8 rounded-lg border p-5 space-y-4"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Activity className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
                 <div>
-                  <h2 className="text-base font-bold">{selectedIndex?.display_symbol} Market Analytics</h2>
+                  <h2 className="text-base font-semibold">{selectedIndex?.display_symbol} Trend</h2>
                   <p className="text-xs tabular-nums" style={{ color: "var(--text-muted)" }}>
                     {selectedIndex?.value?.toLocaleString("en-IN")} ·{" "}
-                    <span className={selectedIndex?.change_pct >= 0 ? "text-emerald-600 font-semibold" : "text-rose-600 font-semibold"}>
+                    <span className={selectedIndex?.change_pct >= 0 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
                       {formatPct(selectedIndex?.change_pct)}
                     </span>{" "}
                     · {selectedIndex?.market_status}
@@ -466,12 +642,12 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1">
                 {indices.map((idx, i) => (
                   <button
                     key={idx.symbol}
                     onClick={() => setActiveIndexIdx(i)}
-                    className="px-3 py-1 rounded-md text-xs font-semibold transition"
+                    className="px-2.5 py-1 rounded-md text-xs font-medium transition"
                     style={
                       activeIndexIdx === i
                         ? { background: "var(--accent)", color: "#ffffff" }
@@ -484,19 +660,19 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="h-64">
+            <div className="h-56">
               {selectedIndex && (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={selectedIndex.history}>
                     <defs>
                       <linearGradient id="indigoAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.28} />
-                        <stop offset="95%" stopColor="#0ea5e9" stopOpacity={0.02} />
+                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0.01} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                    <XAxis dataKey="date" stroke="#64748b" fontSize={12} />
-                    <YAxis domain={["auto", "auto"]} stroke="#64748b" fontSize={12} width={60} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+                    <XAxis dataKey="date" stroke="#64748b" fontSize={11} />
+                    <YAxis domain={["auto", "auto"]} stroke="#64748b" fontSize={11} width={56} />
                     <Tooltip
                       contentStyle={{
                         backgroundColor: "var(--tooltip-bg)",
@@ -511,7 +687,7 @@ export default function DashboardPage() {
                       dataKey="value"
                       stroke="#4f46e5"
                       fill="url(#indigoAreaGrad)"
-                      strokeWidth={2.5}
+                      strokeWidth={2}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -519,18 +695,21 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-4 rounded-xl border p-5 shadow-xs space-y-3" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
+          <div
+            className="lg:col-span-4 rounded-lg border p-5 space-y-3"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">{portfolio ? "Portfolio Sector Mix" : "Tracked Sector Mix"}</h2>
+              <h2 className="text-base font-semibold">{portfolio ? "Portfolio Sector Mix" : "Tracked Sector Mix"}</h2>
               <span className="text-xs" style={{ color: "var(--text-muted)" }}>Share %</span>
             </div>
 
             {sectorRows.length > 0 ? (
               <>
-                <div className="h-40">
+                <div className="h-36">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
-                      <Pie data={sectorRows} dataKey="pct" nameKey="name" innerRadius={42} outerRadius={66} paddingAngle={2}>
+                      <Pie data={sectorRows} dataKey="pct" nameKey="name" innerRadius={38} outerRadius={60} paddingAngle={2}>
                         {sectorRows.map((_: any, i: number) => (
                           <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />
                         ))}
@@ -547,42 +726,27 @@ export default function DashboardPage() {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {sectorRows.map((row: any, i: number) => (
-                    <div key={row.name} className="text-xs space-y-1">
-                      <div className="flex justify-between">
-                        <span className="flex items-center gap-1.5 truncate pr-2" style={{ color: "var(--text-secondary)" }}>
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
-                          <span className="truncate">{row.name}</span>
-                        </span>
-                        <span className="font-semibold tabular-nums">{row.pct}%</span>
-                      </div>
-                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
-                        <div className="h-full rounded-full" style={{ width: `${row.pct}%`, background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
-                      </div>
+                    <div key={row.name} className="text-xs flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 truncate pr-2" style={{ color: "var(--text-secondary)" }}>
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ background: DONUT_COLORS[i % DONUT_COLORS.length] }} />
+                        <span className="truncate">{row.name}</span>
+                      </span>
+                      <span className="font-mono-num font-semibold">{row.pct}%</span>
                     </div>
                   ))}
                 </div>
               </>
             ) : (
-              <div className="h-56 flex flex-col items-center justify-center text-center px-4 space-y-2">
-                <p className="text-sm font-medium" style={{ color: "var(--text-secondary)" }}>
+              <div className="h-44 flex flex-col items-center justify-center text-center text-xs px-3 space-y-1.5" style={{ color: "var(--text-muted)" }}>
+                <p>
                   {pick4(
                     lang,
-                    "No tracked companies yet",
-                    "Sector allocation dekhne ke liye niche stocks add karein",
-                    "सेक्टर वितरण देखने के लिए नीचे शेयर जोड़ें",
-                    "સેક્ટર વહેંચણી જોવા માટે નીચે શેર ઉમેરો"
-                  )}
-                </p>
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  {pick4(
-                    lang,
-                    "Add stocks to your Tracked Companies list below or load your Portfolio to see sector allocation.",
-                    "Track list mein companies add karein ya Portfolio kholein.",
-                    "अपनी ट्रैक लिस्ट में कंपनियां जोड़ें या पोर्टफोलियो लोड करें।",
-                    "તમારી ટ્રેક લિસ્ટમાં કંપનીઓ ઉમેરો અથવા પોર્ટફોલિયો ખોલો."
+                    "Add stocks above or load your Portfolio to see sector mix.",
+                    "Sector mix dekhne ke liye upar stocks add karein ya Portfolio kholein.",
+                    "सेक्टर वितरण देखने के लिए ऊपर शेयर जोड़ें।",
+                    "સેક્ટર વહેંચણી જોવા માટે ઉપર શેર ઉમેરો."
                   )}
                 </p>
               </div>
@@ -591,214 +755,87 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {/* ROW 3: USER-DRIVEN TRACKED COMPANIES (MANUAL SEARCH & ADD) + WATCHLIST */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-indigo-500/15 text-indigo-600 flex items-center justify-center">
-                <BookmarkPlus className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold">
-                  {pick4(lang, "My Tracked Companies", "My Tracked Companies", "मेरी ट्रैक की गई कंपनियां", "મારી ટ્રેક કરેલી કંપનીઓ")}
-                </h2>
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                  {pick4(
-                    lang,
-                    "Manually search and pin companies you want to track here",
-                    "Apni pasand ke stocks manual search karke add karein",
-                    "अपनी पसंद के शेयर खोजकर यहाँ पिन करें",
-                    "તમારી પસંદના શેર શોધીને અહીં પિન કરો"
-                  )}
-                </p>
-              </div>
-            </div>
+      {/* 6. CLEAN CARD-BASED WATCHLIST SECTION (Exact Money Note "Recent History" Row Card Pattern) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <Bookmark className="w-4 h-4" style={{ color: "var(--accent)" }} />
+            <span>{tr(lang, "watchlistSection")}</span>
+          </h2>
+          <Link href="/watchlist" className="text-xs font-medium hover:underline" style={{ color: "var(--accent)" }}>
+            Manage →
+          </Link>
+        </div>
 
-            {trackedSymbols.length > 0 && (
+        {!user || !watchlist ? (
+          <div
+            className="rounded-lg border p-5 flex flex-wrap items-center justify-between gap-4"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          >
+            <p className="text-sm max-w-xl" style={{ color: "var(--text-secondary)" }}>
+              {pick4(
+                lang,
+                "Sign in to manage your private Watchlist, Price / P/E / Debt alerts, and Portfolio P&L — or launch the 1-click Demo Investor account.",
+                "Apna personal Watchlist, Price/P/E/Debt alerts aur Portfolio P&L track karne ke liye Login karein ya 1-click Demo Account kholein.",
+                "अपनी पर्सनल वॉचलिस्ट, प्राइस/P/E/कर्ज अलर्ट और पोर्टफोलियो मुनाफा ट्रैक करने के लिए लॉगिन करें या डेमो अकाउंट खोलें।",
+                "તમારી પર્સનલ વોચલિસ્ટ, ભાવ/P/E/દેવા એલર્ટ અને પોર્ટફોલિયો નફો જોવા લોગિન કરો અથવા ડેમો એકાઉન્ટ ખોલો."
+              )}
+            </p>
+            <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => setTrackedSymbols([])}
-                className="text-xs font-medium px-2.5 py-1 rounded-md border hover:opacity-80"
-                style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
+                onClick={() => setAuthModalOpen(true)}
+                className="px-4 py-2 rounded-md text-xs font-semibold cursor-pointer"
+                style={{ background: "var(--accent)", color: "#ffffff" }}
               >
-                Clear All
+                {tr(lang, "signIn")}
               </button>
-            )}
+              <button
+                onClick={() => demoLogin()}
+                className="px-4 py-2 rounded-md border text-xs font-semibold cursor-pointer"
+                style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
+              >
+                {tr(lang, "demoLogin")}
+              </button>
+            </div>
           </div>
-
-          <StockSearchInput
-            autoClearOnSelect
-            excludeSymbols={trackedSymbols}
-            onSelect={addTrackedStock}
-            placeholder={pick4(
-              lang,
-              "+ Search & add any NSE/BSE company to track (e.g. TCS, VEDL, SBIN)...",
-              "+ Track list mein add karne ke liye stock search karein (e.g. TCS, VEDL, SBIN)...",
-              "+ ट्रैक लिस्ट में जोड़ने के लिए शेयर खोजें (जैसे TCS, VEDL, SBIN)...",
-              "+ ટ્રેક લિસ્ટમાં ઉમેરવા શેર શોધો (જેમ કે TCS, VEDL, SBIN)..."
-            )}
-          />
-
-          {loadingTracked && trackedRows.length === 0 ? (
-            <div className="p-6 text-center text-sm animate-pulse" style={{ color: "var(--text-muted)" }}>
-              Fetching latest market data for your tracked companies...
-            </div>
-          ) : trackedRows.length === 0 ? (
-            <div
-              className="rounded-xl border border-dashed p-8 text-center space-y-2"
-              style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
-            >
-              <Plus className="w-6 h-6 mx-auto opacity-50" />
-              <div className="text-sm font-semibold">
-                {pick4(lang, "Your tracked list is empty", "Aapki track list khali hai", "आपकी ट्रैक लिस्ट खाली है", "તમારી ટ્રેક લિસ્ટ ખાલી છે")}
-              </div>
-              <p className="text-xs max-w-md mx-auto" style={{ color: "var(--text-muted)" }}>
-                {pick4(
-                  lang,
-                  "Use the search input above to add any listed Indian company, or visit the Screener / Compare pages.",
-                  "Upar search bar se koi bhi company add karein ya full Screener kholein.",
-                  "ऊपर सर्च बॉक्स से कोई भी कंपनी जोड़ें या Screener / Compare पेज देखें।",
-                  "ઉપરના સર્ચ બોક્સમાંથી કોઈપણ કંપની ઉમેરો અથવા Screener / Compare પેજ જુઓ."
-                )}
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm tabular-nums">
-                <thead>
-                  <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                    <th className="py-2 pr-2 font-semibold">Company</th>
-                    <th className="py-2 px-2 text-right font-semibold">Price</th>
-                    <th className="py-2 px-2 text-right font-semibold">P/E</th>
-                    <th className="py-2 px-2 text-right font-semibold">ROE %</th>
-                    <th className="py-2 px-2 text-center font-semibold">Score</th>
-                    <th className="py-2 pl-2 text-right font-semibold">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {trackedRows.map((s) => (
-                    <tr key={s.symbol} className="border-b last:border-b-0 hover:bg-slate-500/5" style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-3 pr-2 font-semibold">
-                        <Link
-                          href={`/stocks/${s.symbol}`}
-                          onClick={() => openStockTab(s.symbol, s.short_name)}
-                          className="flex items-center gap-2.5 hover:underline"
-                        >
-                          <CompanyLogo symbol={s.symbol} name={s.company_name} website={s.website} initials={s.logo_initials} size="md" />
-                          <div>
-                            <div>{s.short_name}</div>
-                            <div className="text-xs font-mono font-normal" style={{ color: "var(--text-muted)" }}>
-                              {s.symbol} · {formatCr(s.market_cap_cr)}
-                            </div>
-                          </div>
-                        </Link>
-                      </td>
-                      <td className="py-3 px-2 text-right">
-                        <div className="font-semibold">{formatINR(s.current_price)}</div>
-                        <div className={`text-xs font-medium ${s.daily_change_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                          {formatPct(s.daily_change_pct)}
-                        </div>
-                      </td>
-                      <td className="py-3 px-2 text-right">{s.pe_ratio ?? "—"}x</td>
-                      <td className="py-3 px-2 text-right">{s.roe_pct ?? "—"}%</td>
-                      <td className="py-3 px-2 text-center">
-                        <ScoreRing score={s.fundamental_score} size={36} />
-                      </td>
-                      <td className="py-3 pl-2 text-right">
-                        <button
-                          onClick={() => removeTrackedStock(s.symbol)}
-                          className="text-rose-500 hover:opacity-80 p-1.5"
-                          title={`Remove ${s.symbol}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-5 rounded-xl border p-5 shadow-xs space-y-4" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-indigo-500/15 text-indigo-600 flex items-center justify-center">
-                <Eye className="w-4 h-4" />
-              </div>
-              <h2 className="text-base font-bold">{tr(lang, "watchlistSection")}</h2>
-            </div>
-            <Link href="/watchlist" className="text-xs font-semibold hover:underline" style={{ color: "var(--accent)" }}>
-              Manage →
-            </Link>
+        ) : watchlist.items?.length === 0 ? (
+          <div className="rounded-lg border p-6 text-center text-sm" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+            Your watchlist is empty. <Link href="/watchlist" className="underline text-indigo-600">Add stocks</Link>
           </div>
-
-          {!user || !watchlist ? (
-            <div className="rounded-xl border p-5 space-y-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-              <p className="text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                {pick4(
-                  lang,
-                  "Sign in to manage your private Watchlist, Price / P/E / Debt alerts, and Portfolio P&L — or launch the 1-click Demo Investor account.",
-                  "Apna personal Watchlist, Price/P/E/Debt alerts aur Portfolio P&L track karne ke liye Login karein ya 1-click Demo Account kholein.",
-                  "अपनी पर्सनल वॉचलिस्ट, प्राइस/P/E/कर्ज अलर्ट और पोर्टफोलियो मुनाफा ट्रैक करने के लिए लॉगिन करें या डेमो अकाउंट खोलें।",
-                  "તમારી પર્સનલ વોચલિસ્ટ, ભાવ/P/E/દેવા એલર્ટ અને પોર્ટફોલિયો નફો જોવા લોગિન કરો અથવા ડેમો એકાઉન્ટ ખોલો."
-                )}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => setAuthModalOpen(true)}
-                  className="px-4 py-2 rounded-lg text-sm font-semibold"
-                  style={{ background: "var(--accent)", color: "#ffffff" }}
-                >
-                  {tr(lang, "signIn")}
-                </button>
-                <button
-                  onClick={() => demoLogin()}
-                  className="px-4 py-2 rounded-lg border text-sm font-semibold"
-                  style={{ borderColor: "var(--border-strong)", background: "var(--bg-surface)" }}
-                >
-                  {tr(lang, "demoLogin")}
-                </button>
-              </div>
-            </div>
-          ) : watchlist.items?.length === 0 ? (
-            <div className="text-sm py-8 text-center" style={{ color: "var(--text-muted)" }}>
-              Your watchlist is empty. <Link href="/watchlist" className="underline text-indigo-600">Add stocks</Link>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm tabular-nums">
-                <thead>
-                  <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                    <th className="py-2 pr-2 font-semibold">Stock</th>
-                    <th className="py-2 px-2 text-right font-semibold">Price</th>
-                    <th className="py-2 px-2 text-right font-semibold">Score</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {watchlist.items.map((w: any) => (
-                    <tr key={w.id} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-3 pr-2 font-semibold">
-                        <Link href={`/stocks/${w.symbol}`} onClick={() => openStockTab(w.symbol, w.short_name)} className="flex items-center gap-2 hover:underline">
-                          <CompanyLogo symbol={w.symbol} name={w.short_name} website={w.website} initials={w.logo_initials} size="sm" />
-                          <span>{w.short_name}</span>
-                        </Link>
-                      </td>
-                      <td className="py-3 px-2 text-right">
-                        {formatINR(w.current_price)}{" "}
-                        <span className={`text-xs ${w.daily_change_pct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                          ({formatPct(w.daily_change_pct)})
-                        </span>
-                      </td>
-                      <td className="py-3 px-2 text-right font-bold">{w.fundamental_score}/100</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        ) : (
+          <div className="space-y-2">
+            {watchlist.items.map((w: any) => (
+              <Link
+                key={w.id}
+                href={`/stocks/${w.symbol}`}
+                onClick={() => openStockTab(w.symbol, w.short_name)}
+                className="rounded-lg border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 transition hover:opacity-95"
+                style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <CompanyLogo symbol={w.symbol} name={w.short_name} website={w.website} initials={w.logo_initials} size="sm" />
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-medium truncate">{w.short_name}</div>
+                    <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+                      {w.symbol} · Score {w.fundamental_score}/100
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 tabular-nums">
+                  <span className="font-mono-num text-base font-semibold">{formatINR(w.current_price)}</span>
+                  <span
+                    className={`font-mono-num text-xs font-semibold ${
+                      w.daily_change_pct >= 0 ? "text-emerald-500" : "text-rose-500"
+                    }`}
+                  >
+                    {w.daily_change_pct >= 0 ? <TrendingUp className="inline w-3.5 h-3.5 mr-0.5" /> : <TrendingDown className="inline w-3.5 h-3.5 mr-0.5" />}
+                    {formatPct(w.daily_change_pct)}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

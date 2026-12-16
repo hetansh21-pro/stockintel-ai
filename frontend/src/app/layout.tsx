@@ -29,9 +29,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full">
+      <body className="h-full overflow-hidden">
         <AppProvider>
-          <Suspense fallback={<div className="min-h-screen bg-[#070b14]" />}>
+          <Suspense fallback={<div className="h-full" style={{ background: "var(--bg-app)" }} />}>
             <AppShell>{children}</AppShell>
           </Suspense>
         </AppProvider>
