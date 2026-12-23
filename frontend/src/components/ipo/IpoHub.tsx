@@ -13,6 +13,7 @@ import {
   Legend,
 } from "recharts";
 import {
+  ArrowLeft,
   Bookmark,
   BookmarkCheck,
   Calendar,
@@ -112,6 +113,59 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 export function IpoHub() {
   const { user, setAuthModalOpen } = useApp();
   const [tab, setTab] = useState<HubTab>("overview");
+  const [tabHistory, setTabHistory] = useState<HubTab[]>([]);
+
+  const isValidHubTab = (v: string | null): v is HubTab =>
+    Boolean(v && HUB_TABS.some((t) => t.id === v));
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const initial = params.get("tab");
+    if (isValidHubTab(initial)) {
+      setTab(initial);
+    }
+    const onPop = () => {
+      const p = new URLSearchParams(window.location.search);
+      const next = p.get("tab");
+      const resolved: HubTab = isValidHubTab(next) ? next : "overview";
+      setTab(resolved);
+      setTabHistory((prev) => (prev.length > 0 ? prev.slice(0, -1) : []));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigateTab = useCallback(
+    (next: HubTab) => {
+      if (next === tab) return;
+      setTabHistory((prev) => [...prev, tab]);
+      setTab(next);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (next === "overview") url.searchParams.delete("tab");
+        else url.searchParams.set("tab", next);
+        window.history.pushState({ ipoHubTab: next }, "", url.toString());
+      }
+    },
+    [tab]
+  );
+
+  const goBackTab = useCallback(() => {
+    if (tabHistory.length === 0) {
+      if (tab !== "overview") navigateTab("overview");
+      return;
+    }
+    const prevTab = tabHistory[tabHistory.length - 1];
+    setTabHistory((prev) => prev.slice(0, -1));
+    setTab(prevTab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (prevTab === "overview") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", prevTab);
+      window.history.replaceState({ ipoHubTab: prevTab }, "", url.toString());
+    }
+  }, [tabHistory, tab, navigateTab]);
   const [overview, setOverview] = useState<IPOOverviewPayload | null>(null);
   const [listItems, setListItems] = useState<IPOSummary[]>([]);
   const [allotmentPayload, setAllotmentPayload] = useState<{ privacy_notice: string; items: IPOSummary[] } | null>(null);
@@ -328,7 +382,7 @@ export function IpoHub() {
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <Link href={`/ipo/${ipo.slug}`} className="text-sm font-bold hover:text-blue-500 truncate block">
+                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-sm font-bold hover:text-blue-500 truncate block">
                         {ipo.company_name}
                       </Link>
                       <div className="text-[11px] flex items-center gap-1.5 mt-0.5" style={{ color: "var(--text-muted)" }}>
@@ -380,7 +434,7 @@ export function IpoHub() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
-                    <Link href={`/ipo/${ipo.slug}`} className="text-xs font-semibold text-blue-500 hover:underline">
+                    <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-xs font-semibold text-blue-500 hover:underline">
                       View Research →
                     </Link>
                     <button
@@ -445,7 +499,7 @@ export function IpoHub() {
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
                     <td className="py-3 px-4 sticky left-0 z-10" style={{ background: "var(--bg-surface)" }}>
-                      <Link href={`/ipo/${ipo.slug}`} className="font-bold text-[13px] hover:text-blue-500 transition-colors block whitespace-nowrap">
+                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="font-bold text-[13px] hover:text-blue-500 transition-colors block whitespace-nowrap">
                         {ipo.company_name}
                       </Link>
                       <div className="flex items-center gap-1.5 mt-1 text-[10px]" style={{ color: "var(--text-muted)" }}>
@@ -589,28 +643,43 @@ export function IpoHub() {
         </div>
       </div>
 
-      {/* Internal Section Tabs */}
-      <div
-        className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b pb-0"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        {HUB_TABS.map((t) => {
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className="px-3 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition cursor-pointer"
-              style={{
-                borderColor: active ? "#2962ff" : "transparent",
-                color: active ? "#2962ff" : "var(--text-muted)",
-              }}
-            >
-              {t.label}
-            </button>
-          );
-        })}
+      {/* Internal Section Tabs + Step-by-Step Back */}
+      <div className="flex items-center gap-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+        {(tabHistory.length > 0 || tab !== "overview") && (
+          <button
+            type="button"
+            onClick={goBackTab}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 mb-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap cursor-pointer hover:bg-white/5 shrink-0 transition-colors"
+            style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+            title="Go back to previous tab"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>
+              {tabHistory.length > 0
+                ? HUB_TABS.find((t) => t.id === tabHistory[tabHistory.length - 1])?.label || "Back"
+                : "Overview"}
+            </span>
+          </button>
+        )}
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0 flex-1">
+          {HUB_TABS.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => navigateTab(t.id)}
+                className="px-3 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition cursor-pointer"
+                style={{
+                  borderColor: active ? "#2962ff" : "transparent",
+                  color: active ? "#2962ff" : "var(--text-muted)",
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {error && (
@@ -816,7 +885,7 @@ export function IpoHub() {
                 <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
                   {allotmentPayload.items.map((ipo) => (
                     <tr key={ipo.id} style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-2.5 px-3 font-semibold"><Link href={`/ipo/${ipo.slug}`} className="hover:text-blue-500">{ipo.company_name}</Link></td>
+                      <td className="py-2.5 px-3 font-semibold"><Link href={`/ipo/${ipo.slug}?from=${tab}`} className="hover:text-blue-500">{ipo.company_name}</Link></td>
                       <td className="py-2.5 px-3"><StatusBadge status={ipo.status} /></td>
                       <td className="py-2.5 px-3 font-mono-num">{fmtDate(ipo.allotment.allotment_date)}</td>
                       <td className="py-2.5 px-3">{ipo.allotment.registrar_name || "Data unavailable"}</td>
@@ -888,7 +957,7 @@ export function IpoHub() {
                     const lr = ipo.listing_result;
                     return (
                       <tr key={ipo.id} style={{ borderColor: "var(--border-subtle)" }}>
-                        <td className="py-2.5 px-3 font-semibold"><Link href={`/ipo/${ipo.slug}`} className="hover:text-blue-500">{ipo.company_name}</Link></td>
+                        <td className="py-2.5 px-3 font-semibold"><Link href={`/ipo/${ipo.slug}?from=${tab}`} className="hover:text-blue-500">{ipo.company_name}</Link></td>
                         <td className="py-2.5 px-3 font-mono-num">{lr?.issue_price ? `₹${lr.issue_price}` : "—"}</td>
                         <td className="py-2.5 px-3 font-mono-num">{lr?.listing_price ? `₹${lr.listing_price}` : "—"}</td>
                         <td className={`py-2.5 px-3 font-mono-num font-bold ${(lr?.listing_gain_pct ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
@@ -1001,7 +1070,7 @@ export function IpoHub() {
               <div key={ipo.id} className="rounded-xl border p-3.5 space-y-2" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <Link href={`/ipo/${ipo.slug}`} className="text-sm font-bold hover:text-blue-500">{ipo.company_name}</Link>
+                    <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-sm font-bold hover:text-blue-500">{ipo.company_name}</Link>
                     <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                       {ipo.ipo_type} · Open {fmtDate(ipo.dates.open_date)} – Close {fmtDate(ipo.dates.close_date)} · Score: {ipo.latest_score?.overall_score ?? "—"}
                     </div>

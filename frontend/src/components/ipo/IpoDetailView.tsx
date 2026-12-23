@@ -43,10 +43,74 @@ const DETAIL_TABS: { id: DetailTab; label: string }[] = [
 export function IpoDetailView({ slug }: { slug: string }) {
   const [ipo, setIpo] = useState<IPODetailPayload | null>(null);
   const [tab, setTab] = useState<DetailTab>("overview");
+  const [tabHistory, setTabHistory] = useState<DetailTab[]>([]);
+  const [fromHubTab, setFromHubTab] = useState<string>("overview");
   const [gmpData, setGmpData] = useState<any>(null);
   const [gmpBlockedMsg, setGmpBlockedMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const isValidDetailTab = (v: string | null): v is DetailTab =>
+    Boolean(v && DETAIL_TABS.some((t) => t.id === v));
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const initialTab = params.get("tab");
+    const fromParam = params.get("from");
+    if (isValidDetailTab(initialTab)) setTab(initialTab);
+    if (fromParam) setFromHubTab(fromParam);
+
+    const onPop = () => {
+      const p = new URLSearchParams(window.location.search);
+      const next = p.get("tab");
+      setTab(isValidDetailTab(next) ? next : "overview");
+      setTabHistory((prev) => (prev.length > 0 ? prev.slice(0, -1) : []));
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const navigateDetailTab = (next: DetailTab) => {
+    if (next === tab) return;
+    setTabHistory((prev) => [...prev, tab]);
+    setTab(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "overview") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", next);
+      window.history.pushState({ ipoDetailTab: next }, "", url.toString());
+    }
+  };
+
+  const goBackStep = () => {
+    if (tabHistory.length > 0) {
+      const prevTab = tabHistory[tabHistory.length - 1];
+      setTabHistory((prev) => prev.slice(0, -1));
+      setTab(prevTab);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (prevTab === "overview") url.searchParams.delete("tab");
+        else url.searchParams.set("tab", prevTab);
+        window.history.replaceState({ ipoDetailTab: prevTab }, "", url.toString());
+      }
+      return;
+    }
+    if (tab !== "overview") {
+      setTab("overview");
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("tab");
+        window.history.replaceState({ ipoDetailTab: "overview" }, "", url.toString());
+      }
+    }
+  };
+
+  const backToHubHref = fromHubTab && fromHubTab !== "overview" ? `/ipo?tab=${encodeURIComponent(fromHubTab)}` : "/ipo";
+  const hubTabLabel =
+    fromHubTab && fromHubTab !== "overview"
+      ? fromHubTab.replace(/^\w/, (c) => c.toUpperCase()) + " IPOs"
+      : "IPO Terminal";
 
   useEffect(() => {
     setLoading(true);
@@ -101,9 +165,35 @@ export function IpoDetailView({ slug }: { slug: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/ipo" className="inline-flex items-center gap-1 text-xs text-blue-500 hover:underline mb-1">
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to IPO Terminal
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            {(tabHistory.length > 0 || tab !== "overview") ? (
+              <button
+                type="button"
+                onClick={goBackStep}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 hover:underline cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>
+                  Back to{" "}
+                  {tabHistory.length > 0
+                    ? DETAIL_TABS.find((t) => t.id === tabHistory[tabHistory.length - 1])?.label || "Previous Tab"
+                    : "Overview"}
+                </span>
+              </button>
+            ) : (
+              <Link href={backToHubHref} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 hover:underline">
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to {hubTabLabel}
+              </Link>
+            )}
+            {(tabHistory.length > 0 || tab !== "overview") && (
+              <>
+                <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>·</span>
+                <Link href={backToHubHref} className="text-[11px] hover:underline" style={{ color: "var(--text-muted)" }}>
+                  {hubTabLabel}
+                </Link>
+              </>
+            )}
+          </div>
           <h1 className="text-xl font-bold">{ipo.company_name}</h1>
           <div className="text-xs mt-0.5 flex flex-wrap items-center gap-2" style={{ color: "var(--text-muted)" }}>
             <span>{ipo.ipo_type}</span>
@@ -129,7 +219,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => navigateDetailTab(t.id)}
             className="px-3 py-2 text-xs font-semibold whitespace-nowrap border-b-2 cursor-pointer"
             style={{
               borderColor: tab === t.id ? "#2962ff" : "transparent",
@@ -177,7 +267,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setTab("gmp")}
+                  onClick={() => navigateDetailTab("gmp")}
                   className="text-[11px] font-semibold text-blue-500 hover:underline font-sans"
                 >
                   View Formula →
