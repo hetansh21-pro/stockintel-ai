@@ -185,15 +185,43 @@ export function TradingViewWatchlistSidebar({
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [newListMode, setNewListMode] = useState(false);
   const [newListName, setNewListName] = useState("");
+  const [newListColor, setNewListColor] = useState<FlagColor>("blue");
   const [newSectionMode, setNewSectionMode] = useState(false);
   const [newSectionTitle, setNewSectionTitle] = useState("");
   const [renamingList, setRenamingList] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
+  const [colorFilter, setColorFilter] = useState<FlagColor | "all">("all");
+  const [addFlagColor, setAddFlagColor] = useState<FlagColor>("red");
+  const [flagMenuRowId, setFlagMenuRowId] = useState<string | null>(null);
 
   const activeList = useMemo(
     () => lists.find((l) => l.id === activeListId) || lists[0],
     [lists, activeListId]
   );
+
+  // Sync default addFlagColor whenever user switches list or picks a color filter
+  useEffect(() => {
+    if (colorFilter !== "all") {
+      setAddFlagColor(colorFilter);
+    } else if (activeList?.color) {
+      setAddFlagColor(activeList.color);
+    }
+  }, [colorFilter, activeList]);
+
+  // Tap/click anywhere outside watchlist popovers closes them immediately
+  useEffect(() => {
+    if (!showListDropdown && !showMoreMenu && !showAddSearch && !flagMenuRowId) return;
+    const onOutside = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      const keep = target?.closest("[data-wl-keep]")?.getAttribute("data-wl-keep");
+      if (keep !== "lists") setShowListDropdown(false);
+      if (keep !== "more") setShowMoreMenu(false);
+      if (keep !== "add") setShowAddSearch(false);
+      if (keep !== "rowflag") setFlagMenuRowId(null);
+    };
+    window.addEventListener("pointerdown", onOutside, true);
+    return () => window.removeEventListener("pointerdown", onOutside, true);
+  }, [showListDropdown, showMoreMenu, showAddSearch, flagMenuRowId]);
 
   // Hydrate custom watchlists cleanly from localStorage
   useEffect(() => {
@@ -282,8 +310,12 @@ export function TradingViewWatchlistSidebar({
     (symRaw: string, name?: string) => {
       const clean = (symRaw || "").trim().toUpperCase();
       if (!clean) return;
+      const chosenFlag = addFlagColor;
       updateActiveItems((items) => {
-        if (items.some((x) => x.kind === "symbol" && x.symbol === clean)) return items;
+        const existing = items.find((x) => x.kind === "symbol" && x.symbol === clean);
+        if (existing) {
+          return items.map((x) => (x.id === existing.id ? { ...x, flag: chosenFlag } : x));
+        }
         return [
           ...items,
           {
@@ -291,14 +323,14 @@ export function TradingViewWatchlistSidebar({
             kind: "symbol",
             symbol: clean,
             name: name || clean,
-            flag: activeList.color || "red",
+            flag: chosenFlag,
           },
         ];
       });
       setAddQuery("");
       setShowAddSearch(false);
     },
-    [updateActiveItems, activeList]
+    [updateActiveItems, addFlagColor]
   );
 
   const removeItem = (id: string) => {
@@ -316,15 +348,9 @@ export function TradingViewWatchlistSidebar({
     });
   };
 
-  const cycleItemFlag = (id: string) => {
-    updateActiveItems((items) =>
-      items.map((x) => {
-        if (x.id !== id) return x;
-        const curIdx = FLAG_ORDER.indexOf(x.flag || "none");
-        const nextFlag = FLAG_ORDER[(curIdx + 1) % FLAG_ORDER.length];
-        return { ...x, flag: nextFlag };
-      })
-    );
+  const setItemFlag = (id: string, nextFlag: FlagColor) => {
+    updateActiveItems((items) => items.map((x) => (x.id === id ? { ...x, flag: nextFlag } : x)));
+    setFlagMenuRowId(null);
   };
 
   const toggleSectionCollapse = (id: string) => {
@@ -342,11 +368,12 @@ export function TradingViewWatchlistSidebar({
       {
         id: newId,
         name: clean,
-        color: "blue",
-        items: [{ id: `s-${Date.now()}`, kind: "symbol", symbol: activeSymbol, name: activeSymbolName, flag: "blue" }],
+        color: newListColor,
+        items: [{ id: `s-${Date.now()}`, kind: "symbol", symbol: activeSymbol, name: activeSymbolName, flag: newListColor }],
       },
     ]);
     setActiveListId(newId);
+    setColorFilter("all");
     setNewListName("");
     setNewListMode(false);
     setShowListDropdown(false);
@@ -413,6 +440,7 @@ export function TradingViewWatchlistSidebar({
           ) : (
             <button
               type="button"
+              data-wl-keep="lists"
               onClick={() => { setShowListDropdown((o) => !o); setShowMoreMenu(false); setShowAddSearch(false); }}
               className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded font-bold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer truncate"
             >
@@ -426,6 +454,7 @@ export function TradingViewWatchlistSidebar({
         <div className="flex items-center gap-0.5 shrink-0">
           <button
             type="button"
+            data-wl-keep="add"
             onClick={() => { setShowAddSearch((o) => !o); setShowListDropdown(false); setShowMoreMenu(false); }}
             className="p-1.5 rounded hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             title="Add Stock / Index to Watchlist"
@@ -434,6 +463,7 @@ export function TradingViewWatchlistSidebar({
           </button>
           <button
             type="button"
+            data-wl-keep="more"
             onClick={() => { setShowMoreMenu((o) => !o); setShowListDropdown(false); setShowAddSearch(false); }}
             className="p-1.5 rounded hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             title="Watchlist Options (Sections, Rename, Delete)"
@@ -455,7 +485,8 @@ export function TradingViewWatchlistSidebar({
         {/* Watchlists Switcher / Creator Dropdown */}
         {showListDropdown && (
           <div
-            className="absolute top-10 left-2 z-50 w-60 rounded-xl border p-2 shadow-2xl space-y-1"
+            data-wl-keep="lists"
+            className="absolute top-10 left-2 z-50 w-64 rounded-xl border p-2 shadow-2xl space-y-1"
             style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
           >
             <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
@@ -465,7 +496,7 @@ export function TradingViewWatchlistSidebar({
               <button
                 key={l.id}
                 type="button"
-                onClick={() => { setActiveListId(l.id); setShowListDropdown(false); }}
+                onClick={() => { setActiveListId(l.id); setColorFilter("all"); setShowListDropdown(false); }}
                 className="w-full px-2 py-1.5 rounded-lg flex items-center justify-between text-left hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                 style={l.id === activeList.id ? { background: "rgba(41,98,255,0.12)", color: "#2962ff" } : undefined}
               >
@@ -481,22 +512,38 @@ export function TradingViewWatchlistSidebar({
 
             <div className="pt-1 border-t" style={{ borderColor: "var(--border-subtle)" }}>
               {newListMode ? (
-                <div className="flex items-center gap-1 p-1">
-                  <input
-                    autoFocus
-                    value={newListName}
-                    onChange={(e) => setNewListName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") createNewList();
-                      else if (e.key === "Escape") setNewListMode(false);
-                    }}
-                    placeholder="New list name..."
-                    className="flex-1 px-2 py-1 rounded border bg-transparent text-xs focus:outline-none"
-                    style={{ borderColor: "var(--border-strong)" }}
-                  />
-                  <button type="button" onClick={createNewList} className="px-2 py-1 rounded bg-blue-600 text-white font-bold cursor-pointer">
-                    Add
-                  </button>
+                <div className="p-1.5 space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    {(["red", "blue", "green", "amber", "purple"] as FlagColor[]).map((fc) => (
+                      <button
+                        key={fc}
+                        type="button"
+                        onClick={() => setNewListColor(fc)}
+                        className="p-1 rounded cursor-pointer"
+                        style={newListColor === fc ? { outline: "2px solid var(--text-primary)" } : undefined}
+                        title={`List Color: ${fc}`}
+                      >
+                        <Bookmark className="w-3.5 h-3.5" fill={FLAG_HEX[fc]} stroke={FLAG_HEX[fc]} />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <input
+                      autoFocus
+                      value={newListName}
+                      onChange={(e) => setNewListName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") createNewList();
+                        else if (e.key === "Escape") setNewListMode(false);
+                      }}
+                      placeholder="New list name..."
+                      className="flex-1 px-2 py-1 rounded border bg-transparent text-xs focus:outline-none"
+                      style={{ borderColor: "var(--border-strong)" }}
+                    />
+                    <button type="button" onClick={createNewList} className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold cursor-pointer">
+                      Add
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <button
@@ -515,6 +562,7 @@ export function TradingViewWatchlistSidebar({
         {/* More Options Dropdown (Add Section, Rename List, Delete List) */}
         {showMoreMenu && (
           <div
+            data-wl-keep="more"
             className="absolute top-10 right-2 z-50 w-56 rounded-xl border p-1.5 shadow-2xl space-y-1"
             style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
           >
@@ -577,9 +625,39 @@ export function TradingViewWatchlistSidebar({
         )}
       </div>
 
-      {/* Add Symbol Search Box Popup */}
+      {/* Add Symbol Search Box Popup with Flag Color Picker */}
       {showAddSearch && (
-        <div className="p-2 border-b space-y-1.5 shrink-0" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+        <div
+          data-wl-keep="add"
+          className="p-2 border-b space-y-2 shrink-0"
+          style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
+        >
+          <div className="flex items-center justify-between gap-2 text-[10.5px]">
+            <span className="font-semibold" style={{ color: "var(--text-muted)" }}>Tag Color:</span>
+            <div className="flex items-center gap-1">
+              {FLAG_ORDER.map((fc) => (
+                <button
+                  key={fc}
+                  type="button"
+                  onClick={() => setAddFlagColor(fc)}
+                  className="p-1 rounded cursor-pointer flex items-center justify-center"
+                  style={
+                    addFlagColor === fc
+                      ? { background: "rgba(41,98,255,0.16)", outline: "1.5px solid #2962ff" }
+                      : undefined
+                  }
+                  title={fc === "none" ? "No Flag" : `Flag ${fc}`}
+                >
+                  <Bookmark
+                    className="w-3 h-3"
+                    fill={FLAG_HEX[fc]}
+                    stroke={fc === "none" ? "var(--text-muted)" : FLAG_HEX[fc]}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex items-center gap-1.5 px-2 py-1 rounded border" style={{ borderColor: "var(--border-strong)", background: "var(--bg-surface)" }}>
             <Search className="w-3.5 h-3.5 opacity-60" />
             <input
@@ -628,6 +706,48 @@ export function TradingViewWatchlistSidebar({
         </div>
       )}
 
+      {/* COLOR FLAG FILTER BAR (Select any color to show only that color, or All to show all) */}
+      <div
+        className="px-2.5 py-1.5 border-b flex items-center justify-between gap-1 shrink-0"
+        style={{ borderColor: "var(--border-subtle)" }}
+      >
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setColorFilter("all")}
+            className="px-2 py-0.5 rounded-full text-[10.5px] font-bold cursor-pointer transition"
+            style={
+              colorFilter === "all"
+                ? { background: "#2962ff", color: "#ffffff" }
+                : { background: "var(--bg-elevated)", color: "var(--text-secondary)" }
+            }
+          >
+            All ({activeList.items.filter((i) => i.kind === "symbol").length})
+          </button>
+          {(["red", "blue", "green", "amber", "purple"] as FlagColor[]).map((fc) => {
+            const cnt = activeList.items.filter((i) => i.kind === "symbol" && (i.flag || "none") === fc).length;
+            const active = colorFilter === fc;
+            return (
+              <button
+                key={fc}
+                type="button"
+                onClick={() => setColorFilter((cur) => (cur === fc ? "all" : fc))}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10.5px] font-semibold cursor-pointer transition"
+                style={
+                  active
+                    ? { background: `${FLAG_HEX[fc]}22`, color: FLAG_HEX[fc], outline: `1.5px solid ${FLAG_HEX[fc]}` }
+                    : { background: "var(--bg-elevated)", color: "var(--text-muted)", opacity: cnt === 0 ? 0.5 : 1 }
+                }
+                title={active ? `Showing ${fc} only (click for All)` : `Show only ${fc} tagged (${cnt})`}
+              >
+                <Bookmark className="w-2.5 h-2.5" fill={FLAG_HEX[fc]} stroke={FLAG_HEX[fc]} />
+                {cnt > 0 && <span className="font-mono-num">{cnt}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 2. WATCHLIST TABLE COLUMNS HEADER */}
       <div
         className="grid grid-cols-[minmax(0,1.25fr)_72px_56px_54px] px-2.5 py-1.5 border-b text-[11px] font-medium shrink-0"
@@ -644,6 +764,19 @@ export function TradingViewWatchlistSidebar({
         {activeList.items.map((item, idx) => {
           if (item.kind === "section") {
             insideCollapsedSection = Boolean(item.collapsed);
+            if (colorFilter !== "all") {
+              // Hide empty sections when filtering by color
+              let hasMatchingChild = false;
+              for (let j = idx + 1; j < activeList.items.length; j++) {
+                const nxt = activeList.items[j];
+                if (nxt.kind === "section") break;
+                if ((nxt.flag || "none") === colorFilter) {
+                  hasMatchingChild = true;
+                  break;
+                }
+              }
+              if (!hasMatchingChild) return null;
+            }
             return (
               <div
                 key={item.id}
@@ -668,6 +801,7 @@ export function TradingViewWatchlistSidebar({
           }
 
           if (insideCollapsedSection || !item.symbol) return null;
+          if (colorFilter !== "all" && (item.flag || "none") !== colorFilter) return null;
 
           const sym = item.symbol.toUpperCase();
           const isCur = sym === activeSymbol.toUpperCase();
@@ -694,12 +828,16 @@ export function TradingViewWatchlistSidebar({
               }
             >
               {/* Flag + Mini Logo + Symbol */}
-              <div className="flex items-center gap-1.5 min-w-0 pr-1 font-sans">
+              <div className="flex items-center gap-1.5 min-w-0 pr-1 font-sans relative">
                 <button
                   type="button"
-                  onClick={(e) => { e.stopPropagation(); cycleItemFlag(item.id); }}
+                  data-wl-keep="rowflag"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFlagMenuRowId((cur) => (cur === item.id ? null : item.id));
+                  }}
                   className="shrink-0 cursor-pointer opacity-85 hover:opacity-100"
-                  title="Click to cycle flag color"
+                  title="Pick flag color"
                 >
                   <Bookmark
                     className="w-3 h-3"
@@ -707,6 +845,32 @@ export function TradingViewWatchlistSidebar({
                     stroke={item.flag && item.flag !== "none" ? FLAG_HEX[item.flag] : "var(--text-muted)"}
                   />
                 </button>
+
+                {flagMenuRowId === item.id && (
+                  <div
+                    data-wl-keep="rowflag"
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute left-0 top-5 z-50 rounded-lg border px-1.5 py-1 shadow-xl flex items-center gap-1"
+                    style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+                  >
+                    {FLAG_ORDER.map((fc) => (
+                      <button
+                        key={fc}
+                        type="button"
+                        onClick={() => setItemFlag(item.id, fc)}
+                        className="p-0.5 rounded hover:scale-110 cursor-pointer transition"
+                        title={fc === "none" ? "Clear Flag" : `Set ${fc}`}
+                      >
+                        <Bookmark
+                          className="w-3 h-3"
+                          fill={FLAG_HEX[fc]}
+                          stroke={fc === "none" ? "var(--text-muted)" : FLAG_HEX[fc]}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <span
                   className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center text-[8px] font-bold text-white"
                   style={{ background: avatarColor(sym) }}
