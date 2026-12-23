@@ -1,4 +1,4 @@
-import type { IPODetailPayload } from "@/lib/ipoTypes";
+import type { IPOSummary } from "@/lib/ipoTypes";
 
 export interface AutoGmpFactor {
   label: string;
@@ -26,7 +26,7 @@ export interface AutoGmpEstimate {
   factors: AutoGmpFactor[];
 }
 
-export function computeAutoGmpEstimate(ipo: IPODetailPayload): AutoGmpEstimate {
+export function computeAutoGmpEstimate(ipo: IPOSummary): AutoGmpEstimate {
   const issuePrice = ipo.price_band.final_issue_price || ipo.price_band.high || ipo.price_band.low || 0;
   const lotSize = ipo.price_band.lot_size || 1;
   const minInvestment = issuePrice > 0 ? issuePrice * lotSize : ipo.price_band.min_investment || 0;
