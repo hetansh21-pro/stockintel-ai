@@ -302,29 +302,162 @@ _INDEX_ALIASES: Dict[str, str] = {
 }
 
 _OHLCV_CONFIG: Dict[str, Dict[str, Any]] = {
-    "5m": {"yf_interval": "5m", "default_range": "1mo", "ttl": 60, "intraday": True},
-    "15m": {"yf_interval": "15m", "default_range": "1mo", "ttl": 60, "intraday": True},
-    "1h": {"yf_interval": "60m", "default_range": "6mo", "ttl": 120, "intraday": True},
-    "1d": {"yf_interval": "1d", "default_range": "2y", "ttl": 300, "intraday": False},
-    "1wk": {"yf_interval": "1wk", "default_range": "max", "ttl": 600, "intraday": False},
-    "1mo": {"yf_interval": "1mo", "default_range": "max", "ttl": 900, "intraday": False},
+    "1m": {"yf_interval": "1m", "default_range": "7d", "ttl": 30, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "2m": {"yf_interval": "2m", "default_range": "1mo", "ttl": 45, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "5m": {"yf_interval": "5m", "default_range": "1mo", "ttl": 60, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "15m": {"yf_interval": "15m", "default_range": "1mo", "ttl": 60, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "30m": {"yf_interval": "30m", "default_range": "1mo", "ttl": 90, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "1h": {"yf_interval": "60m", "default_range": "6mo", "ttl": 120, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "1d": {"yf_interval": "1d", "default_range": "2y", "ttl": 300, "intraday": False, "bucket_min": 0, "group_n": 1},
+    "1wk": {"yf_interval": "1wk", "default_range": "max", "ttl": 600, "intraday": False, "bucket_min": 0, "group_n": 1},
+    "1mo": {"yf_interval": "1mo", "default_range": "max", "ttl": 900, "intraday": False, "bucket_min": 0, "group_n": 1},
 }
+
+
+def _resolve_interval_config(interval: str) -> tuple[str, Dict[str, Any]]:
+    raw = (interval or "1d").strip().lower()
+    if raw == "60m":
+        raw = "1h"
+    if raw == "1w":
+        raw = "1wk"
+    if raw in _OHLCV_CONFIG:
+        return raw, _OHLCV_CONFIG[raw]
+
+    m = re.match(r"^(\d+)(m|h|d|wk|w|mo)$", raw)
+    if not m:
+        return "1d", _OHLCV_CONFIG["1d"]
+
+    qty = max(1, int(m.group(1)))
+    unit = m.group(2)
+    if unit == "w":
+        unit = "wk"
+
+    if unit == "m":
+        qty = min(qty, 240)
+        if qty == 60:
+            return "1h", _OHLCV_CONFIG["1h"]
+        if f"{qty}m" in _OHLCV_CONFIG:
+            k = f"{qty}m"
+            return k, _OHLCV_CONFIG[k]
+        if qty % 60 == 0 and qty // 60 <= 24:
+            return f"{qty}m", {"yf_interval": "60m", "default_range": "6mo", "ttl": 120, "intraday": True, "bucket_min": qty, "group_n": 1}
+        if qty % 30 == 0:
+            return f"{qty}m", {"yf_interval": "30m", "default_range": "1mo", "ttl": 90, "intraday": True, "bucket_min": qty, "group_n": 1}
+        if qty % 15 == 0:
+            return f"{qty}m", {"yf_interval": "15m", "default_range": "1mo", "ttl": 60, "intraday": True, "bucket_min": qty, "group_n": 1}
+        if qty % 5 == 0:
+            return f"{qty}m", {"yf_interval": "5m", "default_range": "1mo", "ttl": 60, "intraday": True, "bucket_min": qty, "group_n": 1}
+        if qty % 2 == 0 and qty <= 24:
+            return f"{qty}m", {"yf_interval": "2m", "default_range": "1mo", "ttl": 45, "intraday": True, "bucket_min": qty, "group_n": 1}
+        return f"{qty}m", {"yf_interval": "1m", "default_range": "7d", "ttl": 30, "intraday": True, "bucket_min": qty, "group_n": 1}
+
+    if unit == "h":
+        qty = min(qty, 24)
+        if qty == 1:
+            return "1h", _OHLCV_CONFIG["1h"]
+        return f"{qty}h", {"yf_interval": "60m", "default_range": "6mo", "ttl": 120, "intraday": True, "bucket_min": qty * 60, "group_n": 1}
+
+    if unit == "d":
+        qty = min(qty, 30)
+        if qty == 1:
+            return "1d", _OHLCV_CONFIG["1d"]
+        return f"{qty}d", {"yf_interval": "1d", "default_range": "5y", "ttl": 300, "intraday": False, "bucket_min": 0, "group_n": qty}
+
+    if unit == "wk":
+        qty = min(qty, 12)
+        if qty == 1:
+            return "1wk", _OHLCV_CONFIG["1wk"]
+        return f"{qty}wk", {"yf_interval": "1wk", "default_range": "max", "ttl": 600, "intraday": False, "bucket_min": 0, "group_n": qty}
+
+    # unit == "mo"
+    qty = min(qty, 12)
+    if qty == 1:
+        return "1mo", _OHLCV_CONFIG["1mo"]
+    return f"{qty}mo", {"yf_interval": "1mo", "default_range": "max", "ttl": 900, "intraday": False, "bucket_min": 0, "group_n": qty}
+
+
+def _aggregate_candles(candles: List[Dict[str, Any]], bucket_min: int, group_n: int, is_intraday: bool) -> List[Dict[str, Any]]:
+    """Resamples base OHLCV bars into custom higher timeframes (IST session-aligned for intraday)."""
+    if not candles:
+        return []
+    if is_intraday and bucket_min > 0:
+        out: List[Dict[str, Any]] = []
+        cur_bucket: Optional[int] = None
+        acc: Optional[Dict[str, Any]] = None
+        for bar in candles:
+            t_sec = int(bar["time"])
+            day_start = (t_sec // 86400) * 86400
+            mins_in_day = (t_sec - day_start) // 60
+            # Align to IST market open 09:15 (555 min) when inside normal session
+            if mins_in_day >= 555:
+                offset_mins = mins_in_day - 555
+                b_idx = offset_mins // bucket_min
+                b_start = day_start + (555 + b_idx * bucket_min) * 60
+            else:
+                step_sec = bucket_min * 60
+                b_start = (t_sec // step_sec) * step_sec
+            if cur_bucket != b_start or acc is None:
+                if acc is not None:
+                    out.append(acc)
+                dt_label = datetime.fromtimestamp(b_start - 19800, tz=IST).strftime("%Y-%m-%d %H:%M")
+                cur_bucket = b_start
+                acc = {
+                    "time": b_start,
+                    "date": dt_label,
+                    "open": bar["open"],
+                    "high": bar["high"],
+                    "low": bar["low"],
+                    "close": bar["close"],
+                    "volume": float(bar.get("volume") or 0.0),
+                }
+            else:
+                acc["high"] = max(acc["high"], bar["high"])
+                acc["low"] = min(acc["low"], bar["low"])
+                acc["close"] = bar["close"]
+                acc["volume"] = round(acc["volume"] + float(bar.get("volume") or 0.0), 0)
+        if acc is not None:
+            out.append(acc)
+        return out
+
+    if not is_intraday and group_n > 1:
+        out = []
+        for idx in range(0, len(candles), group_n):
+            chunk = candles[idx : idx + group_n]
+            if not chunk:
+                continue
+            out.append({
+                "time": chunk[0]["time"],
+                "date": chunk[0]["date"],
+                "open": chunk[0]["open"],
+                "high": max(c["high"] for c in chunk),
+                "low": min(c["low"] for c in chunk),
+                "close": chunk[-1]["close"],
+                "volume": round(sum(float(c.get("volume") or 0.0) for c in chunk), 0),
+            })
+        return out
+
+    return candles
 
 
 def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> Dict[str, Any]:
     """
     Returns full TradingView-ready OHLCV candlesticks (`time`, `date`, `open`, `high`, `low`, `close`, `volume`)
-    without destructive downsampling so technical indicators & Bar Replay practice operate on real bars.
+    supporting standard & custom timeframes (`1m`..`240m`, `1h`..`24h`, `1d`..`30d`, `1wk`, `1mo`) so
+    technical indicators & Bar Replay practice operate on real bars.
     """
     sym_raw = symbol.strip().upper()
-    iv = (interval or "1d").strip().lower()
-    if iv not in _OHLCV_CONFIG:
-        iv = "1d"
-    cfg = _OHLCV_CONFIG[iv]
+    iv, cfg = _resolve_interval_config(interval)
     rk = (range_key or cfg["default_range"]).strip().lower()
-    valid_ranges = {"5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"}
+    valid_ranges = {"5d", "7d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"}
     if rk not in valid_ranges:
         rk = cfg["default_range"]
+    # Respect Yahoo range caps per base resolution so custom smaller intervals don't fail
+    if cfg["yf_interval"] == "1m" and rk not in {"5d", "7d"}:
+        rk = "7d"
+    elif cfg["yf_interval"] in {"2m", "5m", "15m", "30m"} and rk not in {"5d", "7d", "1mo"}:
+        rk = "1mo"
+    elif cfg["yf_interval"] == "60m" and rk in {"2y", "5y", "10y", "max"}:
+        rk = "1y"
 
     cache_key = f"ohlcv:{sym_raw}:{iv}:{rk}"
     cached = cache.get(cache_key)
@@ -410,7 +543,7 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                         })
 
                     if len(parsed) >= 5:
-                        candles = parsed[-1000:]
+                        candles = parsed
                         used_source = f"Yahoo Finance ({ticker})"
                         break
                 except Exception:
@@ -456,7 +589,7 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                     except Exception:
                         continue
                 if len(parsed_yf) >= 5:
-                    candles = parsed_yf[-1000:]
+                    candles = parsed_yf
                     used_source = f"Yahoo Finance ({ticker})"
                     break
         except Exception:
@@ -487,6 +620,16 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                 })
                 prev_c = c_val
             used_source = scr["source"]
+
+    if candles and (cfg.get("bucket_min", 0) > 0 or cfg.get("group_n", 1) > 1):
+        candles = _aggregate_candles(
+            candles,
+            bucket_min=int(cfg.get("bucket_min", 0)),
+            group_n=int(cfg.get("group_n", 1)),
+            is_intraday=is_intraday,
+        )
+    if candles:
+        candles = candles[-1200:]
 
     latest = candles[-1] if candles else None
     prev = candles[-2] if len(candles) >= 2 else latest

@@ -122,6 +122,7 @@ const QUICK_SYMBOLS = [
 ];
 
 const TIMEFRAMES: { id: string; label: string; range: string }[] = [
+  { id: "1m", label: "1m", range: "7d" },
   { id: "5m", label: "5m", range: "1mo" },
   { id: "15m", label: "15m", range: "1mo" },
   { id: "1h", label: "1H", range: "6mo" },
@@ -129,6 +130,72 @@ const TIMEFRAMES: { id: string; label: string; range: string }[] = [
   { id: "1wk", label: "1W", range: "max" },
   { id: "1mo", label: "1M", range: "max" },
 ];
+
+const TIMEFRAME_GROUPS: { title: string; items: { id: string; label: string }[] }[] = [
+  {
+    title: "Minutes",
+    items: [
+      { id: "1m", label: "1m" },
+      { id: "2m", label: "2m" },
+      { id: "3m", label: "3m" },
+      { id: "5m", label: "5m" },
+      { id: "10m", label: "10m" },
+      { id: "15m", label: "15m" },
+      { id: "20m", label: "20m" },
+      { id: "30m", label: "30m" },
+      { id: "45m", label: "45m" },
+    ],
+  },
+  {
+    title: "Hours",
+    items: [
+      { id: "1h", label: "1H" },
+      { id: "2h", label: "2H" },
+      { id: "3h", label: "3H" },
+      { id: "4h", label: "4H" },
+    ],
+  },
+  {
+    title: "Days, Weeks & Months",
+    items: [
+      { id: "1d", label: "1D" },
+      { id: "2d", label: "2D" },
+      { id: "3d", label: "3D" },
+      { id: "1wk", label: "1W" },
+      { id: "1mo", label: "1M" },
+    ],
+  },
+];
+
+function isValidTimeframe(tf: string): boolean {
+  return /^\d+(m|h|d|wk|mo)$/i.test((tf || "").trim());
+}
+
+function formatTimeframeLabel(tf: string): string {
+  const clean = (tf || "1d").trim().toLowerCase();
+  if (clean.endsWith("wk")) return clean.replace(/wk$/, "W");
+  if (clean.endsWith("mo")) return clean.replace(/mo$/, "M");
+  if (clean.endsWith("d")) return clean.replace(/d$/, "D");
+  if (clean.endsWith("h")) return clean.replace(/h$/, "H");
+  return clean;
+}
+
+function getTimeframeRange(tf: string): string {
+  const clean = (tf || "1d").trim().toLowerCase();
+  const preset = TIMEFRAMES.find((t) => t.id === clean);
+  if (preset) return preset.range;
+  const m = clean.match(/^(\d+)(m|h|d|wk|mo)$/);
+  if (!m) return "2y";
+  const qty = Number(m[1]);
+  const unit = m[2];
+  if (unit === "m") {
+    if (qty === 1 || (qty % 5 !== 0 && (qty % 2 !== 0 || qty > 24))) return "7d";
+    return qty >= 60 ? "6mo" : "1mo";
+  }
+  if (unit === "h") return "6mo";
+  if (unit === "d") return qty === 1 ? "2y" : "5y";
+  return "max";
+}
 
 const BOTTOM_RANGES: { label: string; barsBack: number; preferredTf?: string }[] = [
   { label: "1D", barsBack: 75, preferredTf: "5m" },
@@ -154,6 +221,7 @@ const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const TRADES_STORAGE_KEY = "stockintel_replay_trades_v1";
 const CASH_STORAGE_KEY = "stockintel_replay_cash_v1";
 const CHART_STATE_KEY = "stockintel_chart_state_v1";
+const CUSTOM_TFS_STORAGE_KEY = "stockintel_custom_tfs_v1";
 const DRAWINGS_STORAGE_PREFIX = "stockintel_chart_drawings_v1";
 
 /**
@@ -393,6 +461,10 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [symbolSearchOpen, setSymbolSearchOpen] = useState(false);
   const [symbolQuery, setSymbolQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [showTfMenu, setShowTfMenu] = useState(false);
+  const [customTfNum, setCustomTfNum] = useState("10");
+  const [customTfUnit, setCustomTfUnit] = useState<"m" | "h" | "d" | "wk" | "mo">("m");
+  const [customTfs, setCustomTfs] = useState<string[]>([]);
   const [showIndMenu, setShowIndMenu] = useState(false);
   const [showStyleMenu, setShowStyleMenu] = useState(false);
   const [tradeDrawerOpen, setTradeDrawerOpen] = useState(false);
@@ -446,8 +518,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     changePct: number;
     flash: "up" | "down" | null;
   } | null>(null);
-  const shouldFitRef = useRef<boolean>(true);
+  const shouldFitRef = useRef<boolean>(false);
   const savedRangeRef = useRef<any>(null);
+  const dataKeyRef = useRef<string>("");
 
   // Chart & Series Refs
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -489,11 +562,58 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     syncListenersRef.current.forEach((cb) => cb());
   }, []);
 
+  const selectChartSymbol = useCallback((nextSymRaw: string, nextLabel?: string) => {
+    const cleanSym = (nextSymRaw || "").trim().toUpperCase();
+    if (!cleanSym) return;
+    setSymbolSearchOpen(false);
+    setSymbolQuery("");
+    setShowTfMenu(false);
+    setShowIndMenu(false);
+    setShowStyleMenu(false);
+    setSymbol(cleanSym);
+    setSymbolName((nextLabel || cleanSym).trim());
+  }, []);
+
+  const selectTimeframe = useCallback((tfRaw: string) => {
+    const clean = (tfRaw || "").trim().toLowerCase();
+    if (!isValidTimeframe(clean)) return;
+    setIntervalKey(clean);
+    setShowTfMenu(false);
+  }, []);
+
+  const applyCustomTimeframe = useCallback(() => {
+    const n = Math.max(1, Math.min(240, Math.floor(Number(customTfNum) || 0)));
+    if (!n) return;
+    const tf = `${n}${customTfUnit}`.toLowerCase();
+    if (!isValidTimeframe(tf)) return;
+    const isBuiltIn = TIMEFRAME_GROUPS.some((g) => g.items.some((i) => i.id === tf));
+    if (!isBuiltIn) {
+      setCustomTfs((prev) => {
+        const next = [tf, ...prev.filter((x) => x !== tf)].slice(0, 8);
+        try {
+          localStorage.setItem(CUSTOM_TFS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+    setIntervalKey(tf);
+    setShowTfMenu(false);
+  }, [customTfNum, customTfUnit]);
+
   useEffect(() => {
     let saved: any = null;
     try {
       const raw = localStorage.getItem(CHART_STATE_KEY);
       if (raw) saved = JSON.parse(raw);
+    } catch {}
+    try {
+      const rawCustom = localStorage.getItem(CUSTOM_TFS_STORAGE_KEY);
+      if (rawCustom) {
+        const parsed = JSON.parse(rawCustom);
+        if (Array.isArray(parsed)) {
+          setCustomTfs(parsed.filter((t) => typeof t === "string" && isValidTimeframe(t)));
+        }
+      }
     } catch {}
 
     const urlSym = (initialSymbol || "").trim().toUpperCase();
@@ -505,8 +625,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     setSymbol(nextSym);
     setSymbolName(nextName);
-    if (saved?.interval && TIMEFRAMES.some((t) => t.id === saved.interval)) {
-      setIntervalKey(saved.interval);
+    if (saved?.interval && isValidTimeframe(saved.interval)) {
+      setIntervalKey(String(saved.interval).toLowerCase());
     }
     if (saved?.chartStyle && ["candles", "heikin_ashi", "bars", "area"].includes(saved.chartStyle)) {
       setChartStyle(saved.chartStyle);
@@ -608,20 +728,28 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   useEffect(() => {
     if (!hydrated || !symbol) return;
     let active = true;
-    const tfCfg = TIMEFRAMES.find((t) => t.id === interval) || TIMEFRAMES[3];
-    shouldFitRef.current = true;
+    const reqKey = `${symbol}::${interval}`;
+    const tfRange = getTimeframeRange(interval);
+    dataKeyRef.current = "";
+    shouldFitRef.current = false;
     savedRangeRef.current = null;
+    setAllCandles([]);
+    setDataSource("");
     setLiveTick(null);
+    setHoverBar(null);
     setLoading(true);
     setLoadError("");
     setIsPlaying(false);
     setReplayActive(false);
     setSelectingCut(false);
 
-    apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${interval}&range=${tfCfg.range}`)
+    apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}`)
       .then((res) => {
         if (!active) return;
-        const bars: OhlcvCandle[] = res?.candles || [];
+        const bars: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
+        dataKeyRef.current = reqKey;
+        savedRangeRef.current = null;
+        shouldFitRef.current = true;
         setAllCandles(bars);
         setDataSource(res?.source || "");
         if (bars.length > 0) {
@@ -630,11 +758,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           setReplayIdx(bars.length - 1);
           setHoverBar(null);
         } else {
-          setLoadError(`No candlestick bars returned for ${symbol} (${interval}).`);
+          setLoadError(`No candlestick bars returned for ${symbol} (${formatTimeframeLabel(interval)}).`);
         }
       })
       .catch((err) => {
         if (!active) return;
+        dataKeyRef.current = "";
         setAllCandles([]);
         setLoadError(err?.message || "Failed to load chart candles.");
       })
@@ -728,7 +857,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     const textCol = isDark ? "#b2b5be" : "#131722";
     const gridCol = isDark ? "rgba(148,163,184,0.07)" : "#f0f3fa";
     const borderCol = isDark ? "#242836" : "#e0e3eb";
-    const isIntraday = interval === "5m" || interval === "15m" || interval === "1h";
+    const isIntraday = /^\d+(m|h)$/i.test(interval);
 
     const chart = createChart(el, {
       width: el.clientWidth,
@@ -955,23 +1084,48 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     if (!mainS || !volS) return;
 
     if (displayCandles.length === 0) {
-      mainS.setData([]);
-      volS.setData([]);
+      try {
+        mainS.setData([]);
+        volS.setData([]);
+        ema9Ref.current?.setData([]);
+        ema20Ref.current?.setData([]);
+        sma50Ref.current?.setData([]);
+        sma200Ref.current?.setData([]);
+        bbUpperRef.current?.setData([]);
+        bbLowerRef.current?.setData([]);
+        vwapRef.current?.setData([]);
+        supertrendRef.current?.setData([]);
+        rsiSeriesRef.current?.setData([]);
+        rsi70Ref.current?.setData([]);
+        rsi30Ref.current?.setData([]);
+        macdLineRef.current?.setData([]);
+        macdSigRef.current?.setData([]);
+        macdHistRef.current?.setData([]);
+        markersApiRef.current?.setMarkers([]);
+        for (const pl of priceLinesRef.current) {
+          try { mainS.removePriceLine(pl); } catch {}
+        }
+        priceLinesRef.current = [];
+      } catch {}
       return;
     }
 
-    if (chartStyle === "area") {
-      mainS.setData(displayCandles.map((c) => ({ time: c.time, value: c.close })) as any);
-    } else {
-      mainS.setData(
-        displayCandles.map((c) => ({
-          time: c.time,
-          open: c.open,
-          high: c.high,
-          low: c.low,
-          close: c.close,
-        })) as any
-      );
+    try {
+      if (chartStyle === "area") {
+        mainS.setData(displayCandles.map((c) => ({ time: c.time, value: c.close })) as any);
+      } else {
+        mainS.setData(
+          displayCandles.map((c) => ({
+            time: c.time,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+          })) as any
+        );
+      }
+    } catch {
+      return;
     }
 
     volS.setData(
@@ -1158,7 +1312,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     if (shouldFitRef.current) {
       shouldFitRef.current = false;
       try {
+        chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
         chartRef.current?.timeScale().fitContent();
+        requestAnimationFrame(() => {
+          try {
+            chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
+            chartRef.current?.timeScale().fitContent();
+            notifyOverlaySync();
+          } catch {}
+        });
       } catch {}
     } else if (savedRangeRef.current) {
       try {
@@ -1192,21 +1354,31 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
   // Second-by-second live price streaming in Live Mode (updates last candle in-place with zero redraw/blanking!)
   useEffect(() => {
-    if (!hydrated || replayActive || !liveFeedOn || !symbol || allCandles.length === 0) return;
+    const expectedKey = `${symbol}::${interval}`;
+    if (
+      !hydrated ||
+      replayActive ||
+      !liveFeedOn ||
+      !symbol ||
+      allCandles.length === 0 ||
+      dataKeyRef.current !== expectedKey
+    ) {
+      return;
+    }
     let cancelled = false;
     let inFlight = false;
 
     const pollLiveTick = async () => {
-      if (cancelled || inFlight) return;
+      if (cancelled || inFlight || dataKeyRef.current !== expectedKey) return;
       inFlight = true;
       try {
         const res = await fetch(`${getApiBase()}/api/stocks/${encodeURIComponent(symbol)}/live-tick`, {
           cache: "no-store",
         });
-        if (!res.ok || cancelled) return;
+        if (!res.ok || cancelled || dataKeyRef.current !== expectedKey) return;
         const d = await res.json();
         const price = Number(d?.price);
-        if (!price || Number.isNaN(price) || cancelled) return;
+        if (!price || Number.isNaN(price) || cancelled || dataKeyRef.current !== expectedKey) return;
 
         setLiveTick((prev) => {
           const prevP = prev?.price ?? allCandles[allCandles.length - 1]?.close ?? price;
@@ -1224,19 +1396,21 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         });
 
         const mainS = mainSeriesRef.current;
-        const rawLast = allCandles[allCandles.length - 1];
+        const rawLast = displayCandles[displayCandles.length - 1] || allCandles[allCandles.length - 1];
         if (mainS && rawLast) {
-          if (chartStyle === "area") {
-            mainS.update({ time: rawLast.time, value: price } as any);
-          } else {
-            mainS.update({
-              time: rawLast.time,
-              open: rawLast.open,
-              high: Math.max(rawLast.high, price),
-              low: Math.min(rawLast.low, price),
-              close: price,
-            } as any);
-          }
+          try {
+            if (chartStyle === "area") {
+              mainS.update({ time: rawLast.time, value: price } as any);
+            } else {
+              mainS.update({
+                time: rawLast.time,
+                open: rawLast.open,
+                high: Math.max(rawLast.high, price),
+                low: Math.min(rawLast.low, price),
+                close: price,
+              } as any);
+            }
+          } catch {}
         }
       } catch {
         // Ignore transient network blips silently during live polling
@@ -1251,7 +1425,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       cancelled = true;
       clearInterval(id);
     };
-  }, [hydrated, replayActive, liveFeedOn, symbol, allCandles, chartStyle]);
+  }, [hydrated, replayActive, liveFeedOn, symbol, interval, allCandles, displayCandles, chartStyle]);
 
   // Evaluate Stop-Loss / Target hits during Replay
   const evaluateCandleOnOpenTrades = useCallback(
@@ -1518,7 +1692,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           <div className="relative">
             <button
               type="button"
-              onClick={() => { setSymbolSearchOpen((o) => !o); setShowIndMenu(false); setShowStyleMenu(false); }}
+              onClick={() => { setSymbolSearchOpen((o) => !o); setShowTfMenu(false); setShowIndMenu(false); setShowStyleMenu(false); }}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold hover:opacity-85 cursor-pointer"
               style={{ background: "var(--bg-elevated)" }}
             >
@@ -1529,23 +1703,44 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
           <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
 
-          {/* Timeframes */}
-          <div className="flex items-center">
+          {/* Timeframes + Custom Timeframe Selector */}
+          <div className="flex items-center gap-0.5">
             {TIMEFRAMES.map((tf) => (
               <button
                 key={tf.id}
                 type="button"
-                onClick={() => setIntervalKey(tf.id)}
+                onClick={() => selectTimeframe(tf.id)}
                 className="px-2 py-1 rounded text-xs font-semibold cursor-pointer transition"
                 style={
                   interval === tf.id
-                    ? { color: "#2962ff", background: "rgba(41,98,255,0.1)" }
+                    ? { color: "#2962ff", background: "rgba(41,98,255,0.12)" }
                     : { color: "var(--text-secondary)" }
                 }
               >
                 {tf.label}
               </button>
             ))}
+            {!TIMEFRAMES.some((t) => t.id === interval) && (
+              <span
+                className="px-2 py-1 rounded text-xs font-bold"
+                style={{ color: "#2962ff", background: "rgba(41,98,255,0.14)" }}
+              >
+                {formatTimeframeLabel(interval)}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => { setShowTfMenu((o) => !o); setShowStyleMenu(false); setShowIndMenu(false); setSymbolSearchOpen(false); }}
+              className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer"
+              style={
+                showTfMenu
+                  ? { color: "#2962ff", background: "rgba(41,98,255,0.12)" }
+                  : { color: "var(--text-secondary)" }
+              }
+              title="All Timeframes & Custom Minutes/Hours"
+            >
+              <ChevronDown className="w-3.5 h-3.5" />
+            </button>
           </div>
 
           <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
@@ -1554,7 +1749,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           <div className="relative">
             <button
               type="button"
-              onClick={() => { setShowStyleMenu((o) => !o); setShowIndMenu(false); setSymbolSearchOpen(false); }}
+              onClick={() => { setShowStyleMenu((o) => !o); setShowTfMenu(false); setShowIndMenu(false); setSymbolSearchOpen(false); }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium hover:opacity-85 cursor-pointer"
               style={{ color: "var(--text-secondary)" }}
             >
@@ -1566,7 +1761,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           {/* Indicators */}
           <button
             type="button"
-            onClick={() => { setShowIndMenu((o) => !o); setShowStyleMenu(false); setSymbolSearchOpen(false); }}
+            onClick={() => { setShowIndMenu((o) => !o); setShowTfMenu(false); setShowStyleMenu(false); setSymbolSearchOpen(false); }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
             style={{ color: "var(--text-primary)" }}
           >
@@ -1737,10 +1932,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 onChange={(e) => setSymbolQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && symbolQuery.trim()) {
-                    const s = symbolQuery.trim().toUpperCase();
-                    setSymbol(s);
-                    setSymbolName(s);
-                    setSymbolSearchOpen(false);
+                    const qClean = symbolQuery.trim().toUpperCase();
+                    const exact = searchResults.find((r) => String(r.symbol || "").toUpperCase() === qClean);
+                    const picked = exact || (searchResults.length > 0 ? searchResults[0] : null);
+                    if (picked?.symbol) {
+                      selectChartSymbol(picked.symbol, picked.short_name || picked.symbol);
+                    } else {
+                      selectChartSymbol(qClean, qClean);
+                    }
                   }
                 }}
                 placeholder="Search any NSE / BSE symbol or Index (VEDL, TCS, NIFTY50)..."
@@ -1755,11 +1954,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 <button
                   key={q.sym}
                   type="button"
-                  onClick={() => {
-                    setSymbol(q.sym);
-                    setSymbolName(q.label);
-                    setSymbolSearchOpen(false);
-                  }}
+                  onClick={() => selectChartSymbol(q.sym, q.label)}
                   className="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
                   style={
                     symbol === q.sym
@@ -1776,11 +1971,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 <button
                   key={s.symbol}
                   type="button"
-                  onClick={() => {
-                    setSymbol(s.symbol);
-                    setSymbolName(s.short_name || s.symbol);
-                    setSymbolSearchOpen(false);
-                  }}
+                  onClick={() => selectChartSymbol(s.symbol, s.short_name || s.symbol)}
                   className="w-full py-2 px-2 flex items-center justify-between text-left hover:opacity-80 cursor-pointer text-xs"
                 >
                   <div>
@@ -1790,6 +1981,127 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{s.exchange}</span>
                 </button>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showTfMenu && (
+        <div
+          className="fixed top-12 left-24 z-50 w-72 sm:w-80 rounded-xl border p-3 shadow-2xl space-y-3 text-xs"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+        >
+          <div className="flex items-center justify-between font-bold pb-1.5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+            <span>Select Timeframe</span>
+            <button type="button" onClick={() => setShowTfMenu(false)} className="text-indigo-500 cursor-pointer">
+              Close
+            </button>
+          </div>
+
+          {TIMEFRAME_GROUPS.map((grp) => (
+            <div key={grp.title} className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                {grp.title}
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {grp.items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectTimeframe(item.id)}
+                    className="py-1.5 rounded text-center font-semibold cursor-pointer transition"
+                    style={
+                      interval === item.id
+                        ? { background: "#2962ff", color: "#fff" }
+                        : { background: "var(--bg-elevated)", color: "var(--text-secondary)" }
+                    }
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+
+          {customTfs.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                Saved Custom
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {customTfs.map((ctf) => (
+                  <div
+                    key={ctf}
+                    className="inline-flex items-center rounded overflow-hidden"
+                    style={
+                      interval === ctf
+                        ? { background: "#2962ff", color: "#fff" }
+                        : { background: "var(--bg-elevated)", color: "var(--text-secondary)" }
+                    }
+                  >
+                    <button
+                      type="button"
+                      onClick={() => selectTimeframe(ctf)}
+                      className="px-2 py-1 font-semibold cursor-pointer"
+                    >
+                      {formatTimeframeLabel(ctf)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = customTfs.filter((x) => x !== ctf);
+                        setCustomTfs(next);
+                        try {
+                          localStorage.setItem(CUSTOM_TFS_STORAGE_KEY, JSON.stringify(next));
+                        } catch {}
+                      }}
+                      className="px-1.5 py-1 opacity-75 hover:opacity-100 cursor-pointer"
+                      title="Remove"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-2 border-t space-y-1.5" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Custom Timeframe
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={1}
+                max={240}
+                value={customTfNum}
+                onChange={(e) => setCustomTfNum(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applyCustomTimeframe();
+                }}
+                className="w-16 px-2 py-1 rounded border bg-transparent text-xs font-mono-num"
+                style={{ borderColor: "var(--border-strong)" }}
+              />
+              <select
+                value={customTfUnit}
+                onChange={(e) => setCustomTfUnit(e.target.value as any)}
+                className="flex-1 px-2 py-1 rounded border bg-transparent text-xs font-medium"
+                style={{ borderColor: "var(--border-strong)", background: "var(--bg-card)" }}
+              >
+                <option value="m">Minutes</option>
+                <option value="h">Hours</option>
+                <option value="d">Days</option>
+                <option value="wk">Weeks</option>
+                <option value="mo">Months</option>
+              </select>
+              <button
+                type="button"
+                onClick={applyCustomTimeframe}
+                className="px-3 py-1 rounded bg-blue-600 text-white font-bold cursor-pointer hover:opacity-90"
+              >
+                Apply
+              </button>
             </div>
           </div>
         </div>
