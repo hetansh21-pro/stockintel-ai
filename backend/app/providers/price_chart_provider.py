@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -10,6 +11,7 @@ from bs4 import BeautifulSoup
 from app.core.cache import cache
 
 IST = timezone(timedelta(hours=5, minutes=30))
+_RAW_YAHOO_COOLDOWN_UNTIL = 0.0
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9",
@@ -342,74 +344,79 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
     used_source = "Unavailable"
     is_intraday = bool(cfg["intraday"])
 
-    for ticker in candidates:
-        for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
-            try:
-                r = httpx.get(
-                    f"https://{host}/v8/finance/chart/{ticker}",
-                    params={"range": rk, "interval": cfg["yf_interval"]},
-                    headers={"User-Agent": _HEADERS["User-Agent"]},
-                    timeout=7.0,
-                )
-                if r.status_code != 200:
-                    continue
-                res_list = (r.json().get("chart") or {}).get("result") or []
-                if not res_list:
-                    continue
-                res = res_list[0]
-                timestamps = res.get("timestamp") or []
-                quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
-                opens = quote.get("open") or []
-                highs = quote.get("high") or []
-                lows = quote.get("low") or []
-                closes = quote.get("close") or []
-                vols = quote.get("volume") or []
-
-                seen_keys = set()
-                parsed: List[Dict[str, Any]] = []
-                for i, ts in enumerate(timestamps):
-                    c_raw = closes[i] if i < len(closes) else None
-                    if c_raw is None:
+    global _RAW_YAHOO_COOLDOWN_UNTIL
+    if time.monotonic() >= _RAW_YAHOO_COOLDOWN_UNTIL:
+        for ticker in candidates:
+            for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+                try:
+                    r = httpx.get(
+                        f"https://{host}/v8/finance/chart/{ticker}",
+                        params={"range": rk, "interval": cfg["yf_interval"]},
+                        headers={"User-Agent": _HEADERS["User-Agent"]},
+                        timeout=7.0,
+                    )
+                    if r.status_code == 429:
+                        _RAW_YAHOO_COOLDOWN_UNTIL = time.monotonic() + 300.0
+                        break
+                    if r.status_code != 200:
                         continue
-                    try:
-                        c_val = round(float(c_raw), 2)
-                        if c_val <= 0:
+                    res_list = (r.json().get("chart") or {}).get("result") or []
+                    if not res_list:
+                        continue
+                    res = res_list[0]
+                    timestamps = res.get("timestamp") or []
+                    quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+                    opens = quote.get("open") or []
+                    highs = quote.get("high") or []
+                    lows = quote.get("low") or []
+                    closes = quote.get("close") or []
+                    vols = quote.get("volume") or []
+
+                    seen_keys = set()
+                    parsed: List[Dict[str, Any]] = []
+                    for i, ts in enumerate(timestamps):
+                        c_raw = closes[i] if i < len(closes) else None
+                        if c_raw is None:
                             continue
-                        o_val = round(float(opens[i]), 2) if (i < len(opens) and opens[i] is not None) else c_val
-                        h_val = round(float(highs[i]), 2) if (i < len(highs) and highs[i] is not None) else max(o_val, c_val)
-                        l_val = round(float(lows[i]), 2) if (i < len(lows) and lows[i] is not None) else min(o_val, c_val)
-                        h_val = max(h_val, o_val, c_val)
-                        l_val = min(l_val, o_val, c_val)
-                        v_raw = vols[i] if i < len(vols) else None
-                        v_val = max(0.0, round(float(v_raw), 0)) if v_raw is not None else 0.0
-                    except Exception:
-                        continue
+                        try:
+                            c_val = round(float(c_raw), 2)
+                            if c_val <= 0:
+                                continue
+                            o_val = round(float(opens[i]), 2) if (i < len(opens) and opens[i] is not None) else c_val
+                            h_val = round(float(highs[i]), 2) if (i < len(highs) and highs[i] is not None) else max(o_val, c_val)
+                            l_val = round(float(lows[i]), 2) if (i < len(lows) and lows[i] is not None) else min(o_val, c_val)
+                            h_val = max(h_val, o_val, c_val)
+                            l_val = min(l_val, o_val, c_val)
+                            v_raw = vols[i] if i < len(vols) else None
+                            v_val = max(0.0, round(float(v_raw), 0)) if v_raw is not None else 0.0
+                        except Exception:
+                            continue
 
-                    dt_ist = datetime.fromtimestamp(ts, tz=IST)
-                    # lightweight-charts: intraday uses IST-shifted Unix seconds so axis shows 09:15..15:30 IST cleanly;
-                    # daily+ uses YYYY-MM-DD business day strings (no weekend/DST shifts).
-                    t_val: Any = (int(ts) + 19800) if is_intraday else dt_ist.strftime("%Y-%m-%d")
-                    if t_val in seen_keys:
-                        continue
-                    seen_keys.add(t_val)
-                    parsed.append({
-                        "time": t_val,
-                        "date": dt_ist.strftime("%Y-%m-%d %H:%M") if is_intraday else dt_ist.strftime("%Y-%m-%d"),
-                        "open": o_val,
-                        "high": h_val,
-                        "low": l_val,
-                        "close": c_val,
-                        "volume": v_val,
-                    })
+                        dt_ist = datetime.fromtimestamp(ts, tz=IST)
+                        # lightweight-charts: intraday uses IST-shifted Unix seconds so axis shows 09:15..15:30 IST cleanly;
+                        # daily+ uses YYYY-MM-DD business day strings (no weekend/DST shifts).
+                        t_val: Any = (int(ts) + 19800) if is_intraday else dt_ist.strftime("%Y-%m-%d")
+                        if t_val in seen_keys:
+                            continue
+                        seen_keys.add(t_val)
+                        parsed.append({
+                            "time": t_val,
+                            "date": dt_ist.strftime("%Y-%m-%d %H:%M") if is_intraday else dt_ist.strftime("%Y-%m-%d"),
+                            "open": o_val,
+                            "high": h_val,
+                            "low": l_val,
+                            "close": c_val,
+                            "volume": v_val,
+                        })
 
-                if len(parsed) >= 5:
-                    candles = parsed[-1000:]
-                    used_source = f"Yahoo Finance ({ticker})"
-                    break
-            except Exception:
-                continue
-        if candles:
-            break
+                    if len(parsed) >= 5:
+                        candles = parsed[-1000:]
+                        used_source = f"Yahoo Finance ({ticker})"
+                        break
+                except Exception:
+                    continue
+            if candles or time.monotonic() < _RAW_YAHOO_COOLDOWN_UNTIL:
+                break
 
     # Layer 2: yfinance (curl_cffi impersonation) if raw chart HTTP throttled
     if not candles:
@@ -503,3 +510,119 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
     if candles:
         cache.set(cache_key, out, ttl_seconds=cfg["ttl"])
     return out
+
+
+def get_live_price_tick(symbol: str) -> Dict[str, Any]:
+    """
+    Lightweight live price tick for second-by-second chart updates in Live Mode.
+    Short 1s cache avoids duplicate bursts while keeping live market ticks moving smoothly.
+    """
+    sym_raw = symbol.strip().upper()
+    cache_key = f"live_tick:{sym_raw}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    mapped = _INDEX_ALIASES.get(sym_raw)
+    if mapped:
+        candidates = [mapped]
+    elif sym_raw.startswith("^") or "." in sym_raw:
+        candidates = [sym_raw]
+    else:
+        clean = sym_raw.replace(".NS", "").replace(".BO", "")
+        candidates = [f"{clean}.NS", f"{clean}.BO"]
+
+    global _RAW_YAHOO_COOLDOWN_UNTIL
+    if time.monotonic() >= _RAW_YAHOO_COOLDOWN_UNTIL:
+        for ticker in candidates:
+            for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+                try:
+                    r = httpx.get(
+                        f"https://{host}/v8/finance/chart/{ticker}",
+                        params={"range": "1d", "interval": "1m"},
+                        headers={"User-Agent": _HEADERS["User-Agent"]},
+                        timeout=3.0,
+                    )
+                    if r.status_code == 429:
+                        _RAW_YAHOO_COOLDOWN_UNTIL = time.monotonic() + 300.0
+                        break
+                    if r.status_code != 200:
+                        continue
+                    res_list = (r.json().get("chart") or {}).get("result") or []
+                    if not res_list:
+                        continue
+                    res = res_list[0]
+                    meta = res.get("meta") or {}
+                    quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+                    closes = [float(x) for x in (quote.get("close") or []) if x is not None]
+                    highs = [float(x) for x in (quote.get("high") or []) if x is not None]
+                    lows = [float(x) for x in (quote.get("low") or []) if x is not None]
+                    opens = [float(x) for x in (quote.get("open") or []) if x is not None]
+                    vols = [float(x) for x in (quote.get("volume") or []) if x is not None]
+
+                    price = meta.get("regularMarketPrice") or (closes[-1] if closes else None)
+                    if not price or float(price) <= 0:
+                        continue
+                    p_val = round(float(price), 2)
+                    prev_close = meta.get("chartPreviousClose") or meta.get("previousClose") or p_val
+                    prev_val = round(float(prev_close), 2)
+                    chg = round(p_val - prev_val, 2)
+                    chg_pct = round((chg / prev_val) * 100.0, 2) if prev_val > 0 else 0.0
+                    day_high = round(float(meta.get("regularMarketDayHigh") or (max(highs) if highs else p_val)), 2)
+                    day_low = round(float(meta.get("regularMarketDayLow") or (min(lows) if lows else p_val)), 2)
+                    day_open = round(float(opens[0]) if opens else p_val, 2)
+                    day_vol = round(float(meta.get("regularMarketVolume") or sum(vols)), 0)
+
+                    out = {
+                        "symbol": sym_raw,
+                        "price": p_val,
+                        "open": day_open,
+                        "high": max(day_high, p_val),
+                        "low": min(day_low, p_val),
+                        "prev_close": prev_val,
+                        "volume": day_vol,
+                        "change": chg,
+                        "change_pct": chg_pct,
+                        "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
+                        "source": f"Yahoo Live ({ticker})",
+                    }
+                    cache.set(cache_key, out, ttl_seconds=1)
+                    return out
+                except Exception:
+                    continue
+            if time.monotonic() < _RAW_YAHOO_COOLDOWN_UNTIL:
+                break
+
+    # Layer 2 fast fallback via yfinance fast_info
+    try:
+        import yfinance as yf  # type: ignore
+
+        for ticker in candidates:
+            fi = getattr(yf.Ticker(ticker), "fast_info", None)
+            if not fi:
+                continue
+            lp = fi.get("lastPrice") or fi.get("regularMarketPrice")
+            if lp and float(lp) > 0:
+                p_val = round(float(lp), 2)
+                prev_val = round(float(fi.get("previousClose") or p_val), 2)
+                chg = round(p_val - prev_val, 2)
+                chg_pct = round((chg / prev_val) * 100.0, 2) if prev_val > 0 else 0.0
+                out = {
+                    "symbol": sym_raw,
+                    "price": p_val,
+                    "open": round(float(fi.get("open") or p_val), 2),
+                    "high": round(float(fi.get("dayHigh") or p_val), 2),
+                    "low": round(float(fi.get("dayLow") or p_val), 2),
+                    "prev_close": prev_val,
+                    "volume": round(float(fi.get("lastVolume") or 0), 0),
+                    "change": chg,
+                    "change_pct": chg_pct,
+                    "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
+                    "source": f"Yahoo Live ({ticker})",
+                }
+                cache.set(cache_key, out, ttl_seconds=1)
+                return out
+    except Exception:
+        pass
+
+    return {"symbol": sym_raw, "price": None, "source": "Unavailable"}

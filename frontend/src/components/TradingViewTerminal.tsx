@@ -56,7 +56,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { apiFetch, formatINR } from "@/lib/api";
+import { apiFetch, formatINR, getApiBase } from "@/lib/api";
 import {
   OhlcvCandle,
   calcATR,
@@ -431,9 +431,23 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [trades, setTrades] = useState<PaperTrade[]>([]);
   const [practiceMsg, setPracticeMsg] = useState("");
 
-  // Live Crosshair Readout & Clock
+  // Live Crosshair Readout, Live Streaming & Clock
   const [hoverBar, setHoverBar] = useState<OhlcvCandle | null>(null);
   const [clockStr, setClockStr] = useState("");
+  const [chartEpoch, setChartEpoch] = useState(0);
+  const [liveFeedOn, setLiveFeedOn] = useState(true);
+  const [liveTick, setLiveTick] = useState<{
+    price: number;
+    open: number;
+    high: number;
+    low: number;
+    volume: number;
+    change: number;
+    changePct: number;
+    flash: "up" | "down" | null;
+  } | null>(null);
+  const shouldFitRef = useRef<boolean>(true);
+  const savedRangeRef = useRef<any>(null);
 
   // Chart & Series Refs
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -595,6 +609,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     if (!hydrated || !symbol) return;
     let active = true;
     const tfCfg = TIMEFRAMES.find((t) => t.id === interval) || TIMEFRAMES[3];
+    shouldFitRef.current = true;
+    savedRangeRef.current = null;
+    setLiveTick(null);
     setLoading(true);
     setLoadError("");
     setIsPlaying(false);
@@ -642,7 +659,20 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     return visibleCandles;
   }, [visibleCandles, chartStyle]);
 
-  const currentCandle = visibleCandles[visibleCandles.length - 1] || null;
+  const currentCandleRaw = visibleCandles[visibleCandles.length - 1] || null;
+  const currentCandle = useMemo(() => {
+    if (!currentCandleRaw) return null;
+    if (!replayActive && liveTick && liveTick.price > 0) {
+      return {
+        ...currentCandleRaw,
+        close: liveTick.price,
+        high: Math.max(currentCandleRaw.high, liveTick.price),
+        low: Math.min(currentCandleRaw.low, liveTick.price),
+        volume: liveTick.volume > 0 ? liveTick.volume : currentCandleRaw.volume,
+      };
+    }
+    return currentCandleRaw;
+  }, [currentCandleRaw, replayActive, liveTick]);
   const prevCandle = visibleCandles.length >= 2 ? visibleCandles[visibleCandles.length - 2] : currentCandle;
   const activeReadout = hoverBar || currentCandle;
 
@@ -878,7 +908,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     });
     ro.observe(el);
 
+    setChartEpoch((e) => e + 1);
+
     return () => {
+      try {
+        savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
+      } catch {}
       ro.disconnect();
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(notifyOverlaySync);
       chart.remove();
@@ -887,7 +922,31 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       markersApiRef.current = null;
       priceLinesRef.current = [];
     };
-  }, [isDark, chartStyle, showRsi, showMacd, showVolume, interval, notifyOverlaySync]);
+  }, [chartStyle, showRsi, showMacd, showVolume, interval, notifyOverlaySync]);
+
+  // Apply Black / White theme smoothly in-place (zero chart rebuild, zero blank flash!)
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const bg = isDark ? "#0d1017" : "#ffffff";
+    const textCol = isDark ? "#b2b5be" : "#131722";
+    const gridCol = isDark ? "rgba(148,163,184,0.07)" : "#f0f3fa";
+    const borderCol = isDark ? "#242836" : "#e0e3eb";
+    chart.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: bg },
+        textColor: textCol,
+        panes: { separatorColor: borderCol, separatorHoverColor: "#2962ff", enableResize: true },
+      },
+      grid: { vertLines: { color: gridCol }, horzLines: { color: gridCol } },
+      crosshair: {
+        vertLine: { color: isDark ? "#5d606b" : "#9598a1" },
+        horzLine: { color: isDark ? "#5d606b" : "#9598a1" },
+      },
+      rightPriceScale: { borderColor: borderCol },
+      timeScale: { borderColor: borderCol },
+    });
+  }, [isDark]);
 
   // Smooth data updates (preserving zoom & zero flicker)
   useEffect(() => {
@@ -1096,8 +1155,21 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       markersApiRef.current.setMarkers(mList);
     }
 
+    if (shouldFitRef.current) {
+      shouldFitRef.current = false;
+      try {
+        chartRef.current?.timeScale().fitContent();
+      } catch {}
+    } else if (savedRangeRef.current) {
+      try {
+        chartRef.current?.timeScale().setVisibleLogicalRange(savedRangeRef.current);
+      } catch {}
+      savedRangeRef.current = null;
+    }
+
     notifyOverlaySync();
   }, [
+    chartEpoch,
     displayCandles,
     visibleCandles,
     chartStyle,
@@ -1117,6 +1189,69 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     symbol,
     notifyOverlaySync,
   ]);
+
+  // Second-by-second live price streaming in Live Mode (updates last candle in-place with zero redraw/blanking!)
+  useEffect(() => {
+    if (!hydrated || replayActive || !liveFeedOn || !symbol || allCandles.length === 0) return;
+    let cancelled = false;
+    let inFlight = false;
+
+    const pollLiveTick = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await fetch(`${getApiBase()}/api/stocks/${encodeURIComponent(symbol)}/live-tick`, {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const d = await res.json();
+        const price = Number(d?.price);
+        if (!price || Number.isNaN(price) || cancelled) return;
+
+        setLiveTick((prev) => {
+          const prevP = prev?.price ?? allCandles[allCandles.length - 1]?.close ?? price;
+          const flash = price > prevP ? "up" : price < prevP ? "down" : prev?.flash ?? null;
+          return {
+            price,
+            open: Number(d.open || price),
+            high: Number(d.high || price),
+            low: Number(d.low || price),
+            volume: Number(d.volume || 0),
+            change: Number(d.change || 0),
+            changePct: Number(d.change_pct || 0),
+            flash,
+          };
+        });
+
+        const mainS = mainSeriesRef.current;
+        const rawLast = allCandles[allCandles.length - 1];
+        if (mainS && rawLast) {
+          if (chartStyle === "area") {
+            mainS.update({ time: rawLast.time, value: price } as any);
+          } else {
+            mainS.update({
+              time: rawLast.time,
+              open: rawLast.open,
+              high: Math.max(rawLast.high, price),
+              low: Math.min(rawLast.low, price),
+              close: price,
+            } as any);
+          }
+        }
+      } catch {
+        // Ignore transient network blips silently during live polling
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    pollLiveTick();
+    const id = setInterval(pollLiveTick, 1500);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [hydrated, replayActive, liveFeedOn, symbol, allCandles, chartStyle]);
 
   // Evaluate Stop-Loss / Target hits during Replay
   const evaluateCandleOnOpenTrades = useCallback(
@@ -1509,6 +1644,23 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
         {/* Right Controls */}
         <div className="flex items-center gap-1.5 shrink-0">
+          {!replayActive && (
+            <button
+              type="button"
+              onClick={() => setLiveFeedOn((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-bold cursor-pointer transition"
+              style={
+                liveFeedOn
+                  ? { background: "rgba(8,153,129,0.12)", color: "#089981" }
+                  : { background: "var(--bg-elevated)", color: "var(--text-muted)" }
+              }
+              title={liveFeedOn ? "Live 1.5s Price Streaming Active (Click to pause)" : "Live Streaming Paused (Click to resume)"}
+            >
+              <span className={`w-2 h-2 rounded-full ${liveFeedOn ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
+              <span>{liveFeedOn ? "LIVE" : "PAUSED"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => chartRef.current?.timeScale().fitContent()}
@@ -1796,7 +1948,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   type="button"
                   onClick={() => openPaperTrade("LONG")}
                   className="px-2 py-0.5 rounded border text-[11px] font-mono-num font-bold transition hover:opacity-85 cursor-pointer"
-                  style={{ borderColor: "#2962ff", color: "#2962ff", background: isDark ? "rgba(41,98,255,0.12)" : "rgba(255,255,255,0.92)" }}
+                  style={{
+                    borderColor: "#2962ff",
+                    color: liveTick?.flash === "up" ? "#089981" : liveTick?.flash === "down" ? "#f23645" : "#2962ff",
+                    background: isDark ? "rgba(41,98,255,0.12)" : "rgba(255,255,255,0.92)",
+                  }}
                   title="Instant Paper BUY (Long)"
                 >
                   {currentCandle.close.toFixed(2)} BUY
