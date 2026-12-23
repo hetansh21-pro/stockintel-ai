@@ -12,6 +12,7 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  PriceScaleMode,
   createChart,
   createSeriesMarkers,
   type IChartApi,
@@ -36,6 +37,7 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  Keyboard,
   Layers,
   List,
   Lock,
@@ -103,6 +105,10 @@ import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
 import { TradingViewWatchlistSidebar } from "@/components/TradingViewWatchlistSidebar";
+import { commandRegistry } from "@/lib/keyboard/CommandRegistry";
+import { keyboardShortcutManager } from "@/lib/keyboard/KeyboardShortcutManager";
+import { formatShortcutForPlatform } from "@/lib/keyboard/shortcuts";
+import { useKeyboardShortcuts } from "@/components/keyboard/KeyboardShortcutProvider";
 
 interface PaperTrade {
   id: string;
@@ -424,8 +430,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [clockStr, setClockStr] = useState("");
   const [candleCountdown, setCandleCountdown] = useState("");
   const [chartEpoch, setChartEpoch] = useState(0);
+  const [priceScaleMode, setPriceScaleMode] = useState<PriceScaleMode>(PriceScaleMode.Normal);
+  const [showGoToDate, setShowGoToDate] = useState(false);
+  const [goToDateDraft, setGoToDateDraft] = useState("");
   const [isMarketOpen, setIsMarketOpen] = useState<boolean>(false);
   const [liveFeedOn, setLiveFeedOn] = useState(true);
+  const { openCommandPalette, openShortcutHelp, registerChartHandlers } = useKeyboardShortcuts();
   const [liveTick, setLiveTick] = useState<{
     price: number;
     open: number;
@@ -865,58 +875,539 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     });
   }, []);
 
-  // Keyboard shortcuts (Esc, Delete, Ctrl+Z, Ctrl+Y, Ctrl+S, Alt+T/H/V/F)
+  const resetChartView = useCallback(() => {
+    setPriceScaleMode(PriceScaleMode.Normal);
+    try {
+      const ch = chartRef.current;
+      if (!ch) return;
+      ch.priceScale("right").applyOptions({ autoScale: true, mode: PriceScaleMode.Normal });
+      ch.timeScale().fitContent();
+      notifyOverlaySync();
+    } catch {}
+  }, [notifyOverlaySync]);
+
+  const toggleLogScale = useCallback(() => {
+    setPriceScaleMode((prev) =>
+      prev === PriceScaleMode.Logarithmic ? PriceScaleMode.Normal : PriceScaleMode.Logarithmic
+    );
+  }, []);
+
+  const togglePercentScale = useCallback(() => {
+    setPriceScaleMode((prev) =>
+      prev === PriceScaleMode.Percentage ? PriceScaleMode.Normal : PriceScaleMode.Percentage
+    );
+  }, []);
+
+  const jumpToDate = useCallback(
+    (dateStr: string) => {
+      const clean = dateStr.trim();
+      if (!clean) return;
+      const bars = allCandlesRef.current;
+      if (bars.length === 0) return;
+      const idx = bars.findIndex((b) => String(b.date || "").slice(0, 10) >= clean);
+      const targetIdx = idx >= 0 ? idx : bars.length - 1;
+      try {
+        chartRef.current?.timeScale().setVisibleLogicalRange({
+          from: Math.max(0, targetIdx - 40),
+          to: Math.min(bars.length - 1 + 10, targetIdx + 40),
+        });
+        notifyOverlaySync();
+      } catch {}
+      setShowGoToDate(false);
+    },
+    [notifyOverlaySync]
+  );
+
+  // Sync right price scale mode (Normal / Log / Percentage) in-place without rebuilding chart
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (e.key === "Escape") {
-        setDrawTool("cursor");
-        setSelectedDrawingId(null);
-        setOpenToolGroup(null);
+    try {
+      chartRef.current?.priceScale("right").applyOptions({ mode: priceScaleMode });
+    } catch {}
+  }, [priceScaleMode, chartEpoch]);
+
+  // Register live chart handlers with global KeyboardShortcutProvider (symbol/timeframe/indicator search)
+  useEffect(() => {
+    return registerChartHandlers({
+      onSelectSymbol: (sym, name) => selectChartSymbol(sym, name),
+      onSelectTimeframe: (tf) => selectTimeframe(tf),
+      onOpenIndicators: () => {
+        setShowIndMenu(true);
         setShowTfMenu(false);
         setShowStyleMenu(false);
-        setShowIndMenu(false);
         setShowSaveMenu(false);
         setSymbolSearchOpen(false);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        saveCurrentAnalysis();
-      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedDrawingId) {
-        e.preventDefault();
-        handleDeleteDrawing(selectedDrawingId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
-        e.preventDefault();
-        undoDrawings();
-      } else if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "z")) {
-        e.preventDefault();
-        redoDrawings();
-      } else if (e.altKey && e.key.toLowerCase() === "t") {
-        e.preventDefault();
-        setDrawTool("trendline");
-      } else if (e.altKey && e.key.toLowerCase() === "h") {
-        e.preventDefault();
-        setDrawTool("hline");
-      } else if (e.altKey && e.key.toLowerCase() === "j") {
-        e.preventDefault();
-        setDrawTool("hray");
-      } else if (e.altKey && e.key.toLowerCase() === "v") {
-        e.preventDefault();
-        setDrawTool("vline");
-      } else if (e.altKey && e.key.toLowerCase() === "c") {
-        e.preventDefault();
-        setDrawTool("crossline");
-      } else if (e.altKey && e.key.toLowerCase() === "f") {
-        e.preventDefault();
-        setDrawTool("fib");
-      } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "r") {
-        e.preventDefault();
-        setDrawTool("rect");
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectedDrawingId, handleDeleteDrawing, undoDrawings, redoDrawings, saveCurrentAnalysis]);
+      },
+    });
+  }, [registerChartHandlers, selectChartSymbol, selectTimeframe]);
+
+  // Register chart, indicator, drawing, and layout commands in the central CommandRegistry
+  useEffect(() => {
+    return commandRegistry.registerMany([
+      {
+        id: "chart.tf.1m",
+        label: "Timeframe: 1 minute",
+        category: "Chart",
+        shortcut: "1",
+        aliases: ["1m", "1 min"],
+        execute: () => selectTimeframe("1m"),
+      },
+      {
+        id: "chart.tf.5m",
+        label: "Timeframe: 5 minutes",
+        category: "Chart",
+        shortcut: "5",
+        aliases: ["5m", "5 min"],
+        execute: () => selectTimeframe("5m"),
+      },
+      {
+        id: "chart.tf.15m",
+        label: "Timeframe: 15 minutes",
+        category: "Chart",
+        shortcut: "15",
+        aliases: ["15m", "15 min"],
+        execute: () => selectTimeframe("15m"),
+      },
+      {
+        id: "chart.tf.1h",
+        label: "Timeframe: 1 hour",
+        category: "Chart",
+        shortcut: "60",
+        aliases: ["1h", "60m", "hour"],
+        execute: () => selectTimeframe("1h"),
+      },
+      {
+        id: "chart.tf.1d",
+        label: "Timeframe: 1 day",
+        category: "Chart",
+        shortcut: "D",
+        aliases: ["1d", "daily"],
+        execute: () => selectTimeframe("1d"),
+      },
+      {
+        id: "chart.tf.1wk",
+        label: "Timeframe: 1 week",
+        category: "Chart",
+        shortcut: "W",
+        aliases: ["1w", "1wk", "weekly"],
+        execute: () => selectTimeframe("1wk"),
+      },
+      {
+        id: "chart.tf.1mo",
+        label: "Timeframe: 1 month",
+        category: "Chart",
+        shortcut: "M",
+        aliases: ["1mo", "monthly"],
+        execute: () => selectTimeframe("1mo"),
+      },
+      {
+        id: "chart.style.candles",
+        label: "Chart Type: Candlesticks",
+        category: "Chart",
+        aliases: ["candles", "ohlc"],
+        execute: () => setChartStyle("candles"),
+      },
+      {
+        id: "chart.style.heikin_ashi",
+        label: "Chart Type: Heikin Ashi",
+        category: "Chart",
+        aliases: ["ha", "heikin"],
+        execute: () => setChartStyle("heikin_ashi"),
+      },
+      {
+        id: "chart.style.bars",
+        label: "Chart Type: Bars",
+        category: "Chart",
+        aliases: ["bars"],
+        execute: () => setChartStyle("bars"),
+      },
+      {
+        id: "chart.style.line",
+        label: "Chart Type: Line",
+        category: "Chart",
+        aliases: ["line"],
+        execute: () => setChartStyle("line"),
+      },
+      {
+        id: "chart.style.area",
+        label: "Chart Type: Area",
+        category: "Chart",
+        aliases: ["area"],
+        execute: () => setChartStyle("area"),
+      },
+      {
+        id: "chart.ind.open",
+        label: "Add / Remove Indicators",
+        description: "Open chart indicators selector",
+        category: "Chart",
+        shortcut: formatShortcutForPlatform("indicators.search"),
+        aliases: ["indicator", "ema", "sma", "rsi", "macd", "vwap", "bollinger"],
+        execute: () => setShowIndMenu(true),
+      },
+      {
+        id: "chart.ind.ema20",
+        label: `${showEma20 ? "Remove" : "Add"} Indicator: EMA 20`,
+        category: "Chart",
+        aliases: ["ema", "ema20"],
+        execute: () => setShowEma20((v) => !v),
+      },
+      {
+        id: "chart.ind.sma50",
+        label: `${showSma50 ? "Remove" : "Add"} Indicator: SMA 50`,
+        category: "Chart",
+        aliases: ["sma", "sma50"],
+        execute: () => setShowSma50((v) => !v),
+      },
+      {
+        id: "chart.ind.bb",
+        label: `${showBb ? "Remove" : "Add"} Indicator: Bollinger Bands`,
+        category: "Chart",
+        aliases: ["bb", "bollinger"],
+        execute: () => setShowBb((v) => !v),
+      },
+      {
+        id: "chart.ind.vwap",
+        label: `${showVwap ? "Remove" : "Add"} Indicator: VWAP`,
+        category: "Chart",
+        aliases: ["vwap"],
+        execute: () => setShowVwap((v) => !v),
+      },
+      {
+        id: "chart.ind.rsi",
+        label: `${showRsi ? "Remove" : "Add"} Indicator: RSI (14)`,
+        category: "Chart",
+        aliases: ["rsi"],
+        execute: () => setShowRsi((v) => !v),
+      },
+      {
+        id: "chart.ind.macd",
+        label: `${showMacd ? "Remove" : "Add"} Indicator: MACD`,
+        category: "Chart",
+        aliases: ["macd"],
+        execute: () => setShowMacd((v) => !v),
+      },
+      {
+        id: "chart.save",
+        label: "Save Chart Layout",
+        description: "Save symbol, timeframe, indicators & drawings",
+        category: "Chart",
+        shortcut: formatShortcutForPlatform("layout.save"),
+        aliases: ["save", "layout"],
+        execute: () => saveCurrentAnalysis(),
+      },
+      {
+        id: "chart.load_layout",
+        label: "Load Chart Layout",
+        description: "Open saved chart analyses menu",
+        category: "Chart",
+        aliases: ["load", "saved layouts"],
+        execute: () => setShowSaveMenu(true),
+      },
+      {
+        id: "chart.reset",
+        label: "Reset Chart View",
+        category: "Chart",
+        shortcut: formatShortcutForPlatform("chart.reset"),
+        aliases: ["reset", "fit", "zoom"],
+        execute: resetChartView,
+      },
+      {
+        id: "chart.log_scale",
+        label: "Toggle Logarithmic Scale",
+        category: "Chart",
+        shortcut: formatShortcutForPlatform("chart.toggle_log"),
+        aliases: ["log", "scale"],
+        execute: toggleLogScale,
+      },
+      {
+        id: "chart.percent_scale",
+        label: "Toggle Percentage Scale",
+        category: "Chart",
+        shortcut: formatShortcutForPlatform("chart.toggle_percent"),
+        aliases: ["percent", "%", "scale"],
+        execute: togglePercentScale,
+      },
+      {
+        id: "chart.goto_date",
+        label: "Go to Date",
+        category: "Chart",
+        shortcut: formatShortcutForPlatform("chart.goto_date"),
+        aliases: ["date", "jump", "calendar"],
+        execute: () => setShowGoToDate(true),
+      },
+      {
+        id: "chart.settings",
+        label: "Open Chart Settings",
+        category: "Chart",
+        aliases: ["settings", "theme", "preferences"],
+        execute: () => setTheme(theme === "dark" ? "light" : "dark"),
+      },
+      // Drawing tools
+      {
+        id: "draw.trendline",
+        label: "Trend Line",
+        category: "Drawings",
+        shortcut: formatShortcutForPlatform("draw.trendline"),
+        aliases: ["trend"],
+        execute: () => setDrawTool("trendline"),
+      },
+      {
+        id: "draw.hline",
+        label: "Horizontal Line",
+        category: "Drawings",
+        shortcut: formatShortcutForPlatform("draw.hline"),
+        aliases: ["horizontal", "support", "resistance"],
+        execute: () => setDrawTool("hline"),
+      },
+      {
+        id: "draw.vline",
+        label: "Vertical Line",
+        category: "Drawings",
+        shortcut: formatShortcutForPlatform("draw.vline"),
+        aliases: ["vertical"],
+        execute: () => setDrawTool("vline"),
+      },
+      {
+        id: "draw.fib",
+        label: "Fibonacci Retracement",
+        category: "Drawings",
+        shortcut: formatShortcutForPlatform("draw.fib"),
+        aliases: ["fib", "fibonacci"],
+        execute: () => setDrawTool("fib"),
+      },
+      {
+        id: "draw.rect",
+        label: "Rectangle",
+        category: "Drawings",
+        shortcut: formatShortcutForPlatform("draw.rect"),
+        aliases: ["box", "zone"],
+        execute: () => setDrawTool("rect"),
+      },
+      {
+        id: "draw.circle",
+        label: "Circle",
+        category: "Drawings",
+        aliases: ["ellipse", "shape"],
+        execute: () => setDrawTool("circle"),
+      },
+      {
+        id: "draw.text",
+        label: "Text Annotation",
+        category: "Drawings",
+        aliases: ["note", "label", "comment"],
+        execute: () => setDrawTool("text"),
+      },
+      {
+        id: "draw.measure",
+        label: "Measure Tool",
+        category: "Drawings",
+        aliases: ["ruler", "range", "price range"],
+        execute: () => setDrawTool("measure"),
+      },
+    ]);
+  }, [
+    selectTimeframe,
+    saveCurrentAnalysis,
+    resetChartView,
+    toggleLogScale,
+    togglePercentScale,
+    showEma20,
+    showSma50,
+    showBb,
+    showVwap,
+    showRsi,
+    showMacd,
+    theme,
+    setTheme,
+  ]);
+
+  // Register chart-scoped shortcuts in the single global KeyboardShortcutManager (no duplicate listeners)
+  useEffect(() => {
+    const cleanups = [
+      keyboardShortcutManager.register({
+        id: "chart.esc",
+        combo: "Escape",
+        priority: 40,
+        allowWhenModalOpen: false,
+        handler: () => {
+          setDrawTool("cursor");
+          setSelectedDrawingId(null);
+          setOpenToolGroup(null);
+          setShowTfMenu(false);
+          setShowStyleMenu(false);
+          setShowIndMenu(false);
+          setShowSaveMenu(false);
+          setSymbolSearchOpen(false);
+          setShowGoToDate(false);
+          return false;
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.save",
+        combo: "Mod+S",
+        priority: 85,
+        handler: (e) => {
+          e.preventDefault();
+          saveCurrentAnalysis();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.undo",
+        combo: "Mod+Z",
+        priority: 80,
+        handler: (e) => {
+          e.preventDefault();
+          undoDrawings();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.redo_y",
+        combo: "Mod+Y",
+        priority: 80,
+        handler: (e) => {
+          e.preventDefault();
+          redoDrawings();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.redo_z",
+        combo: "Mod+Shift+Z",
+        priority: 82,
+        handler: (e) => {
+          e.preventDefault();
+          redoDrawings();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.del_drawing",
+        combo: "Delete",
+        priority: 65,
+        handler: (e) => {
+          if (!selectedDrawingId) return false;
+          e.preventDefault();
+          handleDeleteDrawing(selectedDrawingId);
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.backspace_drawing",
+        combo: "Backspace",
+        priority: 65,
+        handler: (e) => {
+          if (!selectedDrawingId) return false;
+          e.preventDefault();
+          handleDeleteDrawing(selectedDrawingId);
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.alt_g",
+        combo: "Alt+G",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setShowGoToDate(true);
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.alt_r",
+        combo: "Alt+R",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          resetChartView();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.alt_l",
+        combo: "Alt+L",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          toggleLogScale();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "chart.alt_p",
+        combo: "Alt+P",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          togglePercentScale();
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_t",
+        combo: "Alt+T",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("trendline");
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_h",
+        combo: "Alt+H",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("hline");
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_j",
+        combo: "Alt+J",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("hray");
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_v",
+        combo: "Alt+V",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("vline");
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_c",
+        combo: "Alt+C",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("crossline");
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_f",
+        combo: "Alt+F",
+        priority: 70,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("fib");
+        },
+      }),
+      keyboardShortcutManager.register({
+        id: "draw.alt_shift_r",
+        combo: "Alt+Shift+R",
+        priority: 72,
+        handler: (e) => {
+          e.preventDefault();
+          setDrawTool("rect");
+        },
+      }),
+    ];
+    return () => cleanups.forEach((fn) => fn());
+  }, [
+    selectedDrawingId,
+    handleDeleteDrawing,
+    undoDrawings,
+    redoDrawings,
+    saveCurrentAnalysis,
+    resetChartView,
+    toggleLogScale,
+    togglePercentScale,
+  ]);
 
   // Tap / click anywhere outside an open menu/flyout/panel closes it immediately (works over canvas & mobile!)
   useEffect(() => {
@@ -2678,11 +3169,34 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
           <button
             type="button"
-            onClick={() => chartRef.current?.timeScale().fitContent()}
+            onClick={() => resetChartView()}
             className="px-2 py-1 rounded text-xs font-medium hover:opacity-85 cursor-pointer hidden sm:inline-block"
             style={{ color: "var(--text-secondary)" }}
+            title="Reset Chart View (Alt+R)"
           >
             Auto Fit
+          </button>
+
+          <button
+            type="button"
+            onClick={openCommandPalette}
+            className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] font-medium hover:opacity-85 cursor-pointer"
+            style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
+            title="Open Command Palette (Ctrl+K / Cmd+K)"
+          >
+            <Search className="w-3 h-3" />
+            <span className="font-mono text-[10px]">Ctrl K</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openShortcutHelp}
+            className="p-1.5 rounded hover:opacity-85 cursor-pointer hidden sm:inline-flex items-center justify-center"
+            style={{ color: "var(--text-secondary)" }}
+            title="Keyboard Shortcuts (?)"
+            aria-label="Keyboard shortcuts help"
+          >
+            <Keyboard className="w-4 h-4" />
           </button>
 
           {/* Save Chart Analysis & Drawings Button + Saved Layouts Menu */}
@@ -4125,11 +4639,90 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-3 font-mono-num text-[11px] shrink-0" style={{ color: "var(--text-muted)" }}>
+        <div className="flex items-center gap-2 font-mono-num text-[11px] shrink-0" style={{ color: "var(--text-muted)" }}>
+          <button
+            type="button"
+            onClick={togglePercentScale}
+            className="px-1.5 py-0.5 rounded font-bold cursor-pointer hover:opacity-80"
+            style={
+              priceScaleMode === PriceScaleMode.Percentage
+                ? { background: "rgba(41,98,255,0.2)", color: "#2962ff" }
+                : { color: "var(--text-muted)" }
+            }
+            title="Toggle Percentage Scale (Alt+P)"
+          >
+            %
+          </button>
+          <button
+            type="button"
+            onClick={toggleLogScale}
+            className="px-1.5 py-0.5 rounded font-bold cursor-pointer hover:opacity-80"
+            style={
+              priceScaleMode === PriceScaleMode.Logarithmic
+                ? { background: "rgba(41,98,255,0.2)", color: "#2962ff" }
+                : { color: "var(--text-muted)" }
+            }
+            title="Toggle Logarithmic Scale (Alt+L)"
+          >
+            log
+          </button>
           {dataSource && <span className="hidden sm:inline">{dataSource}</span>}
           <span>{clockStr}</span>
         </div>
       </div>
+
+      {/* Go to Date Modal (Alt+G) */}
+      {showGoToDate && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center px-3 bg-black/60 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Go to Date"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowGoToDate(false);
+          }}
+        >
+          <div
+            className="w-full max-w-xs rounded-xl border shadow-2xl p-4 space-y-3"
+            style={{ background: "#131722", borderColor: "#2a2e39", color: "#d1d4dc" }}
+          >
+            <div className="text-sm font-bold text-white">Go to Date</div>
+            <input
+              type="date"
+              autoFocus
+              value={goToDateDraft}
+              onChange={(e) => setGoToDateDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  jumpToDate(goToDateDraft);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setShowGoToDate(false);
+                }
+              }}
+              className="w-full px-3 py-2 rounded-lg border bg-[#0d1017] text-sm text-white focus:outline-none"
+              style={{ borderColor: "#2a2e39" }}
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowGoToDate(false)}
+                className="px-3 py-1.5 rounded text-xs font-medium text-slate-300 hover:bg-white/10 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => jumpToDate(goToDateDraft)}
+                className="px-3 py-1.5 rounded text-xs font-bold bg-blue-600 text-white hover:bg-blue-500 cursor-pointer"
+              >
+                Go
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

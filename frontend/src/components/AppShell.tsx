@@ -27,6 +27,7 @@ import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
 import { LANGUAGE_OPTIONS, pick4, tr } from "@/lib/i18n";
 import { AuthModal } from "./AuthModal";
 import { CompanyLogo } from "./CompanyLogo";
+import { KeyboardShortcutProvider } from "./keyboard/KeyboardShortcutProvider";
 
 const MAIN_NAV = [
   { href: "/", en: "Home", hi: "Home", hindi: "होम", gu: "હોમ", icon: Home },
@@ -108,18 +109,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setDropdownOpen(false);
       }
     };
-    const keyHandler = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
-        e.preventDefault();
-        inputRef.current?.focus();
-        setDropdownOpen(true);
-      }
-    };
     document.addEventListener("mousedown", handler);
-    document.addEventListener("keydown", keyHandler);
     return () => {
       document.removeEventListener("mousedown", handler);
-      document.removeEventListener("keydown", keyHandler);
     };
   }, []);
 
@@ -327,6 +319,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
+    <KeyboardShortcutProvider
+      onGlobalSlash={() => {
+        inputRef.current?.focus();
+        setDropdownOpen(true);
+      }}
+    >
     <div
       className="flex h-dvh w-full flex-col overflow-hidden md:flex-row"
       style={{ background: "var(--bg-app)", color: "var(--text-primary)" }}
@@ -635,5 +633,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
     </div>
+    </KeyboardShortcutProvider>
   );
 }
