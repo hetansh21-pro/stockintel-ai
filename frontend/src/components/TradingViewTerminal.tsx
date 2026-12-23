@@ -720,7 +720,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             toolPrefs: snapshotPrefs,
           })
         );
-        localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`, JSON.stringify(drawings));
+        localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:all:${symbol}`, JSON.stringify(drawings));
       } catch {}
 
       const token = getAuthToken();
@@ -731,7 +731,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ symbol, timeframe: interval, drawings }),
+          body: JSON.stringify({ symbol, timeframe: "all", drawings }),
         }).catch(() => {});
       }
 
@@ -803,7 +803,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     setShowMacd(ind.showMacd);
     try {
       localStorage.setItem(
-        `${DRAWINGS_STORAGE_PREFIX}:${entry.symbol}:${entry.interval}`,
+        `${DRAWINGS_STORAGE_PREFIX}:all:${entry.symbol}`,
         JSON.stringify(entry.drawings || [])
       );
     } catch {}
@@ -951,33 +951,59 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     stayInDrawMode,
   ]);
 
-  // Restore & persist drawings per symbol + timeframe (localStorage + authenticated cloud sync)
+  // Restore & persist drawings per symbol across ALL timeframes (localStorage + authenticated cloud sync)
   useEffect(() => {
     if (!hydrated || !symbol) return;
     setSelectedDrawingId(null);
     setUndoStack([]);
     setRedoStack([]);
+    const allKey = `${DRAWINGS_STORAGE_PREFIX}:all:${symbol}`;
     let localLoaded: ChartDrawing[] = [];
     try {
-      const raw = localStorage.getItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
+      const rawAll = localStorage.getItem(allKey);
+      if (rawAll) {
+        const parsed = JSON.parse(rawAll);
         if (Array.isArray(parsed)) localLoaded = parsed;
       }
+      if (localLoaded.length === 0) {
+        // One-time migration: merge any legacy per-timeframe drawings for this symbol
+        const legacyPrefix = `${DRAWINGS_STORAGE_PREFIX}:${symbol}:`;
+        const seen = new Set<string>();
+        const merged: ChartDrawing[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || !k.startsWith(legacyPrefix)) continue;
+          try {
+            const arr = JSON.parse(localStorage.getItem(k) || "[]");
+            if (Array.isArray(arr)) {
+              for (const item of arr) {
+                if (item && item.id && !seen.has(item.id)) {
+                  seen.add(item.id);
+                  merged.push(item);
+                }
+              }
+            }
+          } catch {}
+        }
+        if (merged.length > 0) {
+          localLoaded = merged;
+          localStorage.setItem(allKey, JSON.stringify(merged));
+        }
+      }
     } catch {}
-    setDrawings(localLoaded);
+    setDrawings([...localLoaded]);
 
     const token = getAuthToken();
     if (!token) return;
     let cancelled = false;
     fetch(
-      `${getApiBase()}/api/charts/drawings?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(interval)}`,
+      `${getApiBase()}/api/charts/drawings?symbol=${encodeURIComponent(symbol)}&timeframe=all`,
       { headers: { Authorization: `Bearer ${token}` } }
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data || !Array.isArray(data.drawings)) return;
-        if (data.drawings.length > 0 || localLoaded.length === 0) {
+        if (data.drawings.length > 0) {
           setDrawings(data.drawings);
         }
       })
@@ -985,12 +1011,18 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     return () => {
       cancelled = true;
     };
-  }, [hydrated, symbol, interval]);
+  }, [hydrated, symbol]);
+
+  const persistDrawingSymRef = useRef<string>("");
 
   useEffect(() => {
     if (!hydrated || !symbol) return;
+    if (persistDrawingSymRef.current !== symbol) {
+      persistDrawingSymRef.current = symbol;
+      return;
+    }
     try {
-      localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`, JSON.stringify(drawings));
+      localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:all:${symbol}`, JSON.stringify(drawings));
     } catch {}
     const token = getAuthToken();
     if (!token) return;
@@ -1001,11 +1033,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ symbol, timeframe: interval, drawings }),
+        body: JSON.stringify({ symbol, timeframe: "all", drawings }),
       }).catch(() => {});
     }, 650);
     return () => clearTimeout(t);
-  }, [hydrated, symbol, interval, drawings]);
+  }, [hydrated, symbol, drawings]);
 
   useEffect(() => {
     const updateClock = () => {

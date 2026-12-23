@@ -18,6 +18,8 @@ import {
   DrawTool,
   DrawingLineStyle,
   getDefaultToolColor,
+  logicalToTimestampSec,
+  resolvePointLogical,
 } from "@/lib/chartDrawingTypes";
 
 interface ChartDrawingLayerProps {
@@ -221,11 +223,20 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             }
           }
           if (bestDist <= 28) priceNum = closest;
-          return { logical: idx, price: +Number(priceNum).toFixed(2) };
+          return {
+            logical: idx,
+            price: +Number(priceNum).toFixed(2),
+            ts: logicalToTimestampSec(idx, candles),
+          };
         }
       }
 
-      return { logical: +logicalNum.toFixed(2), price: priceNum };
+      const finalLogical = +logicalNum.toFixed(2);
+      return {
+        logical: finalLogical,
+        price: priceNum,
+        ts: logicalToTimestampSec(finalLogical, candles),
+      };
     },
     [chartContainerRef, chartRef, mainSeriesRef, magnetEnabled, candles]
   );
@@ -245,10 +256,15 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
       } else {
         const dLog = pt.logical - cur.startPointer.logical;
         const dPrice = pt.price - cur.startPointer.price;
-        const shift = (p: DrawPoint): DrawPoint => ({
-          logical: +(p.logical + dLog).toFixed(2),
-          price: +(p.price + dPrice).toFixed(2),
-        });
+        const shift = (p: DrawPoint): DrawPoint => {
+          const baseLogical = resolvePointLogical(p, candles);
+          const nextLogical = +(baseLogical + dLog).toFixed(2);
+          return {
+            logical: nextLogical,
+            price: +(p.price + dPrice).toFixed(2),
+            ts: logicalToTimestampSec(nextLogical, candles) ?? p.ts,
+          };
+        };
         next = {
           ...base,
           p1: shift(base.p1),
@@ -372,8 +388,16 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         tool,
         p1: pt,
-        p2: { logical: pt.logical + 22, price: tpPrice },
-        p3: { logical: pt.logical + 22, price: slPrice },
+        p2: {
+          logical: pt.logical + 22,
+          price: tpPrice,
+          ts: logicalToTimestampSec(pt.logical + 22, candles),
+        },
+        p3: {
+          logical: pt.logical + 22,
+          price: slPrice,
+          ts: logicalToTimestampSec(pt.logical + 22, candles),
+        },
         color: col,
         lineWidth: 2,
         lineStyle: "solid",
@@ -585,12 +609,13 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
   const toPixel = useCallback(
     (pt: DrawPoint | undefined) => {
       if (!pt || !chart || !mainS) return null;
-      const x = chart.timeScale().logicalToCoordinate(pt.logical as Logical);
+      const logical = resolvePointLogical(pt, candles);
+      const x = chart.timeScale().logicalToCoordinate(logical as Logical);
       const y = mainS.priceToCoordinate(pt.price);
       if (x === null || y === null) return null;
       return { x: Number(x), y: Number(y) };
     },
-    [chart, mainS]
+    [chart, mainS, candles]
   );
 
   const selectedDrawing = useMemo(() => {
@@ -825,7 +850,11 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
           }
 
           if (d.tool === "regression_trend") {
-            const reg = calcRegressionChannel(candles, d.p1.logical, d.p2.logical);
+            const reg = calcRegressionChannel(
+              candles,
+              resolvePointLogical(d.p1, candles),
+              resolvePointLogical(d.p2, candles)
+            );
             const u1 = reg ? toPixel({ logical: reg.start, price: reg.yStart + reg.band }) : null;
             const u2 = reg ? toPixel({ logical: reg.end, price: reg.yEnd + reg.band }) : null;
             const l1p = reg ? toPixel({ logical: reg.start, price: reg.yStart - reg.band }) : null;

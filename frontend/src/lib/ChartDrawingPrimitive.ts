@@ -13,6 +13,7 @@ import type {
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import {
   DEFAULT_FIB_LEVELS,
+  resolvePointLogical,
   type ChartDrawing,
   type DrawPoint,
   type DrawingLineStyle,
@@ -188,7 +189,8 @@ class ChartDrawingPaneRenderer implements IPrimitivePaneRenderer {
     const ts = chart.timeScale();
     const toPixel = (pt: DrawPoint | undefined): { x: number; y: number } | null => {
       if (!pt) return null;
-      const x = ts.logicalToCoordinate(pt.logical as Logical);
+      const logical = resolvePointLogical(pt, state.candles);
+      const x = ts.logicalToCoordinate(logical as Logical);
       const y = series.priceToCoordinate(pt.price);
       if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
       return { x: Number(x), y: Number(y) };
@@ -432,7 +434,9 @@ class ChartDrawingPaneRenderer implements IPrimitivePaneRenderer {
           if (d.tool === "info_line" && d.p2) {
             const dp = d.p2.price - d.p1.price;
             const pct = d.p1.price > 0 ? (dp / d.p1.price) * 100 : 0;
-            const bars = Math.abs(Math.round(d.p2.logical - d.p1.logical));
+            const l1 = resolvePointLogical(d.p1, state.candles);
+            const l2 = resolvePointLogical(d.p2, state.candles);
+            const bars = Math.abs(Math.round(l2 - l1));
             const angleDeg = -Math.round((Math.atan2(px2.y - px1.y, px2.x - px1.x) * 180) / Math.PI);
             const midX = (px1.x + px2.x) / 2;
             const midY = (px1.y + px2.y) / 2;
@@ -461,7 +465,9 @@ class ChartDrawingPaneRenderer implements IPrimitivePaneRenderer {
 
         // 7. LINEAR REGRESSION CHANNEL
         if (d.tool === "regression_trend" && d.p2) {
-          const reg = calcRegressionChannel(state.candles, d.p1.logical, d.p2.logical);
+          const l1 = resolvePointLogical(d.p1, state.candles);
+          const l2 = resolvePointLogical(d.p2, state.candles);
+          const reg = calcRegressionChannel(state.candles, l1, l2);
           const r1 = reg ? toPixel({ logical: reg.start, price: reg.yStart }) : px1;
           const r2 = reg ? toPixel({ logical: reg.end, price: reg.yEnd }) : px2;
           const u1 = reg ? toPixel({ logical: reg.start, price: reg.yStart + reg.band }) : null;
@@ -580,7 +586,9 @@ class ChartDrawingPaneRenderer implements IPrimitivePaneRenderer {
 
         // 10. FIB TIME ZONE
         if (d.tool === "fib_time" && d.p2) {
-          const dLog = Math.max(1, Math.round(Math.abs(d.p2.logical - d.p1.logical)));
+          const l1 = resolvePointLogical(d.p1, state.candles);
+          const l2 = resolvePointLogical(d.p2, state.candles);
+          const dLog = Math.max(1, Math.round(Math.abs(l2 - l1)));
           const mults = [0, 1, 2, 3, 5, 8, 13, 21];
           ctx.strokeStyle = d.color;
           ctx.lineWidth = 1.2;
@@ -593,7 +601,7 @@ class ChartDrawingPaneRenderer implements IPrimitivePaneRenderer {
           ctx.font = "700 10px Inter, system-ui, sans-serif";
           ctx.fillStyle = d.color;
           for (const m of mults) {
-            const ptM = toPixel({ logical: d.p1.logical + m * dLog, price: d.p1.price });
+            const ptM = toPixel({ logical: l1 + m * dLog, price: d.p1.price });
             if (!ptM) continue;
             ctx.lineWidth = lw;
             ctx.setLineDash([4, 4]);
@@ -873,7 +881,7 @@ class ChartDrawingPaneRenderer implements IPrimitivePaneRenderer {
           const rh = Math.max(4, Math.abs(px2.y - px1.y));
           const dp = d.p2.price - d.p1.price;
           const pct = d.p1.price > 0 ? (dp / d.p1.price) * 100 : 0;
-          const bars = Math.abs(Math.round(d.p2.logical - d.p1.logical));
+          const bars = Math.abs(Math.round(resolvePointLogical(d.p2, state.candles) - resolvePointLogical(d.p1, state.candles)));
           const up = d.tool === "date_range" ? true : dp >= 0;
           const boxCol = d.tool === "date_range" ? "#2962ff" : up ? "#089981" : "#f23645";
           const fillCol =

@@ -61,6 +61,93 @@ export type DrawingLineStyle = "solid" | "dashed" | "dotted";
 export interface DrawPoint {
   logical: number;
   price: number;
+  ts?: number; // Unix seconds timestamp for cross-timeframe persistence
+}
+
+export function candleTimeSec(timeVal: unknown): number | null {
+  if (typeof timeVal === "number") {
+    return Number.isFinite(timeVal) ? timeVal : null;
+  }
+  if (typeof timeVal === "string" && timeVal.trim()) {
+    const raw = timeVal.trim();
+    const iso = raw.includes("T") ? raw : `${raw}T09:15:00+05:30`;
+    const ms = Date.parse(iso);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+  }
+  return null;
+}
+
+export function estimateCandleStepSec(candles: readonly { time: unknown }[]): number {
+  const n = candles.length;
+  if (n < 2) return 86400;
+  const diffs: number[] = [];
+  const start = Math.max(1, n - 25);
+  for (let i = start; i < n; i++) {
+    const prev = candleTimeSec(candles[i - 1].time);
+    const cur = candleTimeSec(candles[i].time);
+    if (prev !== null && cur !== null && cur > prev) {
+      diffs.push(cur - prev);
+    }
+  }
+  if (diffs.length === 0) return 86400;
+  diffs.sort((a, b) => a - b);
+  return diffs[Math.floor(diffs.length / 2)];
+}
+
+export function logicalToTimestampSec(
+  logical: number,
+  candles: readonly { time: unknown }[]
+): number | undefined {
+  const n = candles.length;
+  if (n === 0 || !Number.isFinite(logical)) return undefined;
+  const firstTs = candleTimeSec(candles[0].time);
+  const lastTs = candleTimeSec(candles[n - 1].time);
+  if (firstTs === null || lastTs === null) return undefined;
+  const step = estimateCandleStepSec(candles);
+
+  if (logical <= 0) return Math.round(firstTs + logical * step);
+  if (logical >= n - 1) return Math.round(lastTs + (logical - (n - 1)) * step);
+
+  const i0 = Math.floor(logical);
+  const i1 = Math.min(n - 1, i0 + 1);
+  const t0 = candleTimeSec(candles[i0].time);
+  const t1 = candleTimeSec(candles[i1].time);
+  if (t0 === null || t1 === null) return undefined;
+  return Math.round(t0 + (t1 - t0) * (logical - i0));
+}
+
+export function resolvePointLogical(
+  pt: DrawPoint,
+  candles: readonly { time: unknown }[]
+): number {
+  if (pt.ts === undefined || !Number.isFinite(pt.ts) || candles.length === 0) {
+    return pt.logical;
+  }
+  const n = candles.length;
+  const tFirst = candleTimeSec(candles[0].time);
+  const tLast = candleTimeSec(candles[n - 1].time);
+  if (tFirst === null || tLast === null) return pt.logical;
+
+  const step = estimateCandleStepSec(candles);
+  if (pt.ts <= tFirst) {
+    return +(0 - (tFirst - pt.ts) / step).toFixed(2);
+  }
+  if (pt.ts >= tLast) {
+    return +((n - 1) + (pt.ts - tLast) / step).toFixed(2);
+  }
+
+  let lo = 0;
+  let hi = n - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    const tMid = candleTimeSec(candles[mid].time);
+    if (tMid === null || tMid <= pt.ts) lo = mid;
+    else hi = mid;
+  }
+  const tLo = candleTimeSec(candles[lo].time);
+  const tHi = candleTimeSec(candles[lo + 1].time);
+  if (tLo === null || tHi === null || tHi <= tLo) return lo;
+  return +(lo + (pt.ts - tLo) / (tHi - tLo)).toFixed(2);
 }
 
 export interface ChartDrawing {
