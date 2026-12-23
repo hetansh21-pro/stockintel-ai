@@ -113,7 +113,6 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 export function IpoHub() {
   const { user, setAuthModalOpen } = useApp();
   const [tab, setTab] = useState<HubTab>("overview");
-  const [tabHistory, setTabHistory] = useState<HubTab[]>([]);
 
   const isValidHubTab = (v: string | null): v is HubTab =>
     Boolean(v && HUB_TABS.some((t) => t.id === v));
@@ -128,9 +127,7 @@ export function IpoHub() {
     const onPop = () => {
       const p = new URLSearchParams(window.location.search);
       const next = p.get("tab");
-      const resolved: HubTab = isValidHubTab(next) ? next : "overview";
-      setTab(resolved);
-      setTabHistory((prev) => (prev.length > 0 ? prev.slice(0, -1) : []));
+      setTab(isValidHubTab(next) ? next : "overview");
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -139,7 +136,6 @@ export function IpoHub() {
   const navigateTab = useCallback(
     (next: HubTab) => {
       if (next === tab) return;
-      setTabHistory((prev) => [...prev, tab]);
       setTab(next);
       if (typeof window !== "undefined") {
         const url = new URL(window.location.href);
@@ -152,20 +148,8 @@ export function IpoHub() {
   );
 
   const goBackTab = useCallback(() => {
-    if (tabHistory.length === 0) {
-      if (tab !== "overview") navigateTab("overview");
-      return;
-    }
-    const prevTab = tabHistory[tabHistory.length - 1];
-    setTabHistory((prev) => prev.slice(0, -1));
-    setTab(prevTab);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (prevTab === "overview") url.searchParams.delete("tab");
-      else url.searchParams.set("tab", prevTab);
-      window.history.replaceState({ ipoHubTab: prevTab }, "", url.toString());
-    }
-  }, [tabHistory, tab, navigateTab]);
+    if (tab !== "overview") navigateTab("overview");
+  }, [tab, navigateTab]);
   const [overview, setOverview] = useState<IPOOverviewPayload | null>(null);
   const [listItems, setListItems] = useState<IPOSummary[]>([]);
   const [allotmentPayload, setAllotmentPayload] = useState<{ privacy_notice: string; items: IPOSummary[] } | null>(null);
@@ -645,20 +629,16 @@ export function IpoHub() {
 
       {/* Internal Section Tabs + Step-by-Step Back */}
       <div className="flex items-center gap-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-        {(tabHistory.length > 0 || tab !== "overview") && (
+        {tab !== "overview" && (
           <button
             type="button"
             onClick={goBackTab}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 mb-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap cursor-pointer hover:bg-white/5 shrink-0 transition-colors"
             style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-            title="Go back to previous tab"
+            title="Back to IPO Overview"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>
-              {tabHistory.length > 0
-                ? HUB_TABS.find((t) => t.id === tabHistory[tabHistory.length - 1])?.label || "Back"
-                : "Overview"}
-            </span>
+            <span>Overview</span>
           </button>
         )}
         <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0 flex-1">

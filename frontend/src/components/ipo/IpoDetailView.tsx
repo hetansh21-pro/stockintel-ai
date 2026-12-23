@@ -43,7 +43,6 @@ const DETAIL_TABS: { id: DetailTab; label: string }[] = [
 export function IpoDetailView({ slug }: { slug: string }) {
   const [ipo, setIpo] = useState<IPODetailPayload | null>(null);
   const [tab, setTab] = useState<DetailTab>("overview");
-  const [tabHistory, setTabHistory] = useState<DetailTab[]>([]);
   const [fromHubTab, setFromHubTab] = useState<string>("overview");
   const [gmpData, setGmpData] = useState<any>(null);
   const [gmpBlockedMsg, setGmpBlockedMsg] = useState("");
@@ -65,7 +64,6 @@ export function IpoDetailView({ slug }: { slug: string }) {
       const p = new URLSearchParams(window.location.search);
       const next = p.get("tab");
       setTab(isValidDetailTab(next) ? next : "overview");
-      setTabHistory((prev) => (prev.length > 0 ? prev.slice(0, -1) : []));
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -73,7 +71,6 @@ export function IpoDetailView({ slug }: { slug: string }) {
 
   const navigateDetailTab = (next: DetailTab) => {
     if (next === tab) return;
-    setTabHistory((prev) => [...prev, tab]);
     setTab(next);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
@@ -83,19 +80,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
     }
   };
 
-  const goBackStep = () => {
-    if (tabHistory.length > 0) {
-      const prevTab = tabHistory[tabHistory.length - 1];
-      setTabHistory((prev) => prev.slice(0, -1));
-      setTab(prevTab);
-      if (typeof window !== "undefined") {
-        const url = new URL(window.location.href);
-        if (prevTab === "overview") url.searchParams.delete("tab");
-        else url.searchParams.set("tab", prevTab);
-        window.history.replaceState({ ipoDetailTab: prevTab }, "", url.toString());
-      }
-      return;
-    }
+  const goBackToOverview = () => {
     if (tab !== "overview") {
       setTab("overview");
       if (typeof window !== "undefined") {
@@ -106,11 +91,18 @@ export function IpoDetailView({ slug }: { slug: string }) {
     }
   };
 
+  const HUB_LABELS: Record<string, string> = {
+    upcoming: "Upcoming IPOs",
+    open: "Open IPOs",
+    closed: "Closed IPOs",
+    allotment: "Allotment",
+    listed: "Listed IPOs",
+    analysis: "IPO Analysis",
+    historical: "Historical Performance",
+    watchlist: "My IPO Watchlist",
+  };
   const backToHubHref = fromHubTab && fromHubTab !== "overview" ? `/ipo?tab=${encodeURIComponent(fromHubTab)}` : "/ipo";
-  const hubTabLabel =
-    fromHubTab && fromHubTab !== "overview"
-      ? fromHubTab.replace(/^\w/, (c) => c.toUpperCase()) + " IPOs"
-      : "IPO Terminal";
+  const hubTabLabel = HUB_LABELS[fromHubTab] || "IPO Overview";
 
   useEffect(() => {
     setLoading(true);
@@ -166,26 +158,21 @@ export function IpoDetailView({ slug }: { slug: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            {(tabHistory.length > 0 || tab !== "overview") ? (
+            {tab !== "overview" ? (
               <button
                 type="button"
-                onClick={goBackStep}
+                onClick={goBackToOverview}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 hover:underline cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>
-                  Back to{" "}
-                  {tabHistory.length > 0
-                    ? DETAIL_TABS.find((t) => t.id === tabHistory[tabHistory.length - 1])?.label || "Previous Tab"
-                    : "Overview"}
-                </span>
+                <span>Back to Overview</span>
               </button>
             ) : (
               <Link href={backToHubHref} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 hover:underline">
                 <ArrowLeft className="w-3.5 h-3.5" /> Back to {hubTabLabel}
               </Link>
             )}
-            {(tabHistory.length > 0 || tab !== "overview") && (
+            {tab !== "overview" && (
               <>
                 <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>·</span>
                 <Link href={backToHubHref} className="text-[11px] hover:underline" style={{ color: "var(--text-muted)" }}>
