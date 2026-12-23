@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Bookmark,
   Briefcase,
+  CandlestickChart,
   GitCompareArrows,
   Newspaper,
   Plus,
@@ -483,6 +484,14 @@ export default function DashboardPage() {
           <Search className="h-4 w-4 shrink-0" />
           <span>{pick4(lang, "Search Stock", "Stock Search", "शेयर खोजें", "શેર શોધો")}</span>
         </button>
+        <Link
+          href="/charts"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"
+          style={{ background: "var(--bg-card)", borderColor: "var(--accent)", color: "var(--accent)" }}
+        >
+          <CandlestickChart className="h-4 w-4 shrink-0" />
+          <span>{pick4(lang, "Charts & Replay", "Candle & Replay", "चार्ट व रिप्ले", "ચાર્ટ અને રિપ્લે")}</span>
+        </Link>
         <Link
           href="/screener"
           className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"

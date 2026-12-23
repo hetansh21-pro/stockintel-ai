@@ -7,6 +7,7 @@ import {
   Activity,
   Bookmark,
   Briefcase,
+  CandlestickChart,
   FileText,
   GitCompareArrows,
   Home,
@@ -29,6 +30,7 @@ import { CompanyLogo } from "./CompanyLogo";
 
 const MAIN_NAV = [
   { href: "/", en: "Home", hi: "Home", hindi: "होम", gu: "હોમ", icon: Home },
+  { href: "/charts", en: "Charts", hi: "Charts", hindi: "चार्ट", gu: "ચાર્ટ", icon: CandlestickChart },
   { href: "/screener", en: "Screener", hi: "Screener", hindi: "स्क्रीनर", gu: "સ્ક્રીનર", icon: SlidersHorizontal },
   { href: "/compare", en: "Compare", hi: "Compare", hindi: "तुलना", gu: "સરખામણી", icon: GitCompareArrows },
   { href: "/news", en: "News", hi: "News", hindi: "समाचार", gu: "સમાચાર", icon: Newspaper },
@@ -46,7 +48,7 @@ const MOBILE_BOTTOM_NAV = [
   MAIN_NAV[1],
   MAIN_NAV[2],
   MAIN_NAV[3],
-  WORKSPACE_NAV[0],
+  MAIN_NAV[4],
 ];
 
 export function ScreenerBarsIcon({ className = "w-5 h-5" }: { className?: string }) {

@@ -120,15 +120,23 @@ def _fetch_yahoo_v8_chart(symbol: str, yf_range: str, yf_interval: str, days_sli
     candidates = [symbol.upper()] if "." in symbol else [f"{clean_sym}.NS", f"{clean_sym}.BO"]
 
     for ticker in candidates:
+        for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+            try:
+                r = httpx.get(
+                    f"https://{host}/v8/finance/chart/{ticker}",
+                    params={"range": yf_range, "interval": yf_interval},
+                    headers={"User-Agent": _HEADERS["User-Agent"]},
+                    timeout=5.0,
+                )
+                if r.status_code == 200:
+                    break
+            except Exception:
+                r = None
+        else:
+            continue
+        if r is None or r.status_code != 200:
+            continue
         try:
-            r = httpx.get(
-                f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}",
-                params={"range": yf_range, "interval": yf_interval},
-                headers={"User-Agent": _HEADERS["User-Agent"]},
-                timeout=6.0,
-            )
-            if r.status_code != 200:
-                continue
             res_list = ((r.json().get("chart") or {}).get("result") or [])
             if not res_list:
                 continue
@@ -277,3 +285,221 @@ def get_stock_price_history(symbol: str, range_key: str = "max") -> Dict[str, An
     }
     cache.set(cache_key, result, ttl_seconds=900)
     return result
+
+
+_INDEX_ALIASES: Dict[str, str] = {
+    "NIFTY": "^NSEI",
+    "NIFTY50": "^NSEI",
+    "NIFTY 50": "^NSEI",
+    "SENSEX": "^BSESN",
+    "BANKNIFTY": "^NSEBANK",
+    "NIFTYBANK": "^NSEBANK",
+    "NIFTY BANK": "^NSEBANK",
+    "NIFTYIT": "^CNXIT",
+    "NIFTY IT": "^CNXIT",
+}
+
+_OHLCV_CONFIG: Dict[str, Dict[str, Any]] = {
+    "5m": {"yf_interval": "5m", "default_range": "1mo", "ttl": 60, "intraday": True},
+    "15m": {"yf_interval": "15m", "default_range": "1mo", "ttl": 60, "intraday": True},
+    "1h": {"yf_interval": "60m", "default_range": "6mo", "ttl": 120, "intraday": True},
+    "1d": {"yf_interval": "1d", "default_range": "2y", "ttl": 300, "intraday": False},
+    "1wk": {"yf_interval": "1wk", "default_range": "max", "ttl": 600, "intraday": False},
+    "1mo": {"yf_interval": "1mo", "default_range": "max", "ttl": 900, "intraday": False},
+}
+
+
+def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> Dict[str, Any]:
+    """
+    Returns full TradingView-ready OHLCV candlesticks (`time`, `date`, `open`, `high`, `low`, `close`, `volume`)
+    without destructive downsampling so technical indicators & Bar Replay practice operate on real bars.
+    """
+    sym_raw = symbol.strip().upper()
+    iv = (interval or "1d").strip().lower()
+    if iv not in _OHLCV_CONFIG:
+        iv = "1d"
+    cfg = _OHLCV_CONFIG[iv]
+    rk = (range_key or cfg["default_range"]).strip().lower()
+    valid_ranges = {"5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"}
+    if rk not in valid_ranges:
+        rk = cfg["default_range"]
+
+    cache_key = f"ohlcv:{sym_raw}:{iv}:{rk}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    mapped = _INDEX_ALIASES.get(sym_raw)
+    if mapped:
+        candidates = [mapped]
+    elif sym_raw.startswith("^") or "." in sym_raw:
+        candidates = [sym_raw]
+    else:
+        clean = sym_raw.replace(".NS", "").replace(".BO", "")
+        candidates = [f"{clean}.NS", f"{clean}.BO"]
+
+    candles: List[Dict[str, Any]] = []
+    used_source = "Unavailable"
+    is_intraday = bool(cfg["intraday"])
+
+    for ticker in candidates:
+        for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+            try:
+                r = httpx.get(
+                    f"https://{host}/v8/finance/chart/{ticker}",
+                    params={"range": rk, "interval": cfg["yf_interval"]},
+                    headers={"User-Agent": _HEADERS["User-Agent"]},
+                    timeout=7.0,
+                )
+                if r.status_code != 200:
+                    continue
+                res_list = (r.json().get("chart") or {}).get("result") or []
+                if not res_list:
+                    continue
+                res = res_list[0]
+                timestamps = res.get("timestamp") or []
+                quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+                opens = quote.get("open") or []
+                highs = quote.get("high") or []
+                lows = quote.get("low") or []
+                closes = quote.get("close") or []
+                vols = quote.get("volume") or []
+
+                seen_keys = set()
+                parsed: List[Dict[str, Any]] = []
+                for i, ts in enumerate(timestamps):
+                    c_raw = closes[i] if i < len(closes) else None
+                    if c_raw is None:
+                        continue
+                    try:
+                        c_val = round(float(c_raw), 2)
+                        if c_val <= 0:
+                            continue
+                        o_val = round(float(opens[i]), 2) if (i < len(opens) and opens[i] is not None) else c_val
+                        h_val = round(float(highs[i]), 2) if (i < len(highs) and highs[i] is not None) else max(o_val, c_val)
+                        l_val = round(float(lows[i]), 2) if (i < len(lows) and lows[i] is not None) else min(o_val, c_val)
+                        h_val = max(h_val, o_val, c_val)
+                        l_val = min(l_val, o_val, c_val)
+                        v_raw = vols[i] if i < len(vols) else None
+                        v_val = max(0.0, round(float(v_raw), 0)) if v_raw is not None else 0.0
+                    except Exception:
+                        continue
+
+                    dt_ist = datetime.fromtimestamp(ts, tz=IST)
+                    # lightweight-charts: intraday uses IST-shifted Unix seconds so axis shows 09:15..15:30 IST cleanly;
+                    # daily+ uses YYYY-MM-DD business day strings (no weekend/DST shifts).
+                    t_val: Any = (int(ts) + 19800) if is_intraday else dt_ist.strftime("%Y-%m-%d")
+                    if t_val in seen_keys:
+                        continue
+                    seen_keys.add(t_val)
+                    parsed.append({
+                        "time": t_val,
+                        "date": dt_ist.strftime("%Y-%m-%d %H:%M") if is_intraday else dt_ist.strftime("%Y-%m-%d"),
+                        "open": o_val,
+                        "high": h_val,
+                        "low": l_val,
+                        "close": c_val,
+                        "volume": v_val,
+                    })
+
+                if len(parsed) >= 5:
+                    candles = parsed[-1000:]
+                    used_source = f"Yahoo Finance ({ticker})"
+                    break
+            except Exception:
+                continue
+        if candles:
+            break
+
+    # Layer 2: yfinance (curl_cffi impersonation) if raw chart HTTP throttled
+    if not candles:
+        try:
+            import yfinance as yf  # type: ignore
+
+            for ticker in candidates:
+                hist = yf.Ticker(ticker).history(period=rk, interval=cfg["yf_interval"])
+                if hist is None or hist.empty:
+                    continue
+                seen_keys = set()
+                parsed_yf: List[Dict[str, Any]] = []
+                for ts_idx, row in hist.iterrows():
+                    try:
+                        c_val = round(float(row["Close"]), 2)
+                        if c_val <= 0:
+                            continue
+                        o_val = round(float(row["Open"]), 2)
+                        h_val = max(o_val, c_val, round(float(row["High"]), 2))
+                        l_val = min(o_val, c_val, round(float(row["Low"]), 2))
+                        v_val = max(0.0, round(float(row.get("Volume", 0) or 0), 0))
+                        unix_s = int(ts_idx.timestamp())
+                        dt_ist = datetime.fromtimestamp(unix_s, tz=IST)
+                        t_val: Any = (unix_s + 19800) if is_intraday else dt_ist.strftime("%Y-%m-%d")
+                        if t_val in seen_keys:
+                            continue
+                        seen_keys.add(t_val)
+                        parsed_yf.append({
+                            "time": t_val,
+                            "date": dt_ist.strftime("%Y-%m-%d %H:%M") if is_intraday else dt_ist.strftime("%Y-%m-%d"),
+                            "open": o_val,
+                            "high": h_val,
+                            "low": l_val,
+                            "close": c_val,
+                            "volume": v_val,
+                        })
+                    except Exception:
+                        continue
+                if len(parsed_yf) >= 5:
+                    candles = parsed_yf[-1000:]
+                    used_source = f"Yahoo Finance ({ticker})"
+                    break
+        except Exception:
+            pass
+
+    # Layer 3: Fallback to Screener closing curve for daily+ if Yahoo was unreachable
+    if not candles and not is_intraday and not sym_raw.startswith("^") and sym_raw not in _INDEX_ALIASES:
+        scr = _fetch_screener_chart(sym_raw, 1825)
+        if scr and scr.get("points"):
+            pts = scr["points"]
+            prev_c = pts[0]["price"]
+            seen_d = set()
+            for pt in pts:
+                d = pt["date"]
+                if d in seen_d:
+                    continue
+                seen_d.add(d)
+                c_val = pt["price"]
+                o_val = prev_c
+                candles.append({
+                    "time": d,
+                    "date": d,
+                    "open": o_val,
+                    "high": max(o_val, c_val),
+                    "low": min(o_val, c_val),
+                    "close": c_val,
+                    "volume": pt.get("volume") or 0.0,
+                })
+                prev_c = c_val
+            used_source = scr["source"]
+
+    latest = candles[-1] if candles else None
+    prev = candles[-2] if len(candles) >= 2 else latest
+    change_pct = (
+        round(((latest["close"] - prev["close"]) / prev["close"]) * 100.0, 2)
+        if (latest and prev and prev["close"] > 0)
+        else 0.0
+    )
+
+    out = {
+        "symbol": sym_raw,
+        "interval": iv,
+        "range": rk,
+        "is_intraday": is_intraday,
+        "source": used_source,
+        "count": len(candles),
+        "latest_close": latest["close"] if latest else None,
+        "change_pct": change_pct,
+        "candles": candles,
+    }
+    if candles:
+        cache.set(cache_key, out, ttl_seconds=cfg["ttl"])
+    return out

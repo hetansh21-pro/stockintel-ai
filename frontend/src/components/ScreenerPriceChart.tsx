@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, CandlestickChart, TrendingUp } from "lucide-react";
 import {
   Area,
   Bar,
@@ -108,6 +109,15 @@ export function ScreenerPriceChart({ symbol }: { symbol: string }) {
                 {retPct > 0 ? `+${retPct.toLocaleString("en-IN")}%` : `${retPct.toLocaleString("en-IN")}%`}
               </span>
             )}
+            <Link
+              href={`/charts?symbol=${encodeURIComponent(symbol)}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold border transition hover:opacity-85"
+              style={{ borderColor: "var(--accent)", color: "var(--accent)", background: "rgba(79,70,229,0.08)" }}
+            >
+              <CandlestickChart className="w-3.5 h-3.5" />
+              <span>{pick4(lang, "Pro Chart & Replay", "Candle & Replay Lab", "कैंडल चार्ट व रिप्ले", "કેન્ડલ ચાર્ટ અને રિપ્લે")}</span>
+              <ArrowUpRight className="w-3 h-3" />
+            </Link>
           </div>
         )}
       </div>
