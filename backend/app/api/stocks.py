@@ -104,8 +104,9 @@ def get_ohlcv_candles(
     symbol: str,
     interval: str = Query(default="1d"),
     range: str = Query(default=""),
+    fresh: bool = Query(default=False),
 ):
-    return get_stock_ohlcv(symbol, interval=interval, range_key=range)
+    return get_stock_ohlcv(symbol, interval=interval, range_key=range, fresh=fresh)
 
 
 @router.get("/stocks/{symbol}/live-tick")
@@ -114,7 +115,7 @@ def get_live_tick(symbol: str):
 
 
 @router.get("/stocks/{symbol}/live-stream")
-async def stream_live_ticks(symbol: str, request: Request, max_events: int = Query(default=240, ge=1, le=2000)):
+async def stream_live_ticks(symbol: str, request: Request, max_events: int = Query(default=1200, ge=1, le=2000)):
     """Server-Sent Events live price stream pushing sub-second updates (~450ms cadence) cleanly."""
 
     async def event_generator():

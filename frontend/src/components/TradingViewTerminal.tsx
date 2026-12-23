@@ -204,6 +204,31 @@ function formatIstBucketDateStr(istSec: number): string {
   return d.toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16);
 }
 
+function compareCandleTime(a: Time, b: Time): number {
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const na = Number(a);
+  const nb = Number(b);
+  if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+  return String(a).localeCompare(String(b));
+}
+
+function ensureSortedUniqueCandles(bars: OhlcvCandle[]): OhlcvCandle[] {
+  if (bars.length <= 1) return bars;
+  let alreadyStrict = true;
+  for (let i = 1; i < bars.length; i++) {
+    if (compareCandleTime(bars[i - 1].time, bars[i].time) >= 0) {
+      alreadyStrict = false;
+      break;
+    }
+  }
+  if (alreadyStrict) return bars;
+  const byTime = new Map<string, OhlcvCandle>();
+  for (const b of bars) {
+    byTime.set(String(b.time), b);
+  }
+  return Array.from(byTime.values()).sort((x, y) => compareCandleTime(x.time, y.time));
+}
+
 function formatTimeframeLabel(tf: string): string {
   const clean = (tf || "1d").trim().toLowerCase();
   if (clean.endsWith("wk")) return clean.replace(/wk$/, "W");
@@ -1178,13 +1203,13 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   }, [allCandles, replayActive, replayIdx]);
 
   const displayCandles = useMemo(() => {
-    if (chartStyle === "heikin_ashi") return toHeikinAshi(visibleCandles);
-    return visibleCandles;
+    const base = chartStyle === "heikin_ashi" ? toHeikinAshi(visibleCandles) : visibleCandles;
+    return ensureSortedUniqueCandles(base);
   }, [visibleCandles, chartStyle]);
   displayCandlesRef.current = displayCandles;
   if (!replayActive && allCandles.length > 0) {
     const tail = allCandles[allCandles.length - 1];
-    if (!liveWorkingBarRef.current || liveWorkingBarRef.current.time !== tail.time) {
+    if (!liveWorkingBarRef.current || compareCandleTime(liveWorkingBarRef.current.time, tail.time) < 0) {
       liveWorkingBarRef.current = { ...tail };
     }
   } else if (allCandles.length === 0) {
@@ -1813,42 +1838,81 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
     let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
     let es: EventSource | null = null;
+    const reconciledBuckets = new Set<string>();
     const isIntraday = /^\d+(m|h)$/i.test(interval);
     const tfRange = getTimeframeRange(interval);
 
-    const scheduleClosedBarReconcile = () => {
+    const scheduleClosedBarReconcile = (bucketKey: string) => {
+      if (reconciledBuckets.has(bucketKey)) return;
+      reconciledBuckets.add(bucketKey);
       if (reconcileTimer) clearTimeout(reconcileTimer);
       reconcileTimer = setTimeout(() => {
         if (cancelled || dataKeyRef.current !== expectedKey) return;
         apiFetch<any>(
-          `/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}`
+          `/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}&fresh=1`
         )
           .then((res) => {
             if (cancelled || dataKeyRef.current !== expectedKey) return;
-            const freshBars: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
-            if (freshBars.length > 0) {
-              // Keep user's exact pan/zoom when reconciling closed candle OHLC/Volume
+            const freshBarsRaw: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
+            const freshBars = ensureSortedUniqueCandles(freshBarsRaw);
+            if (freshBars.length === 0) return;
+            const freshTail = freshBars[freshBars.length - 1];
+
+            setAllCandles((prev) => {
+              const newerLiveBars = prev.filter((b) => compareCandleTime(b.time, freshTail.time) > 0);
+              const merged = [...freshBars, ...newerLiveBars];
+              const curWork = liveWorkingBarRef.current;
+              if (curWork && merged.length > 0) {
+                const tailIdx = merged.length - 1;
+                const mergedTail = merged[tailIdx];
+                if (compareCandleTime(curWork.time, mergedTail.time) === 0) {
+                  merged[tailIdx] = {
+                    ...mergedTail,
+                    high: Math.max(mergedTail.high, curWork.high),
+                    low: Math.min(mergedTail.low, curWork.low),
+                    close: curWork.close,
+                    volume: Math.max(mergedTail.volume, curWork.volume),
+                  };
+                } else if (compareCandleTime(curWork.time, mergedTail.time) > 0) {
+                  merged.push({ ...curWork });
+                }
+                liveWorkingBarRef.current = { ...merged[merged.length - 1] };
+              }
+              // Only trigger React state update if closed history or tail actually changed
+              if (
+                prev.length === merged.length &&
+                prev.length >= 2 &&
+                prev[prev.length - 1].close === merged[merged.length - 1].close &&
+                prev[prev.length - 2].close === merged[merged.length - 2].close &&
+                prev[prev.length - 2].high === merged[merged.length - 2].high &&
+                prev[prev.length - 2].low === merged[merged.length - 2].low
+              ) {
+                return prev;
+              }
               shouldFitRef.current = false;
-              const tsApi = chartRef.current?.timeScale();
               try {
+                const tsApi = chartRef.current?.timeScale();
                 if (tsApi) savedRangeRef.current = tsApi.getVisibleLogicalRange();
               } catch {}
-              liveWorkingBarRef.current = { ...freshBars[freshBars.length - 1] };
-              setAllCandles(freshBars);
-            }
+              return ensureSortedUniqueCandles(merged);
+            });
           })
           .catch(() => {});
-      }, 1500);
+      }, 3500);
     };
 
     const pushBarToChart = (bar: OhlcvCandle) => {
       const mainS = mainSeriesRef.current;
       if (!mainS) return;
+      const disp = displayCandlesRef.current;
+      const dispTail = disp[disp.length - 1];
+      if (dispTail && compareCandleTime(bar.time, dispTail.time) < 0) {
+        return;
+      }
       try {
         if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
           mainS.update({ time: bar.time, value: bar.close } as any);
         } else if (chartStyle === "heikin_ashi") {
-          const disp = displayCandlesRef.current;
           const prevHa =
             disp.length >= 2 && disp[disp.length - 1]?.time === bar.time
               ? disp[disp.length - 2]
@@ -1962,14 +2026,23 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       if (rolled) {
         shouldFitRef.current = false;
+        try {
+          const tsApi = chartRef.current?.timeScale();
+          const rng = tsApi?.getVisibleLogicalRange();
+          if (rng) {
+            const atRightEdge = rng.to >= curCandles.length - 3;
+            savedRangeRef.current = atRightEdge ? { from: rng.from + 1, to: rng.to + 1 } : rng;
+          }
+        } catch {}
         setAllCandles((prev) => {
           if (prev.length === 0) return prev;
-          if (prev[prev.length - 1].time === updatedBar.time) {
-            return [...prev.slice(0, -1), updatedBar];
-          }
+          const lastIdx = prev.length - 1;
+          const cmp = compareCandleTime(updatedBar.time, prev[lastIdx].time);
+          if (cmp < 0) return prev;
+          if (cmp === 0) return [...prev.slice(0, -1), updatedBar];
           return [...prev, updatedBar];
         });
-        scheduleClosedBarReconcile();
+        scheduleClosedBarReconcile(String(updatedBar.time));
       }
     };
 

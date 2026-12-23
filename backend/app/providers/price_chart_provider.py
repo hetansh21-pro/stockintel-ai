@@ -473,7 +473,7 @@ def _aggregate_candles(candles: List[Dict[str, Any]], bucket_min: int, group_n: 
     return candles
 
 
-def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> Dict[str, Any]:
+def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fresh: bool = False) -> Dict[str, Any]:
     """
     Returns full TradingView-ready OHLCV candlesticks (`time`, `date`, `open`, `high`, `low`, `close`, `volume`)
     supporting standard & custom timeframes (`1m`..`240m`, `1h`..`24h`, `1d`..`30d`, `1wk`, `1mo`) so
@@ -494,9 +494,10 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
         rk = "1y"
 
     cache_key = f"ohlcv:{sym_raw}:{iv}:{rk}"
-    cached = cache.get(cache_key)
-    if cached is not None:
-        return cached
+    if not fresh:
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
 
     mapped = _INDEX_ALIASES.get(sym_raw)
     if mapped:
@@ -662,7 +663,13 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
             is_intraday=is_intraday,
         )
     if candles:
-        candles = candles[-1200:]
+        deduped: Dict[Any, Dict[str, Any]] = {}
+        for bar in candles:
+            deduped[bar["time"]] = bar
+        candles = sorted(
+            deduped.values(),
+            key=lambda c: int(c["time"]) if is_intraday else str(c["time"]),
+        )[-1200:]
 
     latest = candles[-1] if candles else None
     prev = candles[-2] if len(candles) >= 2 else latest
