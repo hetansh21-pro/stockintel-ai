@@ -342,6 +342,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   // Live Crosshair Readout, Live Streaming & Clock
   const [hoverBar, setHoverBar] = useState<OhlcvCandle | null>(null);
   const [clockStr, setClockStr] = useState("");
+  const [candleCountdown, setCandleCountdown] = useState("");
   const [chartEpoch, setChartEpoch] = useState(0);
   const [liveFeedOn, setLiveFeedOn] = useState(true);
   const [liveTick, setLiveTick] = useState<{
@@ -753,11 +754,36 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           second: "2-digit",
         }) + " UTC+5:30"
       );
+
+      const m = (interval || "").trim().toLowerCase().match(/^(\d+)(m|h)$/);
+      if (m) {
+        const bucketMin = Number(m[1]) * (m[2] === "h" ? 60 : 1);
+        const nowIstSec = Math.floor(now.getTime() / 1000) + 19800;
+        const dayStart = Math.floor(nowIstSec / 86400) * 86400;
+        const minsInDay = Math.floor((nowIstSec - dayStart) / 60);
+        // Active NSE session: 09:15 (555 min) to 15:30 (930 min)
+        if (minsInDay >= 555 && minsInDay < 930) {
+          const bStart = snapIstBucketStart(nowIstSec, interval);
+          const remSec = Math.max(0, bStart + bucketMin * 60 - nowIstSec);
+          const hrs = Math.floor(remSec / 3600);
+          const mins = Math.floor((remSec % 3600) / 60);
+          const secs = remSec % 60;
+          setCandleCountdown(
+            hrs > 0
+              ? `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+              : `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+          );
+        } else {
+          setCandleCountdown("");
+        }
+      } else {
+        setCandleCountdown("");
+      }
     };
     updateClock();
     const id = setInterval(updateClock, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [interval]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -1421,17 +1447,25 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     if (shouldFitRef.current) {
       shouldFitRef.current = false;
-      try {
-        chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
-        chartRef.current?.timeScale().fitContent();
-        requestAnimationFrame(() => {
-          try {
-            chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
-            chartRef.current?.timeScale().fitContent();
-            notifyOverlaySync();
-          } catch {}
-        });
-      } catch {}
+      const applyTvViewport = () => {
+        try {
+          const chart = chartRef.current;
+          if (!chart) return;
+          chart.priceScale("right").applyOptions({ autoScale: true });
+          const ts = chart.timeScale();
+          if (displayCandles.length > 135) {
+            ts.setVisibleLogicalRange({
+              from: displayCandles.length - 120,
+              to: displayCandles.length - 1 + 10,
+            });
+          } else {
+            ts.fitContent();
+          }
+          notifyOverlaySync();
+        } catch {}
+      };
+      applyTvViewport();
+      requestAnimationFrame(applyTvViewport);
     } else if (savedRangeRef.current) {
       try {
         chartRef.current?.timeScale().setVisibleLogicalRange(savedRangeRef.current);
@@ -2889,8 +2923,29 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           <div className="absolute top-2.5 left-3 z-20 pointer-events-none space-y-1.5 max-w-[85%]">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-bold text-sm">{symbolName}</span>
-              <span style={{ color: "var(--text-muted)" }}>· {interval.toUpperCase()} · NSE/BSE</span>
-              <span className={`w-2 h-2 rounded-full ${loading ? "bg-amber-400 animate-pulse" : "bg-emerald-500"}`} />
+              <span style={{ color: "var(--text-muted)" }}>
+                · {formatTimeframeLabel(interval)} · NSE/BSE
+              </span>
+              <span
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                style={
+                  liveFeedOn && !replayActive
+                    ? { background: "rgba(8,153,129,0.12)", color: "#089981" }
+                    : { background: "rgba(148,163,184,0.14)", color: "var(--text-muted)" }
+                }
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${loading ? "bg-amber-400 animate-pulse" : liveFeedOn ? "bg-emerald-500" : "bg-slate-400"}`} />
+                <span>{liveFeedOn && !replayActive ? "Real-Time" : replayActive ? "Replay" : "Paused"}</span>
+              </span>
+              {candleCountdown && !replayActive && (
+                <span
+                  className="px-1.5 py-0.5 rounded text-[10px] font-mono-num font-bold"
+                  style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
+                  title="Time remaining until current candle closes"
+                >
+                  {candleCountdown}
+                </span>
+              )}
               {activeReadout && (
                 <div className="flex flex-wrap items-center gap-2 font-mono-num text-xs">
                   <span>O<strong className={isUpReadout ? "text-emerald-600 ml-0.5" : "text-rose-500 ml-0.5"}>{activeReadout.open}</strong></span>
