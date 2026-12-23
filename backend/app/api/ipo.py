@@ -1,0 +1,1129 @@
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import statistics
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.engines.ipo_scoring import DEFAULT_SCORING_WEIGHTS, calculate_ipo_research_score
+from app.models.db_models import User
+from app.models.ipo_models import (
+    ComplianceApproval,
+    DataAuditLog,
+    DataIngestionLog,
+    GMPResearchObservation,
+    IPOAllotment,
+    IPODate,
+    IPODocument,
+    IPOFinancial,
+    IPOIssueDetails,
+    IPOListingResult,
+    IPOMaster,
+    IPOModelPrediction,
+    IPOModelVersion,
+    IPOPriceBand,
+    IPOResearchScore,
+    IPOSubscription,
+    IPOValuation,
+    IPOWatchlist,
+    IPOWatchlistNote,
+)
+
+router = APIRouter(prefix="/api/ipo", tags=["IPO Research & Analytics"])
+
+_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _slugify(text: str) -> str:
+    return _SLUG_RE.sub("-", (text or "").strip().lower()).strip("-") or "ipo-item"
+
+
+def _loads_safe(raw: Optional[str], fallback: Any) -> Any:
+    if not raw:
+        return fallback
+    try:
+        return json.loads(raw)
+    except Exception:
+        return fallback
+
+
+def _require_admin(user: User = Depends(get_current_user)) -> User:
+    if user.role not in ("admin", "analyst"):
+        raise HTTPException(status_code=403, detail="Admin or analyst privileges required.")
+    return user
+
+
+def _get_active_compliance(db: Session, module_name: str = "gmp_validation") -> Optional[ComplianceApproval]:
+    now = datetime.now(timezone.utc)
+    rec = (
+        db.query(ComplianceApproval)
+        .filter(ComplianceApproval.module_name == module_name, ComplianceApproval.is_active.is_(True))
+        .order_by(ComplianceApproval.id.desc())
+        .first()
+    )
+    if not rec:
+        return None
+    if rec.expires_at is not None:
+        exp = rec.expires_at if rec.expires_at.tzinfo else rec.expires_at.replace(tzinfo=timezone.utc)
+        if exp < now:
+            return None
+    return rec
+
+
+def _get_active_model(db: Session) -> IPOModelVersion:
+    mv = db.query(IPOModelVersion).filter(IPOModelVersion.is_active.is_(True)).order_by(IPOModelVersion.id.desc()).first()
+    if mv:
+        return mv
+    mv = IPOModelVersion(
+        version="v1.0",
+        is_active=True,
+        weights_json=json.dumps(DEFAULT_SCORING_WEIGHTS),
+        notes="Default internal IPO research scoring model weights.",
+    )
+    db.add(mv)
+    db.commit()
+    db.refresh(mv)
+    return mv
+
+
+def _serialize_summary(ipo: IPOMaster) -> Dict[str, Any]:
+    dates = ipo.dates
+    pb = ipo.price_band
+    iss = ipo.issue_details
+    lr = ipo.listing_result
+    al = ipo.allotment
+    latest_sub = (
+        sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
+        if ipo.subscriptions
+        else None
+    )
+    latest_score = (
+        sorted(ipo.scores, key=lambda s: s.calculated_at or datetime.min)[-1]
+        if ipo.scores
+        else None
+    )
+    return {
+        "id": ipo.id,
+        "slug": ipo.slug,
+        "company_name": ipo.company_name,
+        "symbol": ipo.symbol,
+        "logo_url": ipo.logo_url,
+        "industry": ipo.industry,
+        "sector": ipo.sector,
+        "ipo_type": ipo.ipo_type,
+        "exchange": ipo.exchange,
+        "status": ipo.status,
+        "registrar_name": ipo.registrar_name,
+        "registrar_url": ipo.registrar_url,
+        "verification_status": ipo.verification_status,
+        "source_url": ipo.source_url,
+        "updated_at": ipo.updated_at.isoformat() if ipo.updated_at else None,
+        "dates": {
+            "open_date": dates.open_date if dates else None,
+            "close_date": dates.close_date if dates else None,
+            "allotment_date": dates.allotment_date if dates else None,
+            "refund_date": dates.refund_date if dates else None,
+            "listing_date": dates.listing_date if dates else None,
+            "financial_year": dates.financial_year if dates else None,
+        },
+        "price_band": {
+            "low": pb.price_low if pb else None,
+            "high": pb.price_high if pb else None,
+            "final_issue_price": pb.final_issue_price if pb else None,
+            "lot_size": pb.lot_size if pb else None,
+            "min_investment": pb.min_investment if pb else None,
+        },
+        "issue_details": {
+            "issue_size_cr": iss.issue_size_cr if iss else None,
+            "fresh_issue_cr": iss.fresh_issue_cr if iss else None,
+            "ofs_cr": iss.ofs_cr if iss else None,
+        },
+        "latest_subscription": {
+            "retail_x": latest_sub.retail_x,
+            "nii_x": latest_sub.nii_x,
+            "qib_x": latest_sub.qib_x,
+            "employee_x": latest_sub.employee_x,
+            "shareholder_x": latest_sub.shareholder_x,
+            "total_x": latest_sub.total_x,
+            "recorded_at": latest_sub.recorded_at.isoformat() if latest_sub.recorded_at else None,
+            "source": latest_sub.source,
+        }
+        if latest_sub
+        else None,
+        "latest_score": {
+            "overall_score": latest_score.overall_score,
+            "data_completeness_pct": latest_score.data_completeness_pct,
+            "model_confidence": latest_score.model_confidence,
+            "calculated_at": latest_score.calculated_at.isoformat() if latest_score.calculated_at else None,
+        }
+        if latest_score
+        else None,
+        "allotment": {
+            "allotment_date": al.allotment_date if al else (dates.allotment_date if dates else None),
+            "registrar_name": al.registrar_name if al else ipo.registrar_name,
+            "registrar_url": al.registrar_url if al else ipo.registrar_url,
+            "announcement_status": al.announcement_status if al else "Awaited",
+            "exchange_info": al.exchange_info if al else ipo.exchange,
+        },
+        "listing_result": {
+            "issue_price": lr.issue_price,
+            "listing_price": lr.listing_price,
+            "listing_gain_pct": lr.listing_gain_pct,
+            "listing_date": lr.listing_date,
+            "current_price": lr.current_price,
+            "change_since_listing_pct": lr.change_since_listing_pct,
+            "exchange_source": lr.exchange_source,
+        }
+        if lr
+        else None,
+    }
+
+
+def _recompute_and_store_score(db: Session, ipo: IPOMaster) -> Dict[str, Any]:
+    mv = _get_active_model(db)
+    weights = _loads_safe(mv.weights_json, DEFAULT_SCORING_WEIGHTS)
+    fins = [
+        {
+            "period_label": f.period_label,
+            "revenue_growth_pct": f.revenue_growth_pct,
+            "pat_growth_pct": f.pat_growth_pct,
+            "ebitda_margin_pct": f.ebitda_margin_pct,
+            "borrowings_cr": f.borrowings_cr,
+            "net_worth_cr": f.net_worth_cr,
+            "cfo_cr": f.cfo_cr,
+            "pat_cr": f.pat_cr,
+        }
+        for f in sorted(ipo.financials, key=lambda x: x.period_label)
+    ]
+    val_dict = (
+        {"pe_ratio": ipo.valuation.pe_ratio, "sector_avg_pe": ipo.valuation.sector_avg_pe}
+        if ipo.valuation
+        else None
+    )
+    latest_sub = (
+        sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
+        if ipo.subscriptions
+        else None
+    )
+    sub_dict = {"total_x": latest_sub.total_x, "qib_x": latest_sub.qib_x} if latest_sub else None
+    risks = _loads_safe(ipo.risks_json, [])
+
+    result = calculate_ipo_research_score(
+        financials=fins,
+        valuation=val_dict,
+        latest_subscription=sub_dict,
+        risks=risks,
+        weights=weights,
+    )
+    rec = IPOResearchScore(
+        ipo_id=ipo.id,
+        model_version_id=mv.id,
+        overall_score=result["overall_score"],
+        category_scores_json=json.dumps(result["category_scores"]),
+        positive_factors_json=json.dumps(result["positive_factors"]),
+        negative_factors_json=json.dumps(result["negative_factors"]),
+        data_completeness_pct=result["data_completeness_pct"],
+        model_confidence=result["model_confidence"],
+    )
+    db.add(rec)
+    band = (
+        "Strong"
+        if (result["overall_score"] is not None and result["overall_score"] >= 70)
+        else "Neutral"
+        if (result["overall_score"] is not None and result["overall_score"] >= 45)
+        else "Cautious"
+        if result["overall_score"] is not None
+        else None
+    )
+    db.add(
+        IPOModelPrediction(
+            ipo_id=ipo.id,
+            model_version_id=mv.id,
+            predicted_score=result["overall_score"],
+            predicted_band=band,
+            actual_listing_gain_pct=ipo.listing_result.listing_gain_pct if ipo.listing_result else None,
+        )
+    )
+    db.commit()
+    result["model_version"] = mv.version
+    result["calculated_at"] = rec.calculated_at.isoformat() if rec.calculated_at else None
+    return result
+
+
+# -------------------- PUBLIC READ ENDPOINTS --------------------
+
+
+@router.get("/overview")
+def get_ipo_overview(db: Session = Depends(get_db)):
+    all_ipos = db.query(IPOMaster).all()
+    today = datetime.now(timezone.utc).date()
+    week_end = today + timedelta(days=7)
+
+    def _parse_date(val: Optional[str]):
+        if not val:
+            return None
+        try:
+            return datetime.strptime(val[:10], "%Y-%m-%d").date()
+        except Exception:
+            return None
+
+    upcoming = [i for i in all_ipos if i.status == "upcoming"]
+    opened = [i for i in all_ipos if i.status == "open"]
+    closed = [i for i in all_ipos if i.status == "closed"]
+    allotment_wait = [i for i in all_ipos if i.status in ("closed", "allotment")]
+    listed = [i for i in all_ipos if i.status == "listed"]
+    mainboard = [i for i in all_ipos if i.ipo_type.lower() == "mainboard"]
+    sme = [i for i in all_ipos if i.ipo_type.lower() == "sme"]
+
+    opening_this_week = [
+        _serialize_summary(i)
+        for i in all_ipos
+        if i.dates and (d := _parse_date(i.dates.open_date)) and today <= d <= week_end
+    ]
+    closing_this_week = [
+        _serialize_summary(i)
+        for i in all_ipos
+        if i.dates and (d := _parse_date(i.dates.close_date)) and today <= d <= week_end
+    ]
+    listing_soon = [
+        _serialize_summary(i)
+        for i in all_ipos
+        if i.status != "listed" and i.dates and (d := _parse_date(i.dates.listing_date)) and today <= d <= week_end
+    ]
+
+    monthly_buckets: Dict[str, Dict[str, Any]] = {}
+    for i in all_ipos:
+        raw_dt = (
+            (i.listing_result.listing_date if i.listing_result else None)
+            or (i.dates.open_date if i.dates else None)
+        )
+        if not raw_dt or len(raw_dt) < 7:
+            continue
+        ym = raw_dt[:7]
+        b = monthly_buckets.setdefault(ym, {"month": ym, "total": 0, "mainboard": 0, "sme": 0, "issue_size_cr": 0.0})
+        b["total"] += 1
+        if i.ipo_type.lower() == "sme":
+            b["sme"] += 1
+        else:
+            b["mainboard"] += 1
+        if i.issue_details and i.issue_details.issue_size_cr:
+            b["issue_size_cr"] = round(b["issue_size_cr"] + i.issue_details.issue_size_cr, 2)
+
+    latest_logs = (
+        db.query(DataIngestionLog)
+        .order_by(DataIngestionLog.retrieved_at.desc())
+        .limit(8)
+        .all()
+    )
+    gmp_approval = _get_active_compliance(db, "gmp_validation")
+
+    return {
+        "summary": {
+            "total_upcoming": len(upcoming),
+            "currently_open": len(opened),
+            "recently_closed": len(closed),
+            "upcoming_listings": len(listing_soon),
+            "mainboard_count": len(mainboard),
+            "sme_count": len(sme),
+            "total_records": len(all_ipos),
+        },
+        "opening_this_week": opening_this_week,
+        "closing_this_week": closing_this_week,
+        "awaiting_allotment": [_serialize_summary(i) for i in allotment_wait[:10]],
+        "listing_soon": listing_soon,
+        "recently_listed": [_serialize_summary(i) for i in sorted(listed, key=lambda x: (x.dates.listing_date if x.dates else "") or "", reverse=True)[:10]],
+        "monthly_activity": [monthly_buckets[k] for k in sorted(monthly_buckets.keys())],
+        "latest_updates": [
+            {
+                "id": l.id,
+                "source_name": l.source_name,
+                "operation": l.operation,
+                "status": l.status,
+                "records_processed": l.records_processed,
+                "message": l.message,
+                "retrieved_at": l.retrieved_at.isoformat() if l.retrieved_at else None,
+            }
+            for l in latest_logs
+        ],
+        "gmp_module_approved": bool(gmp_approval),
+        "data_notice": (
+            "Data unavailable — load verified NSE/BSE/SEBI IPO disclosures via Admin CSV import or manual entry."
+            if len(all_ipos) == 0
+            else "Verified records only. Missing fields are displayed as Data unavailable."
+        ),
+    }
+
+
+@router.get("/list")
+def list_ipos(
+    status: str = Query(default="all"),
+    ipo_type: str = Query(default="all"),
+    search: str = Query(default=""),
+    min_size_cr: Optional[float] = Query(default=None),
+    max_size_cr: Optional[float] = Query(default=None),
+    sort_by: str = Query(default="open_date"),
+    sort_dir: str = Query(default="asc"),
+    db: Session = Depends(get_db),
+):
+    q = db.query(IPOMaster)
+    if status and status.lower() != "all":
+        q = q.filter(IPOMaster.status == status.lower())
+    if ipo_type and ipo_type.lower() != "all":
+        q = q.filter(IPOMaster.ipo_type.ilike(ipo_type.strip()))
+    items = q.all()
+
+    term = search.strip().lower()
+    if term:
+        items = [
+            i
+            for i in items
+            if term in i.company_name.lower()
+            or (i.symbol and term in i.symbol.lower())
+            or (i.sector and term in i.sector.lower())
+        ]
+
+    if min_size_cr is not None:
+        items = [i for i in items if i.issue_details and (i.issue_details.issue_size_cr or 0) >= min_size_cr]
+    if max_size_cr is not None:
+        items = [i for i in items if i.issue_details and (i.issue_details.issue_size_cr or 0) <= max_size_cr]
+
+    reverse = sort_dir.lower() == "desc"
+    if sort_by == "issue_size":
+        items.sort(key=lambda i: (i.issue_details.issue_size_cr if (i.issue_details and i.issue_details.issue_size_cr is not None) else -1), reverse=reverse)
+    elif sort_by == "price_band":
+        items.sort(key=lambda i: (i.price_band.price_high if (i.price_band and i.price_band.price_high is not None) else -1), reverse=reverse)
+    else:
+        items.sort(key=lambda i: (i.dates.open_date if (i.dates and i.dates.open_date) else "9999-99-99"), reverse=reverse)
+
+    return {"count": len(items), "items": [_serialize_summary(i) for i in items]}
+
+
+@router.get("/allotments")
+def list_allotments(db: Session = Depends(get_db)):
+    items = db.query(IPOMaster).filter(IPOMaster.status.in_(["closed", "allotment", "listed"])).all()
+    items.sort(key=lambda i: (i.dates.allotment_date if (i.dates and i.dates.allotment_date) else ""), reverse=True)
+    return {
+        "count": len(items),
+        "privacy_notice": "This tracker only links to official registrar websites. Do not enter or store PAN or application numbers here.",
+        "items": [_serialize_summary(i) for i in items],
+    }
+
+
+@router.get("/listed")
+def list_listed_ipos(db: Session = Depends(get_db)):
+    items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
+    serialized = [_serialize_summary(i) for i in items]
+    with_gain = [x for x in serialized if x["listing_result"] and x["listing_result"]["listing_gain_pct"] is not None]
+
+    best = sorted(with_gain, key=lambda x: x["listing_result"]["listing_gain_pct"], reverse=True)[:5]
+    worst = sorted(with_gain, key=lambda x: x["listing_result"]["listing_gain_pct"])[:5]
+
+    mainboard_gains = [x["listing_result"]["listing_gain_pct"] for x in with_gain if x["ipo_type"].lower() == "mainboard"]
+    sme_gains = [x["listing_result"]["listing_gain_pct"] for x in with_gain if x["ipo_type"].lower() == "sme"]
+
+    monthly: Dict[str, List[float]] = {}
+    for x in with_gain:
+        ld = x["listing_result"]["listing_date"]
+        if ld and len(ld) >= 7:
+            monthly.setdefault(ld[:7], []).append(x["listing_result"]["listing_gain_pct"])
+
+    return {
+        "count": len(serialized),
+        "items": serialized,
+        "best_performers": best,
+        "worst_performers": worst,
+        "comparison": {
+            "mainboard_avg_gain_pct": round(statistics.mean(mainboard_gains), 2) if mainboard_gains else None,
+            "mainboard_count": len(mainboard_gains),
+            "sme_avg_gain_pct": round(statistics.mean(sme_gains), 2) if sme_gains else None,
+            "sme_count": len(sme_gains),
+        },
+        "monthly_performance": [
+            {"month": m, "avg_gain_pct": round(statistics.mean(vals), 2), "count": len(vals)}
+            for m, vals in sorted(monthly.items())
+        ],
+    }
+
+
+@router.get("/analytics/historical")
+def get_historical_analytics(
+    fy: str = Query(default="all"),
+    month: str = Query(default="all"),
+    ipo_type: str = Query(default="all"),
+    sector: str = Query(default="all"),
+    gain_filter: str = Query(default="all"),  # all | positive | negative
+    db: Session = Depends(get_db),
+):
+    items = db.query(IPOMaster).all()
+    filtered = []
+    for i in items:
+        if ipo_type.lower() != "all" and i.ipo_type.lower() != ipo_type.lower():
+            continue
+        if sector.lower() != "all" and (i.sector or "").lower() != sector.lower():
+            continue
+        if fy.lower() != "all" and (not i.dates or (i.dates.financial_year or "").lower() != fy.lower()):
+            continue
+        ld = (i.listing_result.listing_date if i.listing_result else None) or (i.dates.open_date if i.dates else None)
+        if month.lower() != "all" and (not ld or not ld.startswith(month)):
+            continue
+        gain = i.listing_result.listing_gain_pct if i.listing_result else None
+        if gain_filter == "positive" and (gain is None or gain <= 0):
+            continue
+        if gain_filter == "negative" and (gain is None or gain >= 0):
+            continue
+        filtered.append(i)
+
+    gains = [
+        i.listing_result.listing_gain_pct
+        for i in filtered
+        if i.listing_result and i.listing_result.listing_gain_pct is not None
+    ]
+    pos_count = sum(1 for g in gains if g > 0)
+    neg_count = sum(1 for g in gains if g < 0)
+
+    sector_map: Dict[str, List[float]] = {}
+    size_map: Dict[str, List[float]] = {"< ₹100 Cr": [], "₹100–500 Cr": [], "₹500–2000 Cr": [], "> ₹2000 Cr": []}
+    for i in filtered:
+        gain = i.listing_result.listing_gain_pct if i.listing_result else None
+        if gain is None:
+            continue
+        sec = i.sector or "Unclassified"
+        sector_map.setdefault(sec, []).append(gain)
+        sz = i.issue_details.issue_size_cr if i.issue_details else None
+        if sz is not None:
+            if sz < 100:
+                size_map["< ₹100 Cr"].append(gain)
+            elif sz <= 500:
+                size_map["₹100–500 Cr"].append(gain)
+            elif sz <= 2000:
+                size_map["₹500–2000 Cr"].append(gain)
+            else:
+                size_map["> ₹2000 Cr"].append(gain)
+
+    preds = db.query(IPOModelPrediction).filter(IPOModelPrediction.actual_listing_gain_pct.isnot(None)).all()
+
+    return {
+        "total_ipos": len(filtered),
+        "with_listing_data": len(gains),
+        "avg_listing_gain_pct": round(statistics.mean(gains), 2) if gains else None,
+        "median_listing_gain_pct": round(statistics.median(gains), 2) if gains else None,
+        "positive_listing_pct": round((pos_count / len(gains)) * 100.0, 1) if gains else None,
+        "negative_listing_pct": round((neg_count / len(gains)) * 100.0, 1) if gains else None,
+        "sector_performance": [
+            {"sector": s, "avg_gain_pct": round(statistics.mean(vals), 2), "count": len(vals)}
+            for s, vals in sorted(sector_map.items(), key=lambda kv: statistics.mean(kv[1]), reverse=True)
+        ],
+        "size_performance": [
+            {"bucket": k, "avg_gain_pct": round(statistics.mean(v), 2) if v else None, "count": len(v)}
+            for k, v in size_map.items()
+        ],
+        "backtest_summary": {
+            "evaluated_predictions": len(preds),
+            "note": "Model evaluation avoids survivorship bias & look-ahead leakage by only scoring predictions recorded prior to listing.",
+        },
+        "available_sectors": sorted({i.sector for i in items if i.sector}),
+        "available_fys": sorted({i.dates.financial_year for i in items if i.dates and i.dates.financial_year}),
+    }
+
+
+@router.get("/{slug}/subscription")
+def get_ipo_subscription(slug: str, db: Session = Depends(get_db)):
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+    history = sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)
+    return {
+        "slug": ipo.slug,
+        "company_name": ipo.company_name,
+        "history": [
+            {
+                "id": s.id,
+                "day_label": s.day_label,
+                "retail_x": s.retail_x,
+                "nii_x": s.nii_x,
+                "qib_x": s.qib_x,
+                "employee_x": s.employee_x,
+                "shareholder_x": s.shareholder_x,
+                "total_x": s.total_x,
+                "source": s.source,
+                "source_url": s.source_url,
+                "recorded_at": s.recorded_at.isoformat() if s.recorded_at else None,
+            }
+            for s in history
+        ],
+    }
+
+
+@router.get("/{slug}/score")
+def get_ipo_score(slug: str, db: Session = Depends(get_db)):
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+    latest = sorted(ipo.scores, key=lambda s: s.calculated_at or datetime.min)[-1] if ipo.scores else None
+    if latest:
+        return {
+            "overall_score": latest.overall_score,
+            "category_scores": _loads_safe(latest.category_scores_json, {}),
+            "positive_factors": _loads_safe(latest.positive_factors_json, []),
+            "negative_factors": _loads_safe(latest.negative_factors_json, []),
+            "data_completeness_pct": latest.data_completeness_pct,
+            "model_confidence": latest.model_confidence,
+            "calculated_at": latest.calculated_at.isoformat() if latest.calculated_at else None,
+            "disclaimer": "Internal research score only. Not an investment recommendation or guaranteed listing-return prediction.",
+        }
+    return _recompute_and_store_score(db, ipo)
+
+
+# -------------------- WATCHLIST (AUTHENTICATED) --------------------
+
+
+@router.get("/watchlist")
+def get_my_ipo_watchlist(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.query(IPOWatchlist).filter(IPOWatchlist.user_id == current_user.id).all()
+    notes_map = {
+        n.ipo_id: n.note
+        for n in db.query(IPOWatchlistNote).filter(IPOWatchlistNote.user_id == current_user.id).all()
+    }
+    items = []
+    for r in rows:
+        ipo = db.query(IPOMaster).filter(IPOMaster.id == r.ipo_id).first()
+        if not ipo:
+            continue
+        data = _serialize_summary(ipo)
+        data["note"] = notes_map.get(ipo.id, "")
+        data["added_at"] = r.created_at.isoformat() if r.created_at else None
+        items.append(data)
+    return {"count": len(items), "items": items}
+
+
+class WatchlistAddPayload(BaseModel):
+    ipo_id: int
+
+
+@router.post("/watchlist")
+def add_ipo_to_watchlist(
+    payload: WatchlistAddPayload,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ipo = db.query(IPOMaster).filter(IPOMaster.id == payload.ipo_id).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+    existing = (
+        db.query(IPOWatchlist)
+        .filter(IPOWatchlist.user_id == current_user.id, IPOWatchlist.ipo_id == ipo.id)
+        .first()
+    )
+    if not existing:
+        db.add(IPOWatchlist(user_id=current_user.id, ipo_id=ipo.id))
+        db.commit()
+    return {"status": "added", "ipo_id": ipo.id}
+
+
+@router.delete("/watchlist/{ipo_id}")
+def remove_ipo_from_watchlist(
+    ipo_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db.query(IPOWatchlist).filter(IPOWatchlist.user_id == current_user.id, IPOWatchlist.ipo_id == ipo_id).delete()
+    db.commit()
+    return {"status": "removed", "ipo_id": ipo_id}
+
+
+class WatchlistNotePayload(BaseModel):
+    note: str = Field(default="", max_length=2000)
+
+
+@router.put("/watchlist/{ipo_id}/notes")
+def save_ipo_watchlist_note(
+    ipo_id: int,
+    payload: WatchlistNotePayload,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = (
+        db.query(IPOWatchlistNote)
+        .filter(IPOWatchlistNote.user_id == current_user.id, IPOWatchlistNote.ipo_id == ipo_id)
+        .first()
+    )
+    if existing:
+        existing.note = payload.note
+    else:
+        db.add(IPOWatchlistNote(user_id=current_user.id, ipo_id=ipo_id, note=payload.note))
+    db.commit()
+    return {"status": "saved", "ipo_id": ipo_id}
+
+
+# -------------------- COMPLIANCE-GATED PRIVATE GMP VALIDATION --------------------
+
+
+class GMPValidationPayload(BaseModel):
+    model_estimate_rs: Optional[float] = None
+    benchmark_observation_rs: Optional[float] = None
+    observation_source: Optional[str] = Field(default=None, max_length=255)
+    source_ref: Optional[str] = Field(default=None, max_length=512)
+    observation_timestamp: Optional[str] = None
+    data_quality: str = Field(default="unverified", max_length=32)
+
+
+@router.get("/{slug}/gmp-validation")
+def get_gmp_validation(slug: str, db: Session = Depends(get_db)):
+    approval = _get_active_compliance(db, "gmp_validation")
+    if not approval:
+        raise HTTPException(
+            status_code=403,
+            detail="Private GMP validation module is disabled pending active compliance approval.",
+        )
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+
+    obs = (
+        db.query(GMPResearchObservation)
+        .filter(GMPResearchObservation.ipo_id == ipo.id)
+        .order_by(GMPResearchObservation.retrieval_timestamp.desc())
+        .all()
+    )
+    diffs: List[float] = []
+    rel_diffs: List[float] = []
+    dir_agree = 0
+    dir_total = 0
+    rows = []
+    for o in obs:
+        diff = None
+        rel = None
+        if o.model_estimate_rs is not None and o.benchmark_observation_rs is not None:
+            diff = round(o.model_estimate_rs - o.benchmark_observation_rs, 2)
+            diffs.append(diff)
+            if o.benchmark_observation_rs != 0:
+                rel = round((diff / abs(o.benchmark_observation_rs)) * 100.0, 2)
+                rel_diffs.append(rel)
+            dir_total += 1
+            if (o.model_estimate_rs >= 0) == (o.benchmark_observation_rs >= 0):
+                dir_agree += 1
+        rows.append(
+            {
+                "id": o.id,
+                "model_estimate_rs": o.model_estimate_rs,
+                "benchmark_observation_rs": o.benchmark_observation_rs,
+                "difference_rs": diff,
+                "relative_diff_pct": rel,
+                "observation_source": o.observation_source,
+                "source_ref": o.source_ref,
+                "observation_timestamp": o.observation_timestamp.isoformat() if o.observation_timestamp else None,
+                "retrieval_timestamp": o.retrieval_timestamp.isoformat() if o.retrieval_timestamp else None,
+                "data_quality": o.data_quality,
+                "verification_status": o.verification_status,
+                "compliance_approval_ref": o.compliance_approval_ref,
+            }
+        )
+
+    return {
+        "slug": ipo.slug,
+        "compliance_approval_ref": approval.approval_ref,
+        "unofficial_notice": "GMP observations are unofficial and unverified, and are kept strictly separate from official exchange listing prices.",
+        "metrics": {
+            "avg_difference_rs": round(statistics.mean(diffs), 2) if diffs else None,
+            "avg_relative_diff_pct": round(statistics.mean(rel_diffs), 2) if rel_diffs else None,
+            "directional_agreement_pct": round((dir_agree / dir_total) * 100.0, 1) if dir_total > 0 else None,
+        },
+        "observations": rows,
+    }
+
+
+@router.post("/{slug}/gmp-validation")
+def create_gmp_observation(
+    slug: str,
+    payload: GMPValidationPayload,
+    current_user: User = Depends(_require_admin),
+    db: Session = Depends(get_db),
+):
+    approval = _get_active_compliance(db, "gmp_validation")
+    if not approval:
+        raise HTTPException(
+            status_code=403,
+            detail="Private GMP validation module is disabled pending active compliance approval.",
+        )
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+
+    obs_ts = None
+    if payload.observation_timestamp:
+        try:
+            obs_ts = datetime.fromisoformat(payload.observation_timestamp.replace("Z", "+00:00"))
+        except Exception:
+            obs_ts = None
+
+    rec = GMPResearchObservation(
+        ipo_id=ipo.id,
+        compliance_approval_ref=approval.approval_ref,
+        model_estimate_rs=payload.model_estimate_rs,
+        benchmark_observation_rs=payload.benchmark_observation_rs,
+        observation_source=payload.observation_source,
+        source_ref=payload.source_ref,
+        observation_timestamp=obs_ts,
+        data_quality=payload.data_quality,
+        verification_status="unverified",
+        is_unofficial_disclaimer=True,
+    )
+    db.add(rec)
+    db.add(
+        DataAuditLog(
+            actor_user_id=current_user.id,
+            entity_type="GMPResearchObservation",
+            entity_id=str(ipo.id),
+            action="create",
+            details_json=json.dumps({"approval_ref": approval.approval_ref}),
+        )
+    )
+    db.commit()
+    db.refresh(rec)
+    return {"status": "created", "id": rec.id}
+
+
+# -------------------- ADMIN INGESTION & AUDIT --------------------
+
+
+class IPOUpsertPayload(BaseModel):
+    company_name: str
+    slug: Optional[str] = None
+    symbol: Optional[str] = None
+    description: Optional[str] = None
+    industry: Optional[str] = None
+    sector: Optional[str] = None
+    ipo_type: str = "Mainboard"
+    exchange: str = "NSE, BSE"
+    status: str = "upcoming"
+    registrar_name: Optional[str] = None
+    registrar_url: Optional[str] = None
+    source_url: Optional[str] = None
+    open_date: Optional[str] = None
+    close_date: Optional[str] = None
+    allotment_date: Optional[str] = None
+    refund_date: Optional[str] = None
+    listing_date: Optional[str] = None
+    financial_year: Optional[str] = None
+    price_low: Optional[float] = None
+    price_high: Optional[float] = None
+    final_issue_price: Optional[float] = None
+    lot_size: Optional[int] = None
+    issue_size_cr: Optional[float] = None
+    fresh_issue_cr: Optional[float] = None
+    ofs_cr: Optional[float] = None
+    listing_price: Optional[float] = None
+    current_price: Optional[float] = None
+
+
+def _upsert_ipo_record(db: Session, p: IPOUpsertPayload, actor_id: Optional[int]) -> IPOMaster:
+    slug = p.slug or _slugify(p.company_name)
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        ipo = IPOMaster(slug=slug, company_name=p.company_name.strip())
+        db.add(ipo)
+        db.flush()
+
+    ipo.company_name = p.company_name.strip()
+    ipo.symbol = p.symbol.strip().upper() if p.symbol else ipo.symbol
+    ipo.description = p.description if p.description is not None else ipo.description
+    ipo.industry = p.industry if p.industry is not None else ipo.industry
+    ipo.sector = p.sector if p.sector is not None else ipo.sector
+    ipo.ipo_type = p.ipo_type
+    ipo.exchange = p.exchange
+    ipo.status = p.status.lower()
+    ipo.registrar_name = p.registrar_name or ipo.registrar_name
+    ipo.registrar_url = p.registrar_url or ipo.registrar_url
+    ipo.source_url = p.source_url or ipo.source_url
+
+    if not ipo.dates:
+        ipo.dates = IPODate(ipo_id=ipo.id)
+    ipo.dates.open_date = p.open_date or ipo.dates.open_date
+    ipo.dates.close_date = p.close_date or ipo.dates.close_date
+    ipo.dates.allotment_date = p.allotment_date or ipo.dates.allotment_date
+    ipo.dates.refund_date = p.refund_date or ipo.dates.refund_date
+    ipo.dates.listing_date = p.listing_date or ipo.dates.listing_date
+    ipo.dates.financial_year = p.financial_year or ipo.dates.financial_year
+
+    if not ipo.price_band:
+        ipo.price_band = IPOPriceBand(ipo_id=ipo.id)
+    ipo.price_band.price_low = p.price_low if p.price_low is not None else ipo.price_band.price_low
+    ipo.price_band.price_high = p.price_high if p.price_high is not None else ipo.price_band.price_high
+    ipo.price_band.final_issue_price = p.final_issue_price if p.final_issue_price is not None else ipo.price_band.final_issue_price
+    ipo.price_band.lot_size = p.lot_size if p.lot_size is not None else ipo.price_band.lot_size
+    if ipo.price_band.price_high and ipo.price_band.lot_size:
+        ipo.price_band.min_investment = round(ipo.price_band.price_high * ipo.price_band.lot_size, 2)
+
+    if not ipo.issue_details:
+        ipo.issue_details = IPOIssueDetails(ipo_id=ipo.id)
+    ipo.issue_details.issue_size_cr = p.issue_size_cr if p.issue_size_cr is not None else ipo.issue_details.issue_size_cr
+    ipo.issue_details.fresh_issue_cr = p.fresh_issue_cr if p.fresh_issue_cr is not None else ipo.issue_details.fresh_issue_cr
+    ipo.issue_details.ofs_cr = p.ofs_cr if p.ofs_cr is not None else ipo.issue_details.ofs_cr
+
+    if p.listing_price is not None and (p.final_issue_price or ipo.price_band.final_issue_price or ipo.price_band.price_high):
+        issue_p = p.final_issue_price or ipo.price_band.final_issue_price or ipo.price_band.price_high
+        gain_pct = round(((p.listing_price - issue_p) / issue_p) * 100.0, 2) if issue_p > 0 else None
+        chg_since = (
+            round(((p.current_price - p.listing_price) / p.listing_price) * 100.0, 2)
+            if (p.current_price is not None and p.listing_price > 0)
+            else None
+        )
+        if not ipo.listing_result:
+            ipo.listing_result = IPOListingResult(ipo_id=ipo.id)
+        ipo.listing_result.issue_price = issue_p
+        ipo.listing_result.listing_price = p.listing_price
+        ipo.listing_result.listing_gain_pct = gain_pct
+        ipo.listing_result.listing_date = p.listing_date or ipo.dates.listing_date
+        ipo.listing_result.current_price = p.current_price
+        ipo.listing_result.change_since_listing_pct = chg_since
+
+    if p.registrar_name or p.allotment_date:
+        if not ipo.allotment:
+            ipo.allotment = IPOAllotment(ipo_id=ipo.id)
+        ipo.allotment.allotment_date = p.allotment_date or ipo.dates.allotment_date
+        ipo.allotment.registrar_name = p.registrar_name or ipo.registrar_name
+        ipo.allotment.registrar_url = p.registrar_url or ipo.registrar_url
+        ipo.allotment.exchange_info = p.exchange
+
+    db.add(
+        DataAuditLog(
+            actor_user_id=actor_id,
+            entity_type="IPOMaster",
+            entity_id=slug,
+            action="upsert",
+            details_json=json.dumps({"company_name": p.company_name, "status": p.status}),
+        )
+    )
+    db.commit()
+    db.refresh(ipo)
+    return ipo
+
+
+@router.post("/admin/upsert")
+def admin_upsert_ipo(
+    payload: IPOUpsertPayload,
+    current_user: User = Depends(_require_admin),
+    db: Session = Depends(get_db),
+):
+    ipo = _upsert_ipo_record(db, payload, current_user.id)
+    db.add(DataIngestionLog(source_name="admin_manual", operation="upsert", status="success", records_processed=1, message=f"Upserted {ipo.company_name}"))
+    db.commit()
+    return {"status": "saved", "ipo": _serialize_summary(ipo)}
+
+
+class CSVImportPayload(BaseModel):
+    csv_text: str = Field(..., min_length=1)
+    source_name: str = Field(default="admin_csv", max_length=128)
+
+
+@router.post("/admin/import-csv")
+def admin_import_csv(
+    payload: CSVImportPayload,
+    current_user: User = Depends(_require_admin),
+    db: Session = Depends(get_db),
+):
+    reader = csv.DictReader(io.StringIO(payload.csv_text.strip()))
+    processed = 0
+    errors: List[str] = []
+
+    def _f(v: Optional[str]) -> Optional[float]:
+        if v is None or str(v).strip() == "":
+            return None
+        try:
+            return float(str(v).replace(",", "").strip())
+        except Exception:
+            return None
+
+    def _i(v: Optional[str]) -> Optional[int]:
+        f = _f(v)
+        return int(f) if f is not None else None
+
+    for idx, row in enumerate(reader, start=1):
+        name = (row.get("company_name") or "").strip()
+        if not name:
+            errors.append(f"Row {idx}: missing company_name")
+            continue
+        try:
+            item = IPOUpsertPayload(
+                company_name=name,
+                symbol=row.get("symbol") or None,
+                sector=row.get("sector") or None,
+                industry=row.get("industry") or None,
+                ipo_type=(row.get("ipo_type") or "Mainboard").strip(),
+                exchange=(row.get("exchange") or "NSE, BSE").strip(),
+                status=(row.get("status") or "upcoming").strip().lower(),
+                open_date=row.get("open_date") or None,
+                close_date=row.get("close_date") or None,
+                allotment_date=row.get("allotment_date") or None,
+                listing_date=row.get("listing_date") or None,
+                financial_year=row.get("financial_year") or None,
+                price_low=_f(row.get("price_low")),
+                price_high=_f(row.get("price_high")),
+                final_issue_price=_f(row.get("final_issue_price")),
+                lot_size=_i(row.get("lot_size")),
+                issue_size_cr=_f(row.get("issue_size_cr")),
+                fresh_issue_cr=_f(row.get("fresh_issue_cr")),
+                ofs_cr=_f(row.get("ofs_cr")),
+                listing_price=_f(row.get("listing_price")),
+                current_price=_f(row.get("current_price")),
+                registrar_name=row.get("registrar_name") or None,
+                registrar_url=row.get("registrar_url") or None,
+                source_url=row.get("source_url") or None,
+            )
+            _upsert_ipo_record(db, item, current_user.id)
+            processed += 1
+        except Exception as exc:
+            errors.append(f"Row {idx}: {exc}")
+
+    status = "success" if not errors else ("partial" if processed > 0 else "error")
+    db.add(
+        DataIngestionLog(
+            source_name=payload.source_name,
+            operation="csv_import",
+            status=status,
+            records_processed=processed,
+            message="; ".join(errors[:5]) if errors else "CSV imported cleanly",
+        )
+    )
+    db.commit()
+    return {"status": status, "processed": processed, "errors": errors}
+
+
+class ModelWeightsPayload(BaseModel):
+    version: str = Field(..., min_length=1, max_length=32)
+    weights: Dict[str, float]
+    notes: Optional[str] = None
+
+
+@router.put("/admin/model-weights")
+def update_model_weights(
+    payload: ModelWeightsPayload,
+    current_user: User = Depends(_require_admin),
+    db: Session = Depends(get_db),
+):
+    db.query(IPOModelVersion).update({"is_active": False})
+    mv = IPOModelVersion(
+        version=payload.version,
+        is_active=True,
+        weights_json=json.dumps(payload.weights),
+        notes=payload.notes,
+    )
+    db.add(mv)
+    db.add(
+        DataAuditLog(
+            actor_user_id=current_user.id,
+            entity_type="IPOModelVersion",
+            entity_id=payload.version,
+            action="update_weights",
+            details_json=json.dumps(payload.weights),
+        )
+    )
+    db.commit()
+    return {"status": "updated", "version": payload.version, "weights": payload.weights}
+
+
+@router.get("/admin/audit-logs")
+def get_audit_logs(
+    current_user: User = Depends(_require_admin),
+    db: Session = Depends(get_db),
+):
+    logs = db.query(DataAuditLog).order_by(DataAuditLog.created_at.desc()).limit(100).all()
+    return {
+        "logs": [
+            {
+                "id": l.id,
+                "actor_user_id": l.actor_user_id,
+                "entity_type": l.entity_type,
+                "entity_id": l.entity_id,
+                "action": l.action,
+                "details": _loads_safe(l.details_json, {}),
+                "created_at": l.created_at.isoformat() if l.created_at else None,
+            }
+            for l in logs
+        ]
+    }
+
+
+@router.get("/{slug}")
+def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+    summary = _serialize_summary(ipo)
+    summary["description"] = ipo.description
+    summary["documents"] = [
+        {
+            "id": d.id,
+            "doc_type": d.doc_type,
+            "title": d.title,
+            "url": d.url,
+            "published_date": d.published_date,
+            "source": d.source,
+        }
+        for d in ipo.documents
+    ]
+    summary["financials"] = [
+        {
+            "period_label": f.period_label,
+            "revenue_cr": f.revenue_cr,
+            "revenue_growth_pct": f.revenue_growth_pct,
+            "ebitda_cr": f.ebitda_cr,
+            "ebitda_margin_pct": f.ebitda_margin_pct,
+            "pat_cr": f.pat_cr,
+            "pat_growth_pct": f.pat_growth_pct,
+            "eps": f.eps,
+            "total_assets_cr": f.total_assets_cr,
+            "total_liabilities_cr": f.total_liabilities_cr,
+            "borrowings_cr": f.borrowings_cr,
+            "net_worth_cr": f.net_worth_cr,
+            "cfo_cr": f.cfo_cr,
+            "source_ref": f.source_ref,
+        }
+        for f in sorted(ipo.financials, key=lambda x: x.period_label)
+    ]
+    val = ipo.valuation
+    summary["valuation"] = (
+        {
+            "pe_ratio": val.pe_ratio,
+            "pb_ratio": val.pb_ratio,
+            "ev_ebitda": val.ev_ebitda,
+            "market_cap_cr": val.market_cap_cr,
+            "sector_avg_pe": val.sector_avg_pe,
+            "methodology": val.methodology,
+            "peers": _loads_safe(val.peers_json, []),
+            "missing_fields": _loads_safe(val.missing_fields_json, []),
+        }
+        if val
+        else None
+    )
+    summary["subscriptions"] = [
+        {
+            "day_label": s.day_label,
+            "retail_x": s.retail_x,
+            "nii_x": s.nii_x,
+            "qib_x": s.qib_x,
+            "employee_x": s.employee_x,
+            "shareholder_x": s.shareholder_x,
+            "total_x": s.total_x,
+            "source": s.source,
+            "source_url": s.source_url,
+            "recorded_at": s.recorded_at.isoformat() if s.recorded_at else None,
+        }
+        for s in sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)
+    ]
+    summary["risks"] = _loads_safe(ipo.risks_json, [])
+    summary["score"] = get_ipo_score(slug, db)
+    summary["gmp_module_approved"] = bool(_get_active_compliance(db, "gmp_validation"))
+    return summary

@@ -176,11 +176,19 @@ export function KeyboardShortcutProvider({
         execute: () => router.push("/portfolio"),
       },
       {
+        id: "nav.ipo",
+        label: "Open IPO Calendar",
+        description: "Open Indian IPO Research & Analytics terminal",
+        category: "Navigation",
+        aliases: ["ipo", "ipo calendar", "mainboard", "sme"],
+        execute: () => router.push("/ipo"),
+      },
+      {
         id: "nav.alerts",
         label: "Open News & Alerts",
         description: "Check latest market news and updates",
         category: "Navigation",
-        aliases: ["alerts", "news", "ipo", "ipo calendar"],
+        aliases: ["alerts", "news"],
         execute: () => router.push("/news"),
       },
       {

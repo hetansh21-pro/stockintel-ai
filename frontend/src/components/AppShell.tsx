@@ -7,6 +7,7 @@ import {
   Activity,
   Bookmark,
   Briefcase,
+  Calendar,
   CandlestickChart,
   FileText,
   GitCompareArrows,
@@ -32,6 +33,7 @@ import { KeyboardShortcutProvider } from "./keyboard/KeyboardShortcutProvider";
 const MAIN_NAV = [
   { href: "/", en: "Home", hi: "Home", hindi: "होम", gu: "હોમ", icon: Home },
   { href: "/charts", en: "Charts", hi: "Charts", hindi: "चार्ट", gu: "ચાર્ટ", icon: CandlestickChart },
+  { href: "/ipo", en: "IPO", hi: "IPO", hindi: "आईपीओ", gu: "આઈપીઓ", icon: Calendar },
   { href: "/screener", en: "Screener", hi: "Screener", hindi: "स्क्रीनर", gu: "સ્ક્રીનર", icon: SlidersHorizontal },
   { href: "/compare", en: "Compare", hi: "Compare", hindi: "तुलना", gu: "સરખામણી", icon: GitCompareArrows },
   { href: "/news", en: "News", hi: "News", hindi: "समाचार", gu: "સમાચાર", icon: Newspaper },
