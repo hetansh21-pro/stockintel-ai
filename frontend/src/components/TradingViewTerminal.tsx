@@ -56,6 +56,7 @@ import {
   SkipForward,
   Slash,
   Square,
+  Star,
   StepBack,
   StepForward,
   Sun,
@@ -66,6 +67,8 @@ import {
   Undo2,
   Unlock,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatINR, getApiBase } from "@/lib/api";
@@ -86,11 +89,13 @@ import {
 import {
   ChartDrawing,
   ChartStyle,
+  DEFAULT_FAVORITE_TOOLS,
   DRAWING_TOOL_GROUPS,
   DrawTool,
   getToolLabel,
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
+import { TvToolIcon } from "@/components/TvToolIcons";
 
 interface PaperTrade {
   id: string;
@@ -264,12 +269,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [tradeDrawerOpen, setTradeDrawerOpen] = useState(false);
   const [showObjectTree, setShowObjectTree] = useState(false);
   const [openToolGroup, setOpenToolGroup] = useState<string | null>(null);
+  const [flyoutTop, setFlyoutTop] = useState<number>(8);
+  const [favoriteTools, setFavoriteTools] = useState<Exclude<DrawTool, "cursor">[]>(DEFAULT_FAVORITE_TOOLS);
   const [groupActiveTool, setGroupActiveTool] = useState<Record<string, DrawTool>>({
-    lines: "trendline",
-    channels_fib: "fib",
-    shapes: "rect",
+    lines_channels: "trendline",
+    fib_gann: "fib",
+    forecasting: "long_pos",
+    shapes_brushes: "rect",
     annotations: "text",
-    positions: "long_pos",
   });
 
   // Indicators
@@ -533,6 +540,41 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     } catch {}
   }, [symbol, interval]);
 
+  const toggleFavoriteTool = useCallback((toolId: Exclude<DrawTool, "cursor">) => {
+    setFavoriteTools((prev) => {
+      const next = prev.includes(toolId)
+        ? prev.filter((t) => t !== toolId)
+        : [...prev, toolId].slice(0, 10);
+      try {
+        localStorage.setItem("stockintel_fav_tools_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const zoomChart = useCallback((factor: number) => {
+    const ts = chartRef.current?.timeScale();
+    if (!ts) return;
+    try {
+      const range = ts.getVisibleLogicalRange();
+      if (!range) return;
+      const span = range.to - range.from;
+      const newSpan = Math.max(10, Math.min(800, span * factor));
+      const nextFrom = range.to - newSpan;
+      ts.setVisibleLogicalRange({ from: nextFrom, to: range.to });
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      const rawFav = localStorage.getItem("stockintel_fav_tools_v1");
+      if (rawFav) {
+        const parsed = JSON.parse(rawFav);
+        if (Array.isArray(parsed)) setFavoriteTools(parsed);
+      }
+    } catch {}
+  }, []);
+
   // Keyboard shortcuts (Esc, Delete, Ctrl+Z, Ctrl+Y, Alt+T/H/V/F)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -561,12 +603,21 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       } else if (e.altKey && e.key.toLowerCase() === "h") {
         e.preventDefault();
         setDrawTool("hline");
+      } else if (e.altKey && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setDrawTool("hray");
       } else if (e.altKey && e.key.toLowerCase() === "v") {
         e.preventDefault();
         setDrawTool("vline");
+      } else if (e.altKey && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        setDrawTool("crossline");
       } else if (e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setDrawTool("fib");
+      } else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        setDrawTool("rect");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -2187,101 +2238,138 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       {/* 2. MAIN WORKSPACE ROW: TRADINGVIEW LEFT DRAWING RAIL + FLYOUT + FULL-BLEED CANVAS + OBJECT TREE + TRADE DRAWER */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        {/* TradingView-Style Left Drawing Toolbar */}
+        {/* TradingView-Matched Left Drawing Toolbar */}
         <div
-          className="w-12 shrink-0 border-r py-2 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar z-20"
+          className="w-[46px] shrink-0 border-r py-2 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar z-20"
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
         >
-          {/* Select / Pan / Edit Cursor */}
+          {/* Crosshair / Select */}
           <button
             type="button"
-            title="Select, Move & Resize Drawings (Esc)"
+            title="Crosshair / Select & Edit (Esc)"
             onClick={() => {
               setDrawTool("cursor");
               setSelectingCut(false);
               setOpenToolGroup(null);
             }}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            className="w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition"
             style={
               drawTool === "cursor"
-                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
                 : { color: "var(--text-secondary)" }
             }
           >
-            <MousePointer className="w-4 h-4" />
+            <TvToolIcon tool="cursor" />
           </button>
 
           <div className="w-6 border-t my-0.5" style={{ borderColor: "var(--border-subtle)" }} />
 
-          {/* Grouped Drawing Tool Categories with Expandable Sub-Menus */}
+          {/* Grouped Categories with Custom TradingView Glyphs & Submenu Arrows */}
           {DRAWING_TOOL_GROUPS.map((grp) => {
-            const activeToolInGrp = groupActiveTool[grp.id] || grp.defaultTool;
-            const isGroupSelected = grp.items.some((i) => i.id === drawTool);
-            const GroupIcon =
-              grp.id === "lines"
-                ? activeToolInGrp === "hline" || activeToolInGrp === "hray"
-                  ? Minus
-                  : Slash
-                : grp.id === "channels_fib"
-                ? BarChart2
-                : grp.id === "shapes"
-                ? activeToolInGrp === "brush" || activeToolInGrp === "highlighter"
-                  ? PenTool
-                  : Square
-                : grp.id === "annotations"
-                ? Type
-                : Ruler;
+            const activeToolInGrp = (groupActiveTool[grp.id] || grp.defaultTool) as Exclude<DrawTool, "cursor">;
+            const isGroupSelected = grp.sections.some((sec) => sec.items.some((i) => i.id === drawTool));
 
             return (
-              <div key={grp.id} className="relative group flex items-center">
+              <div key={grp.id} className="relative flex items-center">
                 <button
                   type="button"
-                  title={`${grp.label}: ${getToolLabel(activeToolInGrp)}`}
-                  onClick={() => {
-                    setDrawTool(activeToolInGrp);
-                    setSelectingCut(false);
-                    setOpenToolGroup(null);
+                  title={`${grp.label} (${getToolLabel(activeToolInGrp)}) — click arrow or active tool for menu`}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const parentRect = e.currentTarget.closest(".flex-1")?.getBoundingClientRect();
+                    const relTop = parentRect ? Math.max(6, Math.min(rect.top - parentRect.top - 12, parentRect.height - 320)) : 8;
+                    if (isGroupSelected) {
+                      setFlyoutTop(relTop);
+                      setOpenToolGroup((cur) => (cur === grp.id ? null : grp.id));
+                    } else {
+                      setDrawTool(activeToolInGrp);
+                      setSelectingCut(false);
+                      setOpenToolGroup(null);
+                    }
                   }}
-                  className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
                   style={
                     isGroupSelected
-                      ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                      ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
                       : { color: "var(--text-secondary)" }
                   }
                 >
-                  <GroupIcon className="w-4 h-4" />
+                  <TvToolIcon tool={activeToolInGrp} />
                 </button>
                 <button
                   type="button"
-                  title={`More ${grp.label}`}
+                  title={`Open ${grp.label} Menu`}
                   onClick={(e) => {
                     e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const parentRect = e.currentTarget.closest(".flex-1")?.getBoundingClientRect();
+                    const relTop = parentRect ? Math.max(6, Math.min(rect.top - parentRect.top - 24, parentRect.height - 320)) : 8;
+                    setFlyoutTop(relTop);
                     setOpenToolGroup((cur) => (cur === grp.id ? null : grp.id));
                   }}
-                  className="absolute -right-0.5 bottom-0.5 w-3.5 h-3.5 rounded flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer"
-                  style={{ color: isGroupSelected ? "#2962ff" : "var(--text-muted)" }}
+                  className="absolute -right-1 inset-y-1.5 w-3 flex items-center justify-center rounded opacity-65 hover:opacity-100 cursor-pointer"
+                  style={{ color: openToolGroup === grp.id || isGroupSelected ? "#2962ff" : "var(--text-muted)" }}
                 >
-                  <ChevronRight className="w-2.5 h-2.5" />
+                  <ChevronRight className={`w-2.5 h-2.5 transition-transform ${openToolGroup === grp.id ? "rotate-180" : ""}`} />
                 </button>
               </div>
             );
           })}
+
+          {/* Direct Ruler Quick Measurer + Zoom In/Out on Rail */}
+          <button
+            type="button"
+            title="Measure Price & Date Range"
+            onClick={() => {
+              setDrawTool("measure");
+              setSelectingCut(false);
+              setOpenToolGroup(null);
+            }}
+            className="w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition"
+            style={
+              drawTool === "measure"
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <Ruler className="w-[17px] h-[17px]" />
+          </button>
+
+          <button
+            type="button"
+            title="Zoom In Chart"
+            onClick={() => zoomChart(0.75)}
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <ZoomIn className="w-[17px] h-[17px]" />
+          </button>
+
+          <button
+            type="button"
+            title="Zoom Out Chart"
+            onClick={() => zoomChart(1.33)}
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/5"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <ZoomOut className="w-[17px] h-[17px]" />
+          </button>
 
           <div className="w-6 border-t my-1" style={{ borderColor: "var(--border-subtle)" }} />
 
           {/* Magnet OHLC Snap */}
           <button
             type="button"
-            title={magnetEnabled ? "Magnet Snap ON (Snaps to OHLC)" : "Magnet Snap OFF"}
+            title={magnetEnabled ? "Magnet Snap ON (OHLC)" : "Magnet Snap OFF"}
             onClick={() => setMagnetEnabled((m) => !m)}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer transition"
             style={
               magnetEnabled
-                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
                 : { color: "var(--text-secondary)" }
             }
           >
-            <Magnet className="w-4 h-4" />
+            <Magnet className="w-[17px] h-[17px]" />
           </button>
 
           {/* Stay in Drawing Mode */}
@@ -2289,14 +2377,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             type="button"
             title={stayInDrawMode ? "Stay in Drawing Mode ON" : "Stay in Drawing Mode OFF"}
             onClick={() => setStayInDrawMode((s) => !s)}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer transition"
             style={
               stayInDrawMode
-                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
                 : { color: "var(--text-secondary)" }
             }
           >
-            <Pin className="w-4 h-4" />
+            <Pin className="w-[17px] h-[17px]" />
           </button>
 
           {/* Lock All Drawings */}
@@ -2304,14 +2392,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             type="button"
             title={lockAllDrawings ? "Unlock All Drawings" : "Lock All Drawings"}
             onClick={() => setLockAllDrawings((l) => !l)}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer transition"
             style={
               lockAllDrawings
                 ? { background: "rgba(245,158,11,0.18)", color: "#f59e0b" }
                 : { color: "var(--text-secondary)" }
             }
           >
-            {lockAllDrawings ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+            {lockAllDrawings ? <Lock className="w-[17px] h-[17px]" /> : <Unlock className="w-[17px] h-[17px]" />}
           </button>
 
           {/* Hide / Show Drawings */}
@@ -2319,10 +2407,10 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             type="button"
             title={hideDrawings ? "Show Drawings" : "Hide All Drawings"}
             onClick={() => setHideDrawings((h) => !h)}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer hover:opacity-80"
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer"
             style={{ color: hideDrawings ? "#2962ff" : "var(--text-secondary)" }}
           >
-            {hideDrawings ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            {hideDrawings ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
           </button>
 
           {/* Object Tree Manager */}
@@ -2330,14 +2418,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             type="button"
             title={`Object Tree (${drawings.length} drawings)`}
             onClick={() => setShowObjectTree((o) => !o)}
-            className="relative w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            className="relative w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer transition"
             style={
               showObjectTree
-                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
                 : { color: "var(--text-secondary)" }
             }
           >
-            <Layers className="w-4 h-4" />
+            <Layers className="w-[17px] h-[17px]" />
             {drawings.length > 0 && (
               <span className="absolute top-0.5 right-0.5 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold leading-tight">
                 {drawings.length}
@@ -2345,22 +2433,10 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             )}
           </button>
 
-          {/* Undo */}
-          <button
-            type="button"
-            disabled={undoStack.length === 0}
-            title="Undo (Ctrl+Z)"
-            onClick={undoDrawings}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer hover:opacity-80 disabled:opacity-35"
-            style={{ color: "var(--text-secondary)" }}
-          >
-            <Undo2 className="w-4 h-4" />
-          </button>
-
           {/* Delete Selected or Clear All */}
           <button
             type="button"
-            title={selectedDrawingId ? "Delete Selected Drawing (Del)" : "Clear All Drawings"}
+            title={selectedDrawingId ? "Delete Selected Drawing (Del)" : "Remove All Drawings"}
             onClick={() => {
               if (selectedDrawingId) {
                 handleDeleteDrawing(selectedDrawingId);
@@ -2368,60 +2444,81 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 commitDrawings(() => []);
               }
             }}
-            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer hover:text-rose-500"
+            className="w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer hover:text-rose-500"
             style={{ color: "var(--text-secondary)" }}
           >
-            <Eraser className="w-4 h-4" />
+            <Trash2 className="w-[17px] h-[17px]" />
           </button>
         </div>
 
-        {/* Floating Sub-Tool Category Flyout Panel (Never Clipped by Rail Scroll!) */}
+        {/* TradingView-Style Sectioned Flyout Popover with Vector Icons, Shortcuts & Favorite Stars */}
         {openToolGroup && (
           <div
-            className="absolute top-2 left-14 z-50 w-64 rounded-xl border p-2 shadow-2xl space-y-1 text-xs"
-            style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+            className="absolute left-[50px] z-50 w-72 max-h-[calc(100%-16px)] overflow-y-auto rounded-xl border py-2 shadow-2xl text-xs"
+            style={{
+              top: flyoutTop,
+              background: "var(--bg-card)",
+              borderColor: "var(--border-strong)",
+            }}
           >
             {(() => {
               const grp = DRAWING_TOOL_GROUPS.find((g) => g.id === openToolGroup);
               if (!grp) return null;
-              return (
-                <>
-                  <div className="flex items-center justify-between px-2 py-1 border-b font-bold" style={{ borderColor: "var(--border-subtle)" }}>
-                    <span>{grp.label}</span>
-                    <button type="button" onClick={() => setOpenToolGroup(null)} className="cursor-pointer opacity-70 hover:opacity-100">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+              return grp.sections.map((sec, sIdx) => (
+                <div
+                  key={sec.title}
+                  className={sIdx > 0 ? "mt-1.5 pt-1.5 border-t" : ""}
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <div className="px-3.5 py-1 text-[10px] font-bold tracking-wider uppercase" style={{ color: "var(--text-muted)" }}>
+                    {sec.title}
                   </div>
-                  {grp.items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setGroupActiveTool((prev) => ({ ...prev, [grp.id]: item.id }));
-                        setDrawTool(item.id);
-                        setSelectingCut(false);
-                        setOpenToolGroup(null);
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 cursor-pointer transition hover:opacity-90"
-                      style={
-                        drawTool === item.id
-                          ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-                          : { color: "var(--text-primary)" }
-                      }
-                    >
-                      <div>
-                        <div className="font-semibold">{item.label}</div>
-                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{item.hint}</div>
+                  {sec.items.map((item) => {
+                    const isActive = drawTool === item.id;
+                    const isFav = favoriteTools.includes(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        className="group/row mx-1.5 rounded-lg flex items-center justify-between px-2 py-1.5 cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
+                        style={isActive ? { background: "rgba(41,98,255,0.12)", color: "#2962ff" } : undefined}
+                        onClick={() => {
+                          setGroupActiveTool((prev) => ({ ...prev, [grp.id]: item.id }));
+                          setDrawTool(item.id);
+                          setSelectingCut(false);
+                          setOpenToolGroup(null);
+                        }}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="shrink-0" style={{ color: isActive ? "#2962ff" : "var(--text-primary)" }}>
+                            <TvToolIcon tool={item.id} />
+                          </span>
+                          <span className="font-medium truncate">{item.label}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {item.shortcut && (
+                            <span className="text-[10.5px] font-mono-num" style={{ color: "var(--text-muted)" }}>
+                              {item.shortcut}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFavoriteTool(item.id);
+                            }}
+                            className={`p-0.5 cursor-pointer transition ${
+                              isFav ? "opacity-100 text-amber-400" : "opacity-0 group-hover/row:opacity-60 hover:!opacity-100"
+                            }`}
+                            title={isFav ? "Remove from Favorites Bar" : "Star to Favorites Bar"}
+                          >
+                            <Star className="w-3.5 h-3.5" fill={isFav ? "currentColor" : "none"} />
+                          </button>
+                        </div>
                       </div>
-                      {item.shortcut && (
-                        <span className="text-[10px] font-mono-num px-1.5 py-0.5 rounded" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
-                          {item.shortcut}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </>
-              );
+                    );
+                  })}
+                </div>
+              ));
             })()}
           </div>
         )}
@@ -2626,6 +2723,38 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             onFinishTool={() => setDrawTool("cursor")}
             subscribeSync={subscribeSync}
           />
+
+          {/* Floating Starred Favorites Drawing Dock (TradingView-style Quick Access) */}
+          {favoriteTools.length > 0 && !replayActive && (
+            <div
+              className="hidden sm:flex absolute bottom-3 left-3 z-20 rounded-lg border px-1.5 py-1 shadow-lg items-center gap-0.5"
+              style={{
+                background: isDark ? "rgba(19,23,34,0.9)" : "rgba(255,255,255,0.94)",
+                borderColor: "var(--border-strong)",
+              }}
+            >
+              {favoriteTools.map((ft) => (
+                <button
+                  key={ft}
+                  type="button"
+                  title={getToolLabel(ft)}
+                  onClick={() => {
+                    setDrawTool(ft);
+                    setSelectingCut(false);
+                    setOpenToolGroup(null);
+                  }}
+                  className="w-7 h-7 rounded flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
+                  style={
+                    drawTool === ft
+                      ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                      : { color: "var(--text-secondary)" }
+                  }
+                >
+                  <TvToolIcon tool={ft} className="w-[15px] h-[15px]" />
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Floating Replay Control Dock (never resizes or shakes the chart!) */}
           {replayActive && allCandles.length > 0 && (
