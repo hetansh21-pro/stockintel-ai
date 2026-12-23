@@ -6,7 +6,7 @@ import { TradingViewTerminal } from "@/components/TradingViewTerminal";
 
 function ChartsContent() {
   const searchParams = useSearchParams();
-  const sym = (searchParams.get("symbol") || "VEDL").trim().toUpperCase();
+  const sym = (searchParams.get("symbol") || "").trim().toUpperCase();
 
   return (
     <div className="h-full w-full overflow-hidden">

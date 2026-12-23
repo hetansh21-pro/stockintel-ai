@@ -34,6 +34,9 @@ export default function ComparePage() {
   const [loadingSectorPeers, setLoadingSectorPeers] = useState(false);
   const [compareError, setCompareError] = useState("");
 
+  const COMPARE_STORAGE_KEY = "stockintel_compare_selected_v1";
+  const [compareHydrated, setCompareHydrated] = useState(false);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -46,9 +49,33 @@ export default function ComparePage() {
         .slice(0, 5);
       if (list.length > 0) {
         setSelected(list.map((s) => ({ symbol: s, shortName: s })));
+        setCompareHydrated(true);
+        return;
       }
     }
+    try {
+      const raw = localStorage.getItem(COMPARE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setSelected(parsed.slice(0, 5));
+        }
+      }
+    } catch {}
+    setCompareHydrated(true);
   }, []);
+
+  useEffect(() => {
+    if (!compareHydrated) return;
+    try {
+      localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(selected));
+      if (typeof window !== "undefined") {
+        const syms = selected.map((s) => s.symbol).join(",");
+        const nextUrl = syms ? `/compare?symbols=${encodeURIComponent(syms)}` : "/compare";
+        window.history.replaceState(null, "", nextUrl);
+      }
+    } catch {}
+  }, [compareHydrated, selected]);
 
   useEffect(() => {
     if (selected.length >= 2) {

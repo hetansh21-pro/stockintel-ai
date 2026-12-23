@@ -153,6 +153,8 @@ const REPLAY_SPEEDS = [
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const TRADES_STORAGE_KEY = "stockintel_replay_trades_v1";
 const CASH_STORAGE_KEY = "stockintel_replay_cash_v1";
+const CHART_STATE_KEY = "stockintel_chart_state_v1";
+const DRAWINGS_STORAGE_PREFIX = "stockintel_chart_drawings_v1";
 
 /**
  * Isolated SVG overlay so pan/zoom coordinate refreshes happen at 60fps via rAF
@@ -372,12 +374,13 @@ const DrawingOverlay = memo(function DrawingOverlay({
   );
 });
 
-export function TradingViewTerminal({ initialSymbol = "VEDL" }: { initialSymbol?: string }) {
+export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: string }) {
   const { theme, setTheme } = useApp();
   const isDark = theme === "dark";
 
-  const [symbol, setSymbol] = useState(initialSymbol.toUpperCase());
-  const [symbolName, setSymbolName] = useState(initialSymbol.toUpperCase());
+  const [hydrated, setHydrated] = useState(false);
+  const [symbol, setSymbol] = useState(initialSymbol ? initialSymbol.toUpperCase() : "VEDL");
+  const [symbolName, setSymbolName] = useState(initialSymbol ? initialSymbol.toUpperCase() : "VEDL");
   const [interval, setIntervalKey] = useState("1d");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("candles");
   const [allCandles, setAllCandles] = useState<OhlcvCandle[]>([]);
@@ -473,10 +476,65 @@ export function TradingViewTerminal({ initialSymbol = "VEDL" }: { initialSymbol?
   }, []);
 
   useEffect(() => {
-    const s = initialSymbol.toUpperCase();
-    setSymbol(s);
-    setSymbolName(s);
+    let saved: any = null;
+    try {
+      const raw = localStorage.getItem(CHART_STATE_KEY);
+      if (raw) saved = JSON.parse(raw);
+    } catch {}
+
+    const urlSym = (initialSymbol || "").trim().toUpperCase();
+    const nextSym = urlSym || (saved?.symbol ? String(saved.symbol).toUpperCase() : "VEDL");
+    const nextName =
+      urlSym && saved?.symbol === urlSym
+        ? saved?.symbolName || urlSym
+        : urlSym || saved?.symbolName || nextSym;
+
+    setSymbol(nextSym);
+    setSymbolName(nextName);
+    if (saved?.interval && TIMEFRAMES.some((t) => t.id === saved.interval)) {
+      setIntervalKey(saved.interval);
+    }
+    if (saved?.chartStyle && ["candles", "heikin_ashi", "bars", "area"].includes(saved.chartStyle)) {
+      setChartStyle(saved.chartStyle);
+    }
+    setHydrated(true);
   }, [initialSymbol]);
+
+  useEffect(() => {
+    if (!hydrated || !symbol) return;
+    try {
+      localStorage.setItem(
+        CHART_STATE_KEY,
+        JSON.stringify({ symbol, symbolName, interval, chartStyle })
+      );
+      if (typeof window !== "undefined" && window.location.pathname === "/charts") {
+        window.history.replaceState(null, "", `/charts?symbol=${encodeURIComponent(symbol)}`);
+      }
+    } catch {}
+  }, [hydrated, symbol, symbolName, interval, chartStyle]);
+
+  // Restore & persist drawings per symbol + timeframe across page refreshes
+  useEffect(() => {
+    if (!hydrated || !symbol) return;
+    try {
+      const raw = localStorage.getItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setDrawings(parsed);
+          return;
+        }
+      }
+    } catch {}
+    setDrawings([]);
+  }, [hydrated, symbol, interval]);
+
+  useEffect(() => {
+    if (!hydrated || !symbol) return;
+    try {
+      localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`, JSON.stringify(drawings));
+    } catch {}
+  }, [hydrated, symbol, interval, drawings]);
 
   useEffect(() => {
     const updateClock = () => {
@@ -532,8 +590,9 @@ export function TradingViewTerminal({ initialSymbol = "VEDL" }: { initialSymbol?
     return () => clearTimeout(t);
   }, [symbolQuery, symbolSearchOpen]);
 
-  // Fetch OHLCV candles from backend
+  // Fetch OHLCV candles from backend (only after restoring saved symbol/timeframe so refresh doesn't flash default)
   useEffect(() => {
+    if (!hydrated || !symbol) return;
     let active = true;
     const tfCfg = TIMEFRAMES.find((t) => t.id === interval) || TIMEFRAMES[3];
     setLoading(true);
@@ -541,7 +600,6 @@ export function TradingViewTerminal({ initialSymbol = "VEDL" }: { initialSymbol?
     setIsPlaying(false);
     setReplayActive(false);
     setSelectingCut(false);
-    setDrawings([]);
 
     apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${interval}&range=${tfCfg.range}`)
       .then((res) => {
@@ -569,7 +627,7 @@ export function TradingViewTerminal({ initialSymbol = "VEDL" }: { initialSymbol?
     return () => {
       active = false;
     };
-  }, [symbol, interval]);
+  }, [hydrated, symbol, interval]);
 
   // Clipped slice for Replay mode
   const visibleCandles = useMemo(() => {
