@@ -2,8 +2,9 @@
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IChartApi, ISeriesApi, Logical, SeriesType, Time } from "lightweight-charts";
-import { Check, Copy, Edit3, Eye, EyeOff, Lock, Trash2, Unlock } from "lucide-react";
+import { Check, Copy, Edit3, Eye, EyeOff, GripVertical, Lock, Trash2, Unlock } from "lucide-react";
 import type { OhlcvCandle } from "@/lib/technicalIndicators";
+import { useDraggablePosition } from "@/lib/useDraggablePosition";
 import {
   ChartDrawing,
   DEFAULT_FIB_LEVELS,
@@ -172,6 +173,9 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
   const [textDraft, setTextDraft] = useState("");
   const [, setTick] = useState(0);
 
+  const styleBarDrag = useDraggablePosition(null, "stockintel_stylebar_pos_v1", chartContainerRef);
+  const textEditorDrag = useDraggablePosition(null, undefined, chartContainerRef);
+
   const activeDragRef = useRef<ActiveDrag | null>(null);
   activeDragRef.current = activeDrag;
 
@@ -180,6 +184,21 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     setHoverPoint(null);
     setFreehandPts(null);
   }, [drawTool]);
+
+  useEffect(() => {
+    if (!editingTextId && !selectedId) return;
+    const onOutsideTap = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (editingTextId && !target?.closest('[data-popover-keep="texteditor"]')) {
+        setEditingTextId(null);
+      }
+      if (drawTool === "cursor" && selectedId && target?.tagName === "CANVAS") {
+        onSelectDrawing(null);
+      }
+    };
+    window.addEventListener("pointerdown", onOutsideTap, true);
+    return () => window.removeEventListener("pointerdown", onOutsideTap, true);
+  }, [editingTextId, selectedId, drawTool, onSelectDrawing]);
 
   useEffect(() => {
     let rafId = 0;
@@ -1313,12 +1332,28 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         </div>
       )}
 
-      {/* FLOATING SELECTED DRAWING STYLE & ACTIONS TOOLBAR */}
+      {/* FLOATING SELECTED DRAWING STYLE & ACTIONS TOOLBAR (Draggable Anywhere!) */}
       {selectedDrawing && !hideDrawings && (
         <div
-          className="absolute top-12 left-1/2 -translate-x-1/2 z-30 rounded-lg border px-2 py-1 shadow-xl flex flex-wrap items-center gap-1.5 text-xs"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+          data-floating-box="true"
+          data-popover-keep="stylebar"
+          className={`absolute z-30 rounded-lg border px-2 py-1 shadow-xl flex flex-wrap items-center gap-1.5 text-xs ${
+            styleBarDrag.pos ? "" : "top-12 left-1/2 -translate-x-1/2"
+          }`}
+          style={{
+            ...(styleBarDrag.pos ? { left: styleBarDrag.pos.x, top: styleBarDrag.pos.y } : {}),
+            background: "var(--bg-card)",
+            borderColor: "var(--border-strong)",
+          }}
         >
+          <button
+            type="button"
+            onPointerDown={(e) => styleBarDrag.startDrag(e)}
+            className="p-0.5 cursor-grab active:cursor-grabbing opacity-60 hover:opacity-100 touch-none"
+            title="Drag to move toolbar anywhere"
+          >
+            <GripVertical className="w-3.5 h-3.5" />
+          </button>
           <div className="flex items-center gap-1 pr-1 border-r" style={{ borderColor: "var(--border-subtle)" }}>
             {DRAWING_COLORS.map((c) => (
               <button
@@ -1400,12 +1435,28 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         </div>
       )}
 
-      {/* INLINE TEXT EDITOR */}
+      {/* INLINE TEXT EDITOR (Draggable!) */}
       {editingTarget && (
         <div
-          className="absolute top-24 left-1/2 -translate-x-1/2 z-40 rounded-lg border p-2.5 shadow-2xl flex items-center gap-2 text-xs"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+          data-floating-box="true"
+          data-popover-keep="texteditor"
+          className={`absolute z-40 rounded-lg border p-2 shadow-2xl flex items-center gap-2 text-xs ${
+            textEditorDrag.pos ? "" : "top-24 left-1/2 -translate-x-1/2"
+          }`}
+          style={{
+            ...(textEditorDrag.pos ? { left: textEditorDrag.pos.x, top: textEditorDrag.pos.y } : {}),
+            background: "var(--bg-card)",
+            borderColor: "var(--border-strong)",
+          }}
         >
+          <button
+            type="button"
+            onPointerDown={(e) => textEditorDrag.startDrag(e)}
+            className="p-0.5 cursor-grab active:cursor-grabbing opacity-60 hover:opacity-100 touch-none"
+            title="Drag to move editor"
+          >
+            <GripVertical className="w-3.5 h-3.5" />
+          </button>
           <input
             autoFocus
             value={textDraft}

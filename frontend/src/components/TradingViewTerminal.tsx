@@ -34,6 +34,7 @@ import {
   Eraser,
   Eye,
   EyeOff,
+  GripVertical,
   Layers,
   Lock,
   Magnet,
@@ -96,6 +97,7 @@ import {
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
 import { TvToolIcon } from "@/components/TvToolIcons";
+import { useDraggablePosition } from "@/lib/useDraggablePosition";
 
 interface PaperTrade {
   id: string;
@@ -340,7 +342,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
   // Chart & Series Refs
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const chartStageRef = useRef<HTMLDivElement | null>(null);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Draggable positions for floating toolbars & popovers
+  const favBarDrag = useDraggablePosition(null, "stockintel_fav_pos_v1", chartStageRef);
+  const replayDockDrag = useDraggablePosition(null, "stockintel_replay_pos_v1", chartStageRef);
+  const tfMenuDrag = useDraggablePosition(null, undefined, rootRef);
+  const styleMenuDrag = useDraggablePosition(null, undefined, rootRef);
+  const indMenuDrag = useDraggablePosition(null, undefined, rootRef);
   const chartRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<SeriesType, Time> | null>(null);
   const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
@@ -623,6 +633,24 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedDrawingId, handleDeleteDrawing, undoDrawings, redoDrawings]);
+
+  // Tap / click anywhere outside an open menu/flyout/panel closes it immediately (works over canvas & mobile!)
+  useEffect(() => {
+    const anyOpen = Boolean(openToolGroup || showTfMenu || showStyleMenu || showIndMenu);
+    if (!anyOpen) return;
+
+    const handleGlobalPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      const keepZone = target?.closest("[data-popover-keep]")?.getAttribute("data-popover-keep");
+      if (keepZone !== "rail-flyout") setOpenToolGroup(null);
+      if (keepZone !== "tf") setShowTfMenu(false);
+      if (keepZone !== "style") setShowStyleMenu(false);
+      if (keepZone !== "ind") setShowIndMenu(false);
+    };
+
+    window.addEventListener("pointerdown", handleGlobalPointerDown, true);
+    return () => window.removeEventListener("pointerdown", handleGlobalPointerDown, true);
+  }, [openToolGroup, showTfMenu, showStyleMenu, showIndMenu]);
 
   useEffect(() => {
     if (!hydrated || !symbol) return;
@@ -1781,6 +1809,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             )}
             <button
               type="button"
+              data-popover-keep="tf"
               onClick={() => { setShowTfMenu((o) => !o); setShowStyleMenu(false); setShowIndMenu(false); setSymbolSearchOpen(false); }}
               className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer"
               style={
@@ -1800,6 +1829,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           <div className="relative">
             <button
               type="button"
+              data-popover-keep="style"
               onClick={() => { setShowStyleMenu((o) => !o); setShowTfMenu(false); setShowIndMenu(false); setSymbolSearchOpen(false); }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium hover:opacity-85 cursor-pointer"
               style={{ color: "var(--text-secondary)" }}
@@ -1812,6 +1842,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           {/* Indicators */}
           <button
             type="button"
+            data-popover-keep="ind"
             onClick={() => { setShowIndMenu((o) => !o); setShowTfMenu(false); setShowStyleMenu(false); setSymbolSearchOpen(false); }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
             style={{ color: "var(--text-primary)" }}
@@ -2060,11 +2091,27 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       {showTfMenu && (
         <div
-          className="fixed top-12 left-24 z-50 w-72 sm:w-80 rounded-xl border p-3 shadow-2xl space-y-3 text-xs"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+          data-floating-box="true"
+          data-popover-keep="tf"
+          className={`fixed z-50 w-72 sm:w-80 rounded-xl border p-3 shadow-2xl space-y-3 text-xs ${
+            tfMenuDrag.pos ? "" : "top-12 left-24"
+          }`}
+          style={{
+            ...(tfMenuDrag.pos ? { left: tfMenuDrag.pos.x, top: tfMenuDrag.pos.y } : {}),
+            background: "var(--bg-card)",
+            borderColor: "var(--border-strong)",
+          }}
         >
-          <div className="flex items-center justify-between font-bold pb-1.5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-            <span>Select Timeframe</span>
+          <div
+            onPointerDown={(e) => tfMenuDrag.startDrag(e)}
+            className="flex items-center justify-between font-bold pb-1.5 border-b cursor-grab active:cursor-grabbing touch-none"
+            style={{ borderColor: "var(--border-subtle)" }}
+            title="Drag to move window"
+          >
+            <span className="flex items-center gap-1">
+              <GripVertical className="w-3.5 h-3.5 opacity-60" />
+              <span>Select Timeframe</span>
+            </span>
             <button type="button" onClick={() => setShowTfMenu(false)} className="text-indigo-500 cursor-pointer">
               Close
             </button>
@@ -2181,9 +2228,26 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       {showStyleMenu && (
         <div
-          className="fixed top-12 left-44 z-50 w-44 rounded-lg border p-1.5 shadow-xl text-xs space-y-0.5"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+          data-floating-box="true"
+          data-popover-keep="style"
+          className={`fixed z-50 w-44 rounded-lg border p-1.5 shadow-xl text-xs space-y-0.5 ${
+            styleMenuDrag.pos ? "" : "top-12 left-44"
+          }`}
+          style={{
+            ...(styleMenuDrag.pos ? { left: styleMenuDrag.pos.x, top: styleMenuDrag.pos.y } : {}),
+            background: "var(--bg-card)",
+            borderColor: "var(--border-strong)",
+          }}
         >
+          <div
+            onPointerDown={(e) => styleMenuDrag.startDrag(e)}
+            className="flex items-center gap-1 px-2 py-1 mb-0.5 border-b text-[11px] font-bold cursor-grab active:cursor-grabbing touch-none opacity-75"
+            style={{ borderColor: "var(--border-subtle)" }}
+            title="Drag to move window"
+          >
+            <GripVertical className="w-3 h-3" />
+            <span>Chart Style</span>
+          </div>
           {[
             { key: "candles", label: "Candles" },
             { key: "hollow_candles", label: "Hollow Candles" },
@@ -2208,11 +2272,27 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       {showIndMenu && (
         <div
-          className="fixed top-12 left-48 z-50 w-64 rounded-lg border p-3 shadow-xl space-y-2 text-xs"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+          data-floating-box="true"
+          data-popover-keep="ind"
+          className={`fixed z-50 w-64 rounded-lg border p-3 shadow-xl space-y-2 text-xs ${
+            indMenuDrag.pos ? "" : "top-12 left-48"
+          }`}
+          style={{
+            ...(indMenuDrag.pos ? { left: indMenuDrag.pos.x, top: indMenuDrag.pos.y } : {}),
+            background: "var(--bg-card)",
+            borderColor: "var(--border-strong)",
+          }}
         >
-          <div className="flex items-center justify-between font-bold pb-1 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-            <span>Technical Indicators</span>
+          <div
+            onPointerDown={(e) => indMenuDrag.startDrag(e)}
+            className="flex items-center justify-between font-bold pb-1 border-b cursor-grab active:cursor-grabbing touch-none"
+            style={{ borderColor: "var(--border-subtle)" }}
+            title="Drag to move window"
+          >
+            <span className="flex items-center gap-1">
+              <GripVertical className="w-3.5 h-3.5 opacity-60" />
+              <span>Technical Indicators</span>
+            </span>
             <button type="button" onClick={() => setShowIndMenu(false)} className="text-indigo-500 cursor-pointer">Done</button>
           </div>
           {[
@@ -2270,7 +2350,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             const isGroupSelected = grp.sections.some((sec) => sec.items.some((i) => i.id === drawTool));
 
             return (
-              <div key={grp.id} className="relative flex items-center">
+              <div key={grp.id} data-popover-keep="rail-flyout" className="relative flex items-center">
                 <button
                   type="button"
                   title={`${grp.label} (${getToolLabel(activeToolInGrp)}) — click arrow or active tool for menu`}
@@ -2454,6 +2534,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         {/* TradingView-Style Sectioned Flyout Popover with Vector Icons, Shortcuts & Favorite Stars */}
         {openToolGroup && (
           <div
+            data-popover-keep="rail-flyout"
             className="absolute left-[50px] z-50 w-72 max-h-[calc(100%-16px)] overflow-y-auto rounded-xl border py-2 shadow-2xl text-xs"
             style={{
               top: flyoutTop,
@@ -2611,7 +2692,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         )}
 
         {/* Full-Bleed Chart Stage */}
-        <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+        <div ref={chartStageRef} className="relative flex-1 min-w-0 h-full overflow-hidden">
           {/* TradingView Floating Top-Left OHLC + BUY/SELL + Indicators Legend */}
           <div className="absolute top-2.5 left-3 z-20 pointer-events-none space-y-1.5 max-w-[85%]">
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -2724,15 +2805,28 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             subscribeSync={subscribeSync}
           />
 
-          {/* Floating Starred Favorites Drawing Dock (TradingView-style Quick Access) */}
+          {/* Draggable Floating Starred Favorites Drawing Dock (Drag anywhere on desktop & mobile!) */}
           {favoriteTools.length > 0 && !replayActive && (
             <div
-              className="hidden sm:flex absolute bottom-3 left-3 z-20 rounded-lg border px-1.5 py-1 shadow-lg items-center gap-0.5"
+              data-floating-box="true"
+              className={`flex absolute z-20 rounded-xl border px-1.5 py-1 shadow-xl items-center gap-0.5 ${
+                favBarDrag.pos ? "" : "bottom-3 left-3"
+              }`}
               style={{
-                background: isDark ? "rgba(19,23,34,0.9)" : "rgba(255,255,255,0.94)",
+                ...(favBarDrag.pos ? { left: favBarDrag.pos.x, top: favBarDrag.pos.y } : {}),
+                background: isDark ? "rgba(19,23,34,0.92)" : "rgba(255,255,255,0.96)",
                 borderColor: "var(--border-strong)",
               }}
             >
+              <button
+                type="button"
+                onPointerDown={(e) => favBarDrag.startDrag(e)}
+                className="p-1 cursor-grab active:cursor-grabbing opacity-60 hover:opacity-100 touch-none"
+                title="Drag to move Favorites Toolbar anywhere"
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </button>
+              <div className="h-4 w-px mx-0.5" style={{ background: "var(--border-subtle)" }} />
               {favoriteTools.map((ft) => (
                 <button
                   key={ft}
@@ -2743,7 +2837,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                     setSelectingCut(false);
                     setOpenToolGroup(null);
                   }}
-                  className="w-7 h-7 rounded flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
                   style={
                     drawTool === ft
                       ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
@@ -2756,15 +2850,27 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </div>
           )}
 
-          {/* Floating Replay Control Dock (never resizes or shakes the chart!) */}
+          {/* Floating Draggable Replay Control Dock (never resizes or shakes the chart!) */}
           {replayActive && allCandles.length > 0 && (
             <div
-              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 rounded-full border px-3 py-1.5 shadow-xl flex flex-wrap items-center gap-2 max-w-[95%]"
+              data-floating-box="true"
+              className={`absolute z-30 rounded-full border px-3 py-1.5 shadow-xl flex flex-wrap items-center gap-2 max-w-[95%] ${
+                replayDockDrag.pos ? "" : "bottom-3 left-1/2 -translate-x-1/2"
+              }`}
               style={{
+                ...(replayDockDrag.pos ? { left: replayDockDrag.pos.x, top: replayDockDrag.pos.y } : {}),
                 background: isDark ? "rgba(19,23,34,0.95)" : "rgba(255,255,255,0.96)",
                 borderColor: "#2962ff",
               }}
             >
+              <button
+                type="button"
+                onPointerDown={(e) => replayDockDrag.startDrag(e)}
+                className="p-0.5 cursor-grab active:cursor-grabbing opacity-65 hover:opacity-100 touch-none"
+                title="Drag to move Replay Bar anywhere"
+              >
+                <GripVertical className="w-3.5 h-3.5" />
+              </button>
               <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider px-1">Replay</span>
               <button type="button" onClick={() => { setIsPlaying(false); setReplayIdx(replayStartIdx); }} className="p-1 hover:opacity-75 cursor-pointer" title="Reset Start">
                 <SkipBack className="w-3.5 h-3.5" />
