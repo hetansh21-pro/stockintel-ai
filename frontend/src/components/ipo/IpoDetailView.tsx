@@ -17,6 +17,7 @@ import {
 import { ArrowLeft, ExternalLink, Lock, ShieldAlert } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
+import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
 
 type DetailTab =
   | "overview"
@@ -44,8 +45,6 @@ export function IpoDetailView({ slug }: { slug: string }) {
   const [tab, setTab] = useState<DetailTab>("overview");
   const [gmpData, setGmpData] = useState<any>(null);
   const [gmpBlockedMsg, setGmpBlockedMsg] = useState("");
-  const [calcGmpInput, setCalcGmpInput] = useState<string>("");
-  const [calcLots, setCalcLots] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -53,15 +52,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
     setLoading(true);
     setError("");
     apiFetch<IPODetailPayload>(`/api/ipo/${encodeURIComponent(slug)}`)
-      .then((d) => {
-        setIpo(d);
-        const refP = d.price_band.final_issue_price || d.price_band.high || d.price_band.low || 0;
-        const totalSub = d.latest_subscription?.total_x ?? 0;
-        if (refP > 0) {
-          const estPct = totalSub > 0 ? Math.min(60, Math.max(0, Math.log10(1 + totalSub) * 14)) : 0;
-          setCalcGmpInput(String(Math.round((refP * estPct) / 100)));
-        }
-      })
+      .then((d) => setIpo(d))
       .catch((e: any) => setError(e?.message || "Failed to load IPO details"))
       .finally(() => setLoading(false));
   }, [slug]);
@@ -93,6 +84,18 @@ export function IpoDetailView({ slug }: { slug: string }) {
       </div>
     );
   }
+
+  const autoGmp = computeAutoGmpEstimate(ipo);
+  const toneClass =
+    autoGmp.signalTone === "emerald"
+      ? "bg-emerald-500/15 text-emerald-500"
+      : autoGmp.signalTone === "blue"
+        ? "bg-blue-500/15 text-blue-500"
+        : autoGmp.signalTone === "amber"
+          ? "bg-amber-500/15 text-amber-500"
+          : autoGmp.signalTone === "rose"
+            ? "bg-rose-500/15 text-rose-500"
+            : "bg-slate-500/15 text-slate-400";
 
   return (
     <div className="space-y-4">
@@ -141,6 +144,47 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* A. OVERVIEW */}
       {tab === "overview" && (
         <div className="space-y-4">
+          {autoGmp.hasIssuePrice && (
+            <div
+              className="rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+              style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+            >
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold">Auto-Calculated Est. GMP (Model Heuristic)</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${toneClass}`}>{autoGmp.signal}</span>
+                </div>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  Calculated automatically from NSE subscription demand, Fresh/OFS mix &amp; issue size — unofficial estimate, not a scraped GMP quote.
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 font-mono-num">
+                <div>
+                  <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. GMP</div>
+                  <div className={`font-bold text-sm ${autoGmp.estGmpRs >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                    {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)} ({autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(1)}%)
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. Listing</div>
+                  <div className="font-bold text-sm">₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
+                </div>
+                <div>
+                  <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. 1-Lot Profit</div>
+                  <div className={`font-bold text-sm ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                    {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab("gmp")}
+                  className="text-[11px] font-semibold text-blue-500 hover:underline font-sans"
+                >
+                  View Formula →
+                </button>
+              </div>
+            </div>
+          )}
           {ipo.description && (
             <div className="rounded-xl border p-4 text-xs leading-relaxed" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               {ipo.description}
@@ -424,93 +468,92 @@ export function IpoDetailView({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* H. ESTIMATED GMP CALCULATOR + COMPLIANCE-GATED VALIDATION */}
-      {tab === "gmp" && (() => {
-        const issueP = ipo.price_band.final_issue_price || ipo.price_band.high || ipo.price_band.low || 0;
-        const lotSz = ipo.price_band.lot_size || 1;
-        const totalSub = ipo.latest_subscription?.total_x ?? null;
-        const modelEstPct = totalSub && totalSub > 0 ? Math.min(60, Math.max(0, Math.log10(1 + totalSub) * 14)) : null;
-        const modelEstRs = modelEstPct !== null && issueP > 0 ? +((issueP * modelEstPct) / 100).toFixed(2) : null;
-        const userGmp = Number(calcGmpInput);
-        const activeGmp = Number.isFinite(userGmp) ? userGmp : 0;
-        const estListPrice = issueP + activeGmp;
-        const estGainPct = issueP > 0 ? (activeGmp / issueP) * 100 : 0;
-        const totalShares = Math.max(1, calcLots) * lotSz;
-        const totalInvest = totalShares * issueP;
-        const estProfit = totalShares * activeGmp;
-
-        return (
+      {/* H. AUTO-CALCULATED MODEL GMP + COMPLIANCE-GATED VALIDATION */}
+      {tab === "gmp" && (
           <div className="space-y-4">
-            {/* Interactive Model-Calculated GMP & Listing Gain Simulator */}
-            <div className="rounded-xl border p-4 space-y-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border p-4 space-y-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="text-sm font-bold">GMP &amp; Listing Gain Calculator (Model Estimate)</div>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                    Simulated from official NSE issue price, lot size{totalSub ? ` & ${totalSub.toFixed(2)}x subscription` : ""}. Unofficial estimate — not a market GMP quote.
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-bold">Auto-Calculated Model GMP Estimate</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${toneClass}`}>
+                      {autoGmp.signal}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+                      Confidence: {autoGmp.confidence}
+                    </span>
+                  </div>
+                  <div className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
+                    Automatically computed from official NSE subscription demand, Fresh/OFS split, issue size &amp; research score. Unofficial heuristic estimate — not a scraped market GMP quote or investment advice.
                   </div>
                 </div>
-                {modelEstRs !== null && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-500">
-                    Heuristic Model Est: ₹{modelEstRs} ({modelEstPct?.toFixed(1)}%)
-                  </span>
-                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <label className="space-y-1">
-                  <span style={{ color: "var(--text-muted)" }}>Issue Price (Upper Band)</span>
-                  <div className="px-3 py-2 rounded-lg border font-mono-num font-bold" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                    {issueP > 0 ? `₹${issueP.toLocaleString("en-IN")}` : "Data unavailable"}
+              {!autoGmp.hasIssuePrice ? (
+                <div className="rounded-lg border p-4 text-xs text-center" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+                  Data unavailable — price band has not been announced yet.
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. GMP / Share</div>
+                      <div className={`text-lg font-bold font-mono-num mt-0.5 ${autoGmp.estGmpRs >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                        {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)}
+                      </div>
+                      <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        Range: ₹{autoGmp.estGmpLowRs.toFixed(2)} to ₹{autoGmp.estGmpHighRs.toFixed(2)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Price</div>
+                      <div className="text-lg font-bold font-mono-num mt-0.5">
+                        ₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                      </div>
+                      <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        Issue: ₹{autoGmp.issuePrice.toLocaleString("en-IN")}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Gain</div>
+                      <div className={`text-lg font-bold font-mono-num mt-0.5 ${autoGmp.estGainPct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                        {autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(2)}%
+                      </div>
+                      <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        {autoGmp.hasSubscription ? "Live-demand adjusted" : "Pre-open baseline"}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit (1 Lot · {autoGmp.lotSize} sh)</div>
+                      <div className={`text-lg font-bold font-mono-num mt-0.5 ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                        {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
+                      </div>
+                      <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
+                        Inv: ₹{autoGmp.minInvestment.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                      </div>
+                    </div>
                   </div>
-                </label>
-                <label className="space-y-1">
-                  <span style={{ color: "var(--text-muted)" }}>Estimated GMP per Share (₹)</span>
-                  <input
-                    type="number"
-                    value={calcGmpInput}
-                    onChange={(e) => setCalcGmpInput(e.target.value)}
-                    placeholder="0"
-                    className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono-num font-bold focus:outline-none"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span style={{ color: "var(--text-muted)" }}>Lots ({lotSz} shares/lot)</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={calcLots}
-                    onChange={(e) => setCalcLots(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono-num font-bold focus:outline-none"
-                    style={{ borderColor: "var(--border-subtle)" }}
-                  />
-                </label>
-              </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
-                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Price</div>
-                  <div className="text-lg font-bold font-mono-num mt-0.5">₹{estListPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
-                </div>
-                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Gain</div>
-                  <div className={`text-lg font-bold font-mono-num mt-0.5 ${estGainPct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                    {estGainPct >= 0 ? "+" : ""}{estGainPct.toFixed(2)}%
+                  <div className="rounded-lg border overflow-hidden" style={{ borderColor: "var(--border-subtle)" }}>
+                    <div className="px-3 py-2 text-[11px] font-bold border-b" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      Model Calculation Breakdown
+                    </div>
+                    <table className="w-full text-xs">
+                      <tbody>
+                        {autoGmp.factors.map((f) => (
+                          <tr key={f.label} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
+                            <td className="py-2 px-3 font-medium">{f.label}</td>
+                            <td className="py-2 px-3" style={{ color: "var(--text-muted)" }}>{f.detail}</td>
+                            <td className={`py-2 px-3 text-right font-mono-num font-bold ${f.impactPct > 0 ? "text-emerald-500" : f.impactPct < 0 ? "text-rose-500" : ""}`}>
+                              {f.impactPct > 0 ? "+" : ""}{f.impactPct.toFixed(2)}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
-                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Investment ({totalShares} sh)</div>
-                  <div className="text-lg font-bold font-mono-num mt-0.5">₹{totalInvest.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</div>
-                </div>
-                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit / Loss</div>
-                  <div className={`text-lg font-bold font-mono-num mt-0.5 ${estProfit >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                    {estProfit >= 0 ? "+" : ""}₹{estProfit.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                  </div>
-                </div>
-              </div>
+                </>
+              )}
             </div>
 
             {gmpBlockedMsg ? (
@@ -549,8 +592,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
               <div className="p-4 text-xs" style={{ color: "var(--text-muted)" }}>Checking compliance status...</div>
             )}
           </div>
-        );
-      })()}
+      )}
     </div>
   );
 }
