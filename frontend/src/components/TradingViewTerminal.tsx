@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AreaSeries,
@@ -25,31 +25,38 @@ import {
   Activity,
   ArrowUpRight,
   BarChart2,
+  Briefcase,
   CandlestickChart,
-  Crosshair,
+  ChevronDown,
   Eraser,
+  Eye,
+  EyeOff,
   Maximize2,
+  Menu,
   Minimize2,
   Minus,
+  Moon,
   MousePointer,
   Pause,
   Play,
   RotateCcw,
+  Ruler,
   Scissors,
+  Search,
   SkipBack,
   SkipForward,
   Slash,
   Square,
   StepBack,
   StepForward,
+  Sun,
   TrendingDown,
   TrendingUp,
   Undo2,
+  X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatINR } from "@/lib/api";
-import { pick4 } from "@/lib/i18n";
-import { StockSearchInput } from "./StockSearchInput";
 import {
   OhlcvCandle,
   calcATR,
@@ -66,7 +73,7 @@ import {
 } from "@/lib/technicalIndicators";
 
 type ChartStyle = "candles" | "heikin_ashi" | "bars" | "area";
-type DrawTool = "cursor" | "trendline" | "hline" | "fib" | "rect";
+type DrawTool = "cursor" | "trendline" | "hline" | "fib" | "rect" | "measure";
 
 interface DrawPoint {
   logical: number;
@@ -104,13 +111,14 @@ interface PaperTrade {
 const QUICK_SYMBOLS = [
   { sym: "NIFTY50", label: "NIFTY 50" },
   { sym: "SENSEX", label: "SENSEX" },
-  { sym: "BANKNIFTY", label: "BANK NIFTY" },
+  { sym: "BANKNIFTY", label: "BANKNIFTY" },
+  { sym: "VEDL", label: "VEDL" },
   { sym: "TCS", label: "TCS" },
   { sym: "RELIANCE", label: "RELIANCE" },
-  { sym: "HDFCBANK", label: "HDFC BANK" },
-  { sym: "VEDL", label: "VEDL" },
+  { sym: "HDFCBANK", label: "HDFCBANK" },
   { sym: "TATAMOTORS", label: "TATAMOTORS" },
   { sym: "ZOMATO", label: "ETERNAL" },
+  { sym: "ADANIPOWER", label: "ADANIPOWER" },
 ];
 
 const TIMEFRAMES: { id: string; label: string; range: string }[] = [
@@ -122,23 +130,254 @@ const TIMEFRAMES: { id: string; label: string; range: string }[] = [
   { id: "1mo", label: "1M", range: "max" },
 ];
 
+const BOTTOM_RANGES: { label: string; barsBack: number; preferredTf?: string }[] = [
+  { label: "1D", barsBack: 75, preferredTf: "5m" },
+  { label: "5D", barsBack: 125, preferredTf: "15m" },
+  { label: "1M", barsBack: 22 },
+  { label: "3M", barsBack: 65 },
+  { label: "6M", barsBack: 130 },
+  { label: "YTD", barsBack: 200 },
+  { label: "1Y", barsBack: 252 },
+  { label: "5Y", barsBack: 260, preferredTf: "1wk" },
+  { label: "ALL", barsBack: 99999 },
+];
+
 const REPLAY_SPEEDS = [
-  { label: "0.5x", ms: 1500 },
-  { label: "1x", ms: 850 },
-  { label: "2x", ms: 420 },
-  { label: "5x", ms: 170 },
-  { label: "10x", ms: 85 },
+  { label: "0.5x", ms: 1400 },
+  { label: "1x", ms: 800 },
+  { label: "2x", ms: 400 },
+  { label: "5x", ms: 160 },
+  { label: "10x", ms: 75 },
 ];
 
 const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const TRADES_STORAGE_KEY = "stockintel_replay_trades_v1";
 const CASH_STORAGE_KEY = "stockintel_replay_cash_v1";
 
-export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?: string }) {
-  const { lang, theme } = useApp();
+/**
+ * Isolated SVG overlay so pan/zoom coordinate refreshes happen at 60fps via rAF
+ * without re-rendering the parent TradingViewTerminal component or toolbars.
+ */
+const DrawingOverlay = memo(function DrawingOverlay({
+  chartRef,
+  mainSeriesRef,
+  chartContainerRef,
+  drawTool,
+  drawings,
+  hideDrawings,
+  onAddDrawing,
+  onFinishTool,
+  subscribeSync,
+}: {
+  chartRef: React.RefObject<IChartApi | null>;
+  mainSeriesRef: React.RefObject<ISeriesApi<SeriesType, Time> | null>;
+  chartContainerRef: React.RefObject<HTMLDivElement | null>;
+  drawTool: DrawTool;
+  drawings: ChartDrawing[];
+  hideDrawings: boolean;
+  onAddDrawing: (d: ChartDrawing) => void;
+  onFinishTool: () => void;
+  subscribeSync: (cb: () => void) => () => void;
+}) {
+  const [pendingPoint, setPendingPoint] = useState<DrawPoint | null>(null);
+  const [hoverPoint, setHoverPoint] = useState<DrawPoint | null>(null);
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    setPendingPoint(null);
+    setHoverPoint(null);
+  }, [drawTool]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const unsub = subscribeSync(() => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        setTick((t) => (t + 1) % 100000);
+      });
+    });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      unsub();
+    };
+  }, [subscribeSync]);
+
+  const coordFromPointer = (clientX: number, clientY: number): DrawPoint | null => {
+    const el = chartContainerRef.current;
+    const chart = chartRef.current;
+    const mainS = mainSeriesRef.current;
+    if (!el || !chart || !mainS) return null;
+    const rect = el.getBoundingClientRect();
+    const logical = chart.timeScale().coordinateToLogical(clientX - rect.left);
+    const price = mainS.coordinateToPrice(clientY - rect.top);
+    if (logical === null || price === null) return null;
+    return { logical: Number(logical), price: +Number(price).toFixed(2) };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (drawTool === "cursor") return;
+    const pt = coordFromPointer(e.clientX, e.clientY);
+    if (!pt) return;
+
+    if (drawTool === "hline") {
+      onAddDrawing({ id: `d-${Date.now()}`, tool: "hline", p1: pt, color: "#f59e0b" });
+      onFinishTool();
+      return;
+    }
+
+    if (!pendingPoint) {
+      setPendingPoint(pt);
+      setHoverPoint(pt);
+    } else {
+      const col =
+        drawTool === "trendline"
+          ? "#2962ff"
+          : drawTool === "fib"
+          ? "#a855f7"
+          : drawTool === "measure"
+          ? "#0ea5e9"
+          : "#4f46e5";
+      onAddDrawing({ id: `d-${Date.now()}`, tool: drawTool, p1: pendingPoint, p2: pt, color: col });
+      setPendingPoint(null);
+      setHoverPoint(null);
+      onFinishTool();
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (drawTool === "cursor" || !pendingPoint) return;
+    const pt = coordFromPointer(e.clientX, e.clientY);
+    if (pt) setHoverPoint(pt);
+  };
+
+  const chart = chartRef.current;
+  const mainS = mainSeriesRef.current;
+  const activeItems = useMemo(() => {
+    if (hideDrawings && !pendingPoint) return [];
+    const list = hideDrawings ? [] : drawings;
+    return pendingPoint && hoverPoint && drawTool !== "cursor" && drawTool !== "hline"
+      ? [...list, { id: "preview", tool: drawTool, p1: pendingPoint, p2: hoverPoint, color: "#2962ff", isPreview: true }]
+      : list;
+  }, [hideDrawings, drawings, pendingPoint, hoverPoint, drawTool]);
+
+  const rendered =
+    chart && mainS
+      ? activeItems
+          .filter((d) => d.tool !== "hline")
+          .map((d) => {
+            const x1 = chart.timeScale().logicalToCoordinate(d.p1.logical as Logical);
+            const y1 = mainS.priceToCoordinate(d.p1.price);
+            const x2 = d.p2 ? chart.timeScale().logicalToCoordinate(d.p2.logical as Logical) : x1;
+            const y2 = d.p2 ? mainS.priceToCoordinate(d.p2.price) : y1;
+            return { ...d, x1, y1, x2, y2 };
+          })
+          .filter((d) => d.x1 !== null && d.y1 !== null && d.x2 !== null && d.y2 !== null)
+      : [];
+
+  return (
+    <svg
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      className={`absolute inset-0 w-full h-full z-10 ${drawTool === "cursor" ? "pointer-events-none" : "pointer-events-auto cursor-crosshair"}`}
+    >
+      {rendered.map((d: any) => {
+        if (d.tool === "trendline") {
+          return (
+            <g key={d.id}>
+              <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={d.color} strokeWidth={2} strokeDasharray={d.isPreview ? "4 3" : undefined} />
+              <circle cx={d.x1} cy={d.y1} r={3.5} fill="#fff" stroke={d.color} strokeWidth={2} />
+              <circle cx={d.x2} cy={d.y2} r={3.5} fill="#fff" stroke={d.color} strokeWidth={2} />
+            </g>
+          );
+        }
+        if (d.tool === "rect") {
+          const rx = Math.min(d.x1, d.x2);
+          const ry = Math.min(d.y1, d.y2);
+          const rw = Math.max(4, Math.abs(d.x2 - d.x1));
+          const rh = Math.max(4, Math.abs(d.y2 - d.y1));
+          return (
+            <rect
+              key={d.id}
+              x={rx}
+              y={ry}
+              width={rw}
+              height={rh}
+              fill="rgba(41,98,255,0.12)"
+              stroke="#2962ff"
+              strokeWidth={1.5}
+            />
+          );
+        }
+        if (d.tool === "measure") {
+          const rx = Math.min(d.x1, d.x2);
+          const ry = Math.min(d.y1, d.y2);
+          const rw = Math.max(4, Math.abs(d.x2 - d.x1));
+          const rh = Math.max(4, Math.abs(d.y2 - d.y1));
+          const dp = (d.p2.price - d.p1.price);
+          const pct = d.p1.price > 0 ? (dp / d.p1.price) * 100 : 0;
+          const bars = Math.abs(Math.round(d.p2.logical - d.p1.logical));
+          const up = dp >= 0;
+          const boxCol = up ? "#089981" : "#f23645";
+          return (
+            <g key={d.id}>
+              <rect x={rx} y={ry} width={rw} height={rh} fill={up ? "rgba(8,153,129,0.15)" : "rgba(242,54,69,0.15)"} stroke={boxCol} strokeWidth={1.2} />
+              <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={boxCol} strokeWidth={1.5} strokeDasharray="3 3" />
+              <rect x={rx + rw / 2 - 72} y={ry + rh + 6} width={144} height={22} rx={4} fill={boxCol} />
+              <text x={rx + rw / 2} y={ry + rh + 21} textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffffff">
+                {dp >= 0 ? "+" : ""}{dp.toFixed(2)} ({pct >= 0 ? "+" : ""}{pct.toFixed(2)}%) · {bars}b
+              </text>
+            </g>
+          );
+        }
+        if (d.tool === "fib") {
+          const leftX = Math.min(d.x1, d.x2);
+          const rightX = Math.max(d.x1, d.x2);
+          const dy = d.y2 - d.y1;
+          const dp = d.p2.price - d.p1.price;
+          return (
+            <g key={d.id}>
+              {FIB_LEVELS.map((lvl) => {
+                const ly = d.y1 + dy * lvl;
+                const lp = (d.p1.price + dp * lvl).toFixed(1);
+                return (
+                  <g key={lvl}>
+                    <line
+                      x1={leftX}
+                      y1={ly}
+                      x2={Math.max(rightX, leftX + 140)}
+                      y2={ly}
+                      stroke={lvl === 0.5 || lvl === 0.618 ? "#f59e0b" : "#a855f7"}
+                      strokeWidth={lvl === 0.618 ? 1.8 : 1}
+                      strokeDasharray={lvl === 0 || lvl === 1 ? undefined : "3 3"}
+                    />
+                    <text
+                      x={leftX + 4}
+                      y={ly - 3}
+                      fontSize="10"
+                      fill={lvl === 0.5 || lvl === 0.618 ? "#f59e0b" : "#a855f7"}
+                      fontWeight="600"
+                    >
+                      {(lvl * 100).toFixed(1)}% (₹{lp})
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          );
+        }
+        return null;
+      })}
+    </svg>
+  );
+});
+
+export function TradingViewTerminal({ initialSymbol = "VEDL" }: { initialSymbol?: string }) {
+  const { theme, setTheme } = useApp();
   const isDark = theme === "dark";
 
   const [symbol, setSymbol] = useState(initialSymbol.toUpperCase());
+  const [symbolName, setSymbolName] = useState(initialSymbol.toUpperCase());
   const [interval, setIntervalKey] = useState("1d");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("candles");
   const [allCandles, setAllCandles] = useState<OhlcvCandle[]>([]);
@@ -147,36 +386,41 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   const [loadError, setLoadError] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Indicator toggles
+  // Popovers & Drawers
+  const [symbolSearchOpen, setSymbolSearchOpen] = useState(false);
+  const [symbolQuery, setSymbolQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [showIndMenu, setShowIndMenu] = useState(false);
+  const [showStyleMenu, setShowStyleMenu] = useState(false);
+  const [tradeDrawerOpen, setTradeDrawerOpen] = useState(false);
+
+  // Indicators
   const [showEma9, setShowEma9] = useState(false);
   const [showEma20, setShowEma20] = useState(true);
-  const [showSma50, setShowSma50] = useState(true);
+  const [showSma50, setShowSma50] = useState(false);
   const [showSma200, setShowSma200] = useState(false);
   const [showBb, setShowBb] = useState(false);
   const [showVwap, setShowVwap] = useState(false);
   const [showSupertrend, setShowSupertrend] = useState(false);
   const [showPivots, setShowPivots] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
-  const [showRsi, setShowRsi] = useState(true);
+  const [showRsi, setShowRsi] = useState(false);
   const [showMacd, setShowMacd] = useState(false);
-  const [showIndMenu, setShowIndMenu] = useState(false);
 
-  // Drawing tools state
+  // Drawing Tools
   const [drawTool, setDrawTool] = useState<DrawTool>("cursor");
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
-  const [pendingPoint, setPendingPoint] = useState<DrawPoint | null>(null);
-  const [hoverPoint, setHoverPoint] = useState<DrawPoint | null>(null);
-  const [, setOverlayTick] = useState(0);
+  const [hideDrawings, setHideDrawings] = useState(false);
 
-  // Bar Replay state
+  // Bar Replay
   const [replayActive, setReplayActive] = useState(false);
   const [selectingCut, setSelectingCut] = useState(false);
   const [replayStartIdx, setReplayStartIdx] = useState(0);
   const [replayIdx, setReplayIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [speedMs, setSpeedMs] = useState(850);
+  const [speedMs, setSpeedMs] = useState(800);
 
-  // Paper Trading Practice state
+  // Paper Trading Practice
   const [paperCash, setPaperCash] = useState<number>(100000);
   const [qtyInput, setQtyInput] = useState<string>("10");
   const [slInput, setSlInput] = useState<string>("");
@@ -184,11 +428,12 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   const [trades, setTrades] = useState<PaperTrade[]>([]);
   const [practiceMsg, setPracticeMsg] = useState("");
 
-  // Hover OHLCV readout
+  // Live Crosshair Readout & Clock
   const [hoverBar, setHoverBar] = useState<OhlcvCandle | null>(null);
+  const [clockStr, setClockStr] = useState("");
 
   // Chart & Series Refs
-  const chartWrapRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<SeriesType, Time> | null>(null);
@@ -209,18 +454,53 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   const macdSigRef = useRef<ISeriesApi<"Line", Time> | null>(null);
   const macdHistRef = useRef<ISeriesApi<"Histogram", Time> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const syncListenersRef = useRef<Set<() => void>>(new Set());
 
-  // Live refs for click/replay handlers
   const selectingCutRef = useRef(selectingCut);
-  const replayActiveRef = useRef(replayActive);
   const allCandlesRef = useRef(allCandles);
   selectingCutRef.current = selectingCut;
-  replayActiveRef.current = replayActive;
   allCandlesRef.current = allCandles;
 
+  const subscribeSync = useCallback((cb: () => void) => {
+    syncListenersRef.current.add(cb);
+    return () => {
+      syncListenersRef.current.delete(cb);
+    };
+  }, []);
+
+  const notifyOverlaySync = useCallback(() => {
+    syncListenersRef.current.forEach((cb) => cb());
+  }, []);
+
   useEffect(() => {
-    setSymbol(initialSymbol.toUpperCase());
+    const s = initialSymbol.toUpperCase();
+    setSymbol(s);
+    setSymbolName(s);
   }, [initialSymbol]);
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setClockStr(
+        now.toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour12: false,
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        }) + " UTC+5:30"
+      );
+    };
+    updateClock();
+    const id = setInterval(updateClock, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   useEffect(() => {
     try {
@@ -241,6 +521,17 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     } catch {}
   }, [paperCash, trades]);
 
+  // Live Symbol Search inside top popover
+  useEffect(() => {
+    if (!symbolSearchOpen) return;
+    const t = setTimeout(() => {
+      apiFetch<{ results: any[] }>(`/api/stocks/search?q=${encodeURIComponent(symbolQuery.trim())}&include_live=true`)
+        .then((d) => setSearchResults(d.results || []))
+        .catch(() => setSearchResults([]));
+    }, 180);
+    return () => clearTimeout(t);
+  }, [symbolQuery, symbolSearchOpen]);
+
   // Fetch OHLCV candles from backend
   useEffect(() => {
     let active = true;
@@ -251,7 +542,6 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     setReplayActive(false);
     setSelectingCut(false);
     setDrawings([]);
-    setPendingPoint(null);
 
     apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${interval}&range=${tfCfg.range}`)
       .then((res) => {
@@ -281,7 +571,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     };
   }, [symbol, interval]);
 
-  // Active visible slice (strictly clipped to replayIdx in Replay Mode — zero lookahead!)
+  // Clipped slice for Replay mode
   const visibleCandles = useMemo(() => {
     if (allCandles.length === 0) return [];
     if (!replayActive) return allCandles;
@@ -295,9 +585,10 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   }, [visibleCandles, chartStyle]);
 
   const currentCandle = visibleCandles[visibleCandles.length - 1] || null;
+  const prevCandle = visibleCandles.length >= 2 ? visibleCandles[visibleCandles.length - 2] : currentCandle;
   const activeReadout = hoverBar || currentCandle;
 
-  // Compute all indicators cleanly on visibleCandles only
+  // Live indicators computed strictly on visibleCandles
   const indicators = useMemo(() => {
     if (visibleCandles.length === 0) {
       return {
@@ -331,7 +622,6 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     };
   }, [visibleCandles]);
 
-  // Latest indicator telemetry
   const lastIdx = visibleCandles.length - 1;
   const latestRsi = lastIdx >= 0 ? indicators.rsi[lastIdx] : null;
   const latestAtr = lastIdx >= 0 ? indicators.atr[lastIdx] : null;
@@ -341,15 +631,15 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   const latestEma20 = lastIdx >= 0 ? indicators.ema20[lastIdx] : null;
   const latestSma50 = lastIdx >= 0 ? indicators.sma50[lastIdx] : null;
 
-  // Build / rebuild chart canvas when theme, chartStyle, or sub-pane toggles change
+  // Build / rebuild chart engine once per theme/style/sub-pane configuration
   useEffect(() => {
     const el = chartContainerRef.current;
     if (!el) return;
 
     const bg = isDark ? "#0d1017" : "#ffffff";
-    const textCol = isDark ? "#cbd5e1" : "#334155";
-    const gridCol = isDark ? "rgba(148,163,184,0.08)" : "rgba(15,23,42,0.06)";
-    const borderCol = isDark ? "#1e293b" : "#e2e8f0";
+    const textCol = isDark ? "#b2b5be" : "#131722";
+    const gridCol = isDark ? "rgba(148,163,184,0.07)" : "#f0f3fa";
+    const borderCol = isDark ? "#242836" : "#e0e3eb";
     const isIntraday = interval === "5m" || interval === "15m" || interval === "1h";
 
     const chart = createChart(el, {
@@ -361,7 +651,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         fontSize: 12,
         panes: {
           separatorColor: borderCol,
-          separatorHoverColor: "#4f46e5",
+          separatorHoverColor: "#2962ff",
           enableResize: true,
         },
       },
@@ -371,90 +661,111 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
       },
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: isDark ? "#475569" : "#94a3b8", width: 1, style: LineStyle.Dashed },
-        horzLine: { color: isDark ? "#475569" : "#94a3b8", width: 1, style: LineStyle.Dashed },
+        vertLine: { color: isDark ? "#5d606b" : "#9598a1", width: 1, style: LineStyle.Dashed },
+        horzLine: { color: isDark ? "#5d606b" : "#9598a1", width: 1, style: LineStyle.Dashed },
+      },
+      handleScroll: {
+        mouseWheel: true,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: true,
+      },
+      handleScale: {
+        axisPressedMouseMove: true,
+        mouseWheel: true,
+        pinch: true,
+      },
+      kineticScroll: {
+        touch: true,
+        mouse: true,
       },
       rightPriceScale: {
         borderColor: borderCol,
-        scaleMargins: { top: 0.08, bottom: showVolume ? 0.22 : 0.08 },
+        scaleMargins: { top: 0.08, bottom: showVolume ? 0.2 : 0.08 },
       },
       timeScale: {
         borderColor: borderCol,
         timeVisible: isIntraday,
         secondsVisible: false,
-        rightOffset: 6,
+        rightOffset: 10,
+        barSpacing: 8,
       },
     });
 
-    // Main Price Series (Pane 0)
     let mainSeries: ISeriesApi<SeriesType, Time>;
     if (chartStyle === "bars") {
-      mainSeries = chart.addSeries(BarSeries, {
-        upColor: "#10b981",
-        downColor: "#ef4444",
-      }, 0);
+      mainSeries = chart.addSeries(BarSeries, { upColor: "#089981", downColor: "#f23645" }, 0);
     } else if (chartStyle === "area") {
-      mainSeries = chart.addSeries(AreaSeries, {
-        lineColor: "#4f46e5",
-        topColor: "rgba(79,70,229,0.28)",
-        bottomColor: "rgba(79,70,229,0.02)",
-        lineWidth: 2,
-      }, 0);
+      mainSeries = chart.addSeries(
+        AreaSeries,
+        {
+          lineColor: "#2962ff",
+          topColor: "rgba(41,98,255,0.25)",
+          bottomColor: "rgba(41,98,255,0.01)",
+          lineWidth: 2,
+        },
+        0
+      );
     } else {
-      mainSeries = chart.addSeries(CandlestickSeries, {
-        upColor: "#10b981",
-        downColor: "#ef4444",
-        borderUpColor: "#10b981",
-        borderDownColor: "#ef4444",
-        wickUpColor: "#10b981",
-        wickDownColor: "#ef4444",
-      }, 0);
+      mainSeries = chart.addSeries(
+        CandlestickSeries,
+        {
+          upColor: "#089981",
+          downColor: "#f23645",
+          borderUpColor: "#089981",
+          borderDownColor: "#f23645",
+          wickUpColor: "#089981",
+          wickDownColor: "#f23645",
+        },
+        0
+      );
     }
 
     const markersApi = createSeriesMarkers(mainSeries, []);
 
-    // Overlay Series (Pane 0)
-    const volSeries = chart.addSeries(HistogramSeries, {
-      priceFormat: { type: "volume" },
-      priceScaleId: "volume",
-      lastValueVisible: false,
-      priceLineVisible: false,
-    }, 0);
+    const volSeries = chart.addSeries(
+      HistogramSeries,
+      {
+        priceFormat: { type: "volume" },
+        priceScaleId: "volume",
+        lastValueVisible: false,
+        priceLineVisible: false,
+      },
+      0
+    );
     chart.priceScale("volume").applyOptions({
       scaleMargins: { top: 0.82, bottom: 0 },
     });
 
     const ema9S = chart.addSeries(LineSeries, { color: "#06b6d4", lineWidth: 1, priceLineVisible: false, lastValueVisible: false }, 0);
     const ema20S = chart.addSeries(LineSeries, { color: "#f59e0b", lineWidth: 2, priceLineVisible: false, lastValueVisible: true }, 0);
-    const sma50S = chart.addSeries(LineSeries, { color: "#6366f1", lineWidth: 2, priceLineVisible: false, lastValueVisible: true }, 0);
+    const sma50S = chart.addSeries(LineSeries, { color: "#2962ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: true }, 0);
     const sma200S = chart.addSeries(LineSeries, { color: "#ec4899", lineWidth: 2, priceLineVisible: false, lastValueVisible: true }, 0);
     const bbUS = chart.addSeries(LineSeries, { color: "rgba(14,165,233,0.7)", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false }, 0);
     const bbLS = chart.addSeries(LineSeries, { color: "rgba(14,165,233,0.7)", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false }, 0);
     const vwapS = chart.addSeries(LineSeries, { color: "#eab308", lineWidth: 2, priceLineVisible: false, lastValueVisible: true }, 0);
-    const stS = chart.addSeries(LineSeries, { color: "#10b981", lineWidth: 2, priceLineVisible: false, lastValueVisible: false }, 0);
+    const stS = chart.addSeries(LineSeries, { color: "#089981", lineWidth: 2, priceLineVisible: false, lastValueVisible: false }, 0);
 
-    // Optional Sub-Pane 1: RSI (14)
     let nextPane = 1;
     let rsiS: ISeriesApi<"Line", Time> | null = null;
     let r70S: ISeriesApi<"Line", Time> | null = null;
     let r30S: ISeriesApi<"Line", Time> | null = null;
     if (showRsi) {
       const pIdx = nextPane++;
-      r70S = chart.addSeries(LineSeries, { color: "rgba(239,68,68,0.45)", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false }, pIdx);
-      r30S = chart.addSeries(LineSeries, { color: "rgba(16,185,129,0.45)", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false }, pIdx);
-      rsiS = chart.addSeries(LineSeries, { color: "#a855f7", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "RSI 14" }, pIdx);
+      r70S = chart.addSeries(LineSeries, { color: "rgba(242,54,69,0.45)", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false }, pIdx);
+      r30S = chart.addSeries(LineSeries, { color: "rgba(8,153,129,0.45)", lineWidth: 1, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false }, pIdx);
+      rsiS = chart.addSeries(LineSeries, { color: "#a855f7", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "RSI" }, pIdx);
       try { chart.panes()[pIdx]?.setHeight(110); } catch {}
     }
 
-    // Optional Sub-Pane: MACD (12, 26, 9)
     let macdH: ISeriesApi<"Histogram", Time> | null = null;
     let macdL: ISeriesApi<"Line", Time> | null = null;
     let macdSig: ISeriesApi<"Line", Time> | null = null;
     if (showMacd) {
       const pIdx = nextPane++;
       macdH = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pIdx);
-      macdL = chart.addSeries(LineSeries, { color: "#3b82f6", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "MACD" }, pIdx);
-      macdSig = chart.addSeries(LineSeries, { color: "#f97316", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, title: "Sig" }, pIdx);
+      macdL = chart.addSeries(LineSeries, { color: "#2962ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, title: "MACD" }, pIdx);
+      macdSig = chart.addSeries(LineSeries, { color: "#ff6d00", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, title: "Sig" }, pIdx);
       try { chart.panes()[pIdx]?.setHeight(115); } catch {}
     }
 
@@ -478,7 +789,6 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     macdHistRef.current = macdH;
     priceLinesRef.current = [];
 
-    // Crosshair OHLCV hover handler
     chart.subscribeCrosshairMove((param) => {
       if (!param || !param.time) {
         setHoverBar(null);
@@ -488,7 +798,6 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
       setHoverBar(match || null);
     });
 
-    // Click handler for Replay "Cut Here" mode
     chart.subscribeClick((param) => {
       if (!selectingCutRef.current || !param?.time) return;
       const idx = allCandlesRef.current.findIndex((c) => c.time === param.time);
@@ -498,36 +807,31 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         setReplayActive(true);
         setSelectingCut(false);
         setIsPlaying(false);
-        setPracticeMsg(`Replay started at ${allCandlesRef.current[idx].date} — press Play or +1 Candle to practice!`);
+        setPracticeMsg(`Replay active from ${allCandlesRef.current[idx].date}`);
       }
     });
 
-    // Keep custom SVG drawing overlay synchronized when panning/zooming
-    const syncOverlay = () => setOverlayTick((t) => t + 1);
-    chart.timeScale().subscribeVisibleLogicalRangeChange(syncOverlay);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(notifyOverlaySync);
 
     const ro = new ResizeObserver(() => {
       if (!chartContainerRef.current || !chartRef.current) return;
-      chartRef.current.applyOptions({
-        width: chartContainerRef.current.clientWidth,
-        height: chartContainerRef.current.clientHeight,
-      });
-      syncOverlay();
+      chartRef.current.resize(chartContainerRef.current.clientWidth, chartContainerRef.current.clientHeight);
+      notifyOverlaySync();
     });
     ro.observe(el);
 
     return () => {
       ro.disconnect();
-      chart.timeScale().unsubscribeVisibleLogicalRangeChange(syncOverlay);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(notifyOverlaySync);
       chart.remove();
       chartRef.current = null;
       mainSeriesRef.current = null;
       markersApiRef.current = null;
       priceLinesRef.current = [];
     };
-  }, [isDark, chartStyle, showRsi, showMacd, showVolume, interval]);
+  }, [isDark, chartStyle, showRsi, showMacd, showVolume, interval, notifyOverlaySync]);
 
-  // Push candle + indicator + trade marker + priceLine updates seamlessly (zero flicker in Replay!)
+  // Smooth data updates (preserving zoom & zero flicker)
   useEffect(() => {
     const mainS = mainSeriesRef.current;
     const volS = volumeSeriesRef.current;
@@ -558,7 +862,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         ? displayCandles.map((c) => ({
             time: c.time,
             value: c.volume,
-            color: c.close >= c.open ? "rgba(16,185,129,0.42)" : "rgba(239,68,68,0.42)",
+            color: c.close >= c.open ? "rgba(8,153,129,0.38)" : "rgba(242,54,69,0.38)",
           }))
         : []
     );
@@ -585,7 +889,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
                 ? {
                     time: c.time,
                     value: indicators.supertrend.values[i]!,
-                    color: indicators.supertrend.directions[i] === 1 ? "#10b981" : "#ef4444",
+                    color: indicators.supertrend.directions[i] === 1 ? "#089981" : "#f23645",
                   }
                 : null
             )
@@ -612,7 +916,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
               ? {
                   time: c.time,
                   value: indicators.macd.histogram[i]!,
-                  color: indicators.macd.histogram[i]! >= 0 ? "rgba(16,185,129,0.65)" : "rgba(239,68,68,0.65)",
+                  color: indicators.macd.histogram[i]! >= 0 ? "rgba(8,153,129,0.6)" : "rgba(242,54,69,0.6)",
                 }
               : null
           )
@@ -620,21 +924,18 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
       );
     }
 
-    // Price lines: Pivot levels + Active Paper Trade Entry / SL / TP lines
     for (const pl of priceLinesRef.current) {
-      try {
-        mainS.removePriceLine(pl);
-      } catch {}
+      try { mainS.removePriceLine(pl); } catch {}
     }
     priceLinesRef.current = [];
 
     if (showPivots && indicators.pivots) {
       const p = indicators.pivots;
       const specs = [
-        { price: p.r2, color: "rgba(239,68,68,0.7)", title: "R2" },
-        { price: p.r1, color: "rgba(249,115,22,0.75)", title: "R1" },
+        { price: p.r2, color: "rgba(242,54,69,0.7)", title: "R2" },
+        { price: p.r1, color: "rgba(255,109,0,0.75)", title: "R1" },
         { price: p.pp, color: "rgba(148,163,184,0.8)", title: "PP" },
-        { price: p.s1, color: "rgba(16,185,129,0.75)", title: "S1" },
+        { price: p.s1, color: "rgba(8,153,129,0.75)", title: "S1" },
         { price: p.s2, color: "rgba(6,182,212,0.7)", title: "S2" },
       ];
       for (const sp of specs) {
@@ -651,30 +952,30 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
       }
     }
 
-    // Horizontal line drawings (full-width price lines)
-    for (const d of drawings) {
-      if (d.tool === "hline") {
-        priceLinesRef.current.push(
-          mainS.createPriceLine({
-            price: d.p1.price,
-            color: d.color,
-            lineWidth: 2,
-            lineStyle: LineStyle.Solid,
-            axisLabelVisible: true,
-            title: "S/R",
-          })
-        );
+    if (!hideDrawings) {
+      for (const d of drawings) {
+        if (d.tool === "hline") {
+          priceLinesRef.current.push(
+            mainS.createPriceLine({
+              price: d.p1.price,
+              color: d.color,
+              lineWidth: 2,
+              lineStyle: LineStyle.Solid,
+              axisLabelVisible: true,
+              title: "S/R",
+            })
+          );
+        }
       }
     }
 
-    // Open paper trades Entry / SL / TP lines on chart
     const symTrades = trades.filter((t) => t.symbol === symbol);
     const openTrade = symTrades.find((t) => t.status === "OPEN");
     if (openTrade) {
       priceLinesRef.current.push(
         mainS.createPriceLine({
           price: openTrade.entryPrice,
-          color: openTrade.side === "LONG" ? "#4f46e5" : "#f59e0b",
+          color: openTrade.side === "LONG" ? "#2962ff" : "#f59e0b",
           lineWidth: 2,
           lineStyle: LineStyle.Solid,
           axisLabelVisible: true,
@@ -685,7 +986,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         priceLinesRef.current.push(
           mainS.createPriceLine({
             price: openTrade.sl,
-            color: "#ef4444",
+            color: "#f23645",
             lineWidth: 2,
             lineStyle: LineStyle.Dashed,
             axisLabelVisible: true,
@@ -697,17 +998,16 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         priceLinesRef.current.push(
           mainS.createPriceLine({
             price: openTrade.tp,
-            color: "#10b981",
+            color: "#089981",
             lineWidth: 2,
             lineStyle: LineStyle.Dashed,
             axisLabelVisible: true,
-            title: "TARGET",
+            title: "TP",
           })
         );
       }
     }
 
-    // Trade Buy/Sell markers on visible bars
     if (markersApiRef.current) {
       const visibleTimes = new Set(visibleCandles.map((c) => c.time));
       const mList: any[] = [];
@@ -716,7 +1016,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
           mList.push({
             time: tr.entryTime,
             position: tr.side === "LONG" ? "belowBar" : "aboveBar",
-            color: tr.side === "LONG" ? "#10b981" : "#ef4444",
+            color: tr.side === "LONG" ? "#089981" : "#f23645",
             shape: tr.side === "LONG" ? "arrowUp" : "arrowDown",
             text: `${tr.side} ${tr.qty}`,
           });
@@ -725,7 +1025,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
           mList.push({
             time: tr.exitTime,
             position: tr.side === "LONG" ? "aboveBar" : "belowBar",
-            color: (tr.pnl || 0) >= 0 ? "#22c55e" : "#f43f5e",
+            color: (tr.pnl || 0) >= 0 ? "#089981" : "#f23645",
             shape: "circle",
             text: `${tr.exitReason || "EXIT"}`,
           });
@@ -738,7 +1038,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
       markersApiRef.current.setMarkers(mList);
     }
 
-    setOverlayTick((t) => t + 1);
+    notifyOverlaySync();
   }, [
     displayCandles,
     visibleCandles,
@@ -754,11 +1054,13 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     showSupertrend,
     showPivots,
     drawings,
+    hideDrawings,
     trades,
     symbol,
+    notifyOverlaySync,
   ]);
 
-  // Auto-evaluate Stop-Loss / Target hits when stepping forward in Bar Replay!
+  // Evaluate Stop-Loss / Target hits during Replay
   const evaluateCandleOnOpenTrades = useCallback(
     (bar: OhlcvCandle) => {
       setTrades((prev) => {
@@ -777,7 +1079,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
               hitReason = "SL Hit";
             } else if (tr.tp && bar.high >= tr.tp) {
               hitPrice = tr.tp;
-              hitReason = "Target Hit";
+              hitReason = "TP Hit";
             }
           } else {
             if (tr.sl && bar.high >= tr.sl) {
@@ -785,7 +1087,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
               hitReason = "SL Hit";
             } else if (tr.tp && bar.low <= tr.tp) {
               hitPrice = tr.tp;
-              hitReason = "Target Hit";
+              hitReason = "TP Hit";
             }
           }
           if (hitPrice === null) return tr;
@@ -838,14 +1140,12 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     setReplayIdx((prev) => Math.max(replayStartIdx, prev - 1));
   }, [replayStartIdx]);
 
-  // Replay Playback Timer
   useEffect(() => {
     if (!replayActive || !isPlaying) return;
     const id = setInterval(stepForward, speedMs);
     return () => clearInterval(id);
   }, [replayActive, isPlaying, speedMs, stepForward]);
 
-  // Keyboard shortcuts during Replay (Space = Play/Pause, ArrowRight = +1 bar, ArrowLeft = -1 bar)
   useEffect(() => {
     if (!replayActive) return;
     const onKey = (e: KeyboardEvent) => {
@@ -859,7 +1159,6 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         setIsPlaying(false);
         stepForward();
       } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
         stepBack();
       }
     };
@@ -867,19 +1166,49 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     return () => window.removeEventListener("keydown", onKey);
   }, [replayActive, stepForward, stepBack]);
 
-  // Paper Trading Actions
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await (rootRef.current || document.documentElement).requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setIsFullscreen((f) => !f);
+    }
+  };
+
+  const applyBottomRange = (r: { label: string; barsBack: number; preferredTf?: string }) => {
+    if (r.preferredTf && r.preferredTf !== interval) {
+      setIntervalKey(r.preferredTf);
+      return;
+    }
+    const ts = chartRef.current?.timeScale();
+    if (!ts || visibleCandles.length === 0) return;
+    if (r.barsBack >= visibleCandles.length) {
+      ts.fitContent();
+    } else {
+      const to = visibleCandles.length - 1 + 4;
+      const from = Math.max(0, visibleCandles.length - r.barsBack);
+      ts.setVisibleLogicalRange({ from, to });
+    }
+  };
+
+  // Paper Trade Orders
   const openPaperTrade = (side: "LONG" | "SHORT") => {
     if (!currentCandle) return;
     const qty = Math.max(1, Math.floor(Number(qtyInput) || 0));
     const entry = currentCandle.close;
     const cost = +(qty * entry).toFixed(2);
     if (cost > paperCash) {
-      setPracticeMsg(`Insufficient virtual balance (${formatINR(paperCash)}) for ${qty} shares (${formatINR(cost)}).`);
+      setTradeDrawerOpen(true);
+      setPracticeMsg(`Insufficient balance (${formatINR(paperCash)}) for ${qty} qty (${formatINR(cost)}).`);
       return;
     }
     const existingOpen = trades.find((t) => t.symbol === symbol && t.status === "OPEN");
     if (existingOpen) {
-      setPracticeMsg(`Close current open ${existingOpen.side} position on ${symbol} before opening another.`);
+      setTradeDrawerOpen(true);
+      setPracticeMsg(`Close active ${existingOpen.side} trade on ${symbol} first.`);
       return;
     }
     const sl = slInput.trim() ? Number(slInput) : undefined;
@@ -899,7 +1228,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
     };
     setPaperCash((c) => +(c - cost).toFixed(2));
     setTrades((prev) => [newTrade, ...prev]);
-    setPracticeMsg(`${side} ${qty} ${symbol} @ ${formatINR(entry)} placed! Now click +1 Bar or Play to test.`);
+    setPracticeMsg(`${side} ${qty} ${symbol} @ ${formatINR(entry)}`);
   };
 
   const closeOpenTrade = (tradeId: string) => {
@@ -912,7 +1241,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
         const pnl = +rawPnl.toFixed(2);
         const margin = t.entryPrice * t.qty;
         setPaperCash((c) => +(c + margin + pnl).toFixed(2));
-        setPracticeMsg(`Closed ${t.side} ${t.symbol} @ ${formatINR(exitPrice)} (${pnl >= 0 ? "+" : ""}${formatINR(pnl)})`);
+        setPracticeMsg(`Closed ${t.side} @ ${formatINR(exitPrice)} (${pnl >= 0 ? "+" : ""}${formatINR(pnl)})`);
         return {
           ...t,
           status: "CLOSED",
@@ -939,82 +1268,9 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   const resetPracticeAccount = () => {
     setPaperCash(100000);
     setTrades([]);
-    setPracticeMsg("Virtual practice account reset to ₹1,00,000.");
+    setPracticeMsg("Virtual balance reset to ₹1,00,000.");
   };
 
-  // Pointer drawing handlers mapped cleanly to chart logical coordinates & prices
-  const coordFromPointer = (clientX: number, clientY: number): DrawPoint | null => {
-    const el = chartContainerRef.current;
-    const chart = chartRef.current;
-    const mainS = mainSeriesRef.current;
-    if (!el || !chart || !mainS) return null;
-    const rect = el.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    const logical = chart.timeScale().coordinateToLogical(x);
-    const price = mainS.coordinateToPrice(y);
-    if (logical === null || price === null) return null;
-    return { logical: Number(logical), price: +Number(price).toFixed(2) };
-  };
-
-  const handleOverlayPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (drawTool === "cursor") return;
-    const pt = coordFromPointer(e.clientX, e.clientY);
-    if (!pt) return;
-
-    if (drawTool === "hline") {
-      setDrawings((prev) => [
-        ...prev,
-        { id: `d-${Date.now()}`, tool: "hline", p1: pt, color: "#f59e0b" },
-      ]);
-      setDrawTool("cursor");
-      return;
-    }
-
-    if (!pendingPoint) {
-      setPendingPoint(pt);
-      setHoverPoint(pt);
-    } else {
-      const col = drawTool === "trendline" ? "#38bdf8" : drawTool === "fib" ? "#a855f7" : "#4f46e5";
-      setDrawings((prev) => [
-        ...prev,
-        { id: `d-${Date.now()}`, tool: drawTool, p1: pendingPoint, p2: pt, color: col },
-      ]);
-      setPendingPoint(null);
-      setHoverPoint(null);
-      setDrawTool("cursor");
-    }
-  };
-
-  const handleOverlayPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (drawTool === "cursor" || !pendingPoint) return;
-    const pt = coordFromPointer(e.clientX, e.clientY);
-    if (pt) setHoverPoint(pt);
-  };
-
-  // Convert logical drawings -> current SVG pixels
-  const renderedDrawings = (() => {
-    const chart = chartRef.current;
-    const mainS = mainSeriesRef.current;
-    const el = chartContainerRef.current;
-    if (!chart || !mainS || !el) return [];
-    const items = pendingPoint && hoverPoint && drawTool !== "cursor" && drawTool !== "hline"
-      ? [...drawings, { id: "preview", tool: drawTool, p1: pendingPoint, p2: hoverPoint, color: "#38bdf8", isPreview: true }]
-      : drawings;
-
-    return items
-      .filter((d) => d.tool !== "hline")
-      .map((d) => {
-        const x1 = chart.timeScale().logicalToCoordinate(d.p1.logical as Logical);
-        const y1 = mainS.priceToCoordinate(d.p1.price);
-        const x2 = d.p2 ? chart.timeScale().logicalToCoordinate(d.p2.logical as Logical) : x1;
-        const y2 = d.p2 ? mainS.priceToCoordinate(d.p2.price) : y1;
-        return { ...d, x1, y1, x2, y2 };
-      })
-      .filter((d) => d.x1 !== null && d.y1 !== null && d.x2 !== null && d.y2 !== null);
-  })();
-
-  // Paper Trade Stats
   const activeOpenTrade = trades.find((t) => t.symbol === symbol && t.status === "OPEN") || null;
   const openUnrealized =
     activeOpenTrade && currentCandle
@@ -1029,38 +1285,275 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
   const wins = closedTrades.filter((t) => (t.pnl || 0) > 0).length;
   const winRate = closedTrades.length > 0 ? Math.round((wins / closedTrades.length) * 100) : 0;
 
+  const readoutChange =
+    activeReadout && activeReadout.open > 0
+      ? +(activeReadout.close - activeReadout.open).toFixed(2)
+      : prevCandle && currentCandle
+      ? +(currentCandle.close - prevCandle.close).toFixed(2)
+      : 0;
+  const readoutPct =
+    activeReadout && activeReadout.open > 0 ? +((readoutChange / activeReadout.open) * 100).toFixed(2) : 0;
+  const isUpReadout = readoutChange >= 0;
+
   return (
     <div
+      ref={rootRef}
       className={
         isFullscreen
-          ? "fixed inset-0 z-50 flex flex-col overflow-y-auto p-3 sm:p-4 space-y-3"
-          : "space-y-4"
+          ? "fixed inset-0 z-50 flex flex-col overflow-hidden select-none"
+          : "flex flex-col h-full w-full overflow-hidden select-none"
       }
-      style={{ background: isFullscreen ? "var(--bg-app)" : undefined }}
+      style={{ background: "var(--bg-surface)", color: "var(--text-primary)" }}
     >
-      {/* 1. TOP TOOLBAR: SYMBOL SEARCH, QUICK SYMBOLS, TIMEFRAMES, CHART STYLE, INDICATORS, REPLAY */}
+      {/* 1. SLEEK TRADINGVIEW SINGLE-ROW TOP TOOLBAR */}
       <div
-        className="rounded-lg border p-3 space-y-2.5"
-        style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+        className="h-11 shrink-0 border-b px-2 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-            <div className="w-48 sm:w-64 shrink-0">
-              <StockSearchInput
-                onSelect={(s) => setSymbol(s.symbol)}
-                placeholder={pick4(lang, "Search symbol (TCS, VEDL)...", "Symbol search karein...", "कंपनी खोजें...", "કંપની શોધો...")}
+        <div className="flex items-center gap-1 shrink-0">
+          {/* App Nav Drawer Toggle */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("stockintel:open-nav"))}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer"
+            title="Open Navigation Menu"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+
+          {/* Symbol Selector Button */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { setSymbolSearchOpen((o) => !o); setShowIndMenu(false); setShowStyleMenu(false); }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold hover:opacity-85 cursor-pointer"
+              style={{ background: "var(--bg-elevated)" }}
+            >
+              <Search className="w-3.5 h-3.5" style={{ color: "var(--text-muted)" }} />
+              <span>{symbol}</span>
+            </button>
+          </div>
+
+          <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
+
+          {/* Timeframes */}
+          <div className="flex items-center">
+            {TIMEFRAMES.map((tf) => (
+              <button
+                key={tf.id}
+                type="button"
+                onClick={() => setIntervalKey(tf.id)}
+                className="px-2 py-1 rounded text-xs font-semibold cursor-pointer transition"
+                style={
+                  interval === tf.id
+                    ? { color: "#2962ff", background: "rgba(41,98,255,0.1)" }
+                    : { color: "var(--text-secondary)" }
+                }
+              >
+                {tf.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
+
+          {/* Chart Style */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => { setShowStyleMenu((o) => !o); setShowIndMenu(false); setSymbolSearchOpen(false); }}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium hover:opacity-85 cursor-pointer"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <CandlestickChart className="w-4 h-4" />
+              <ChevronDown className="w-3 h-3" />
+            </button>
+          </div>
+
+          {/* Indicators */}
+          <button
+            type="button"
+            onClick={() => { setShowIndMenu((o) => !o); setShowStyleMenu(false); setSymbolSearchOpen(false); }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
+            style={{ color: "var(--text-primary)" }}
+          >
+            <Activity className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Indicators</span>
+            <ChevronDown className="w-3 h-3" />
+          </button>
+
+          <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
+
+          {/* Replay Triggers */}
+          {!replayActive ? (
+            <button
+              type="button"
+              disabled={allCandles.length < 15}
+              onClick={() => {
+                setSelectingCut((s) => !s);
+                setDrawTool("cursor");
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition whitespace-nowrap disabled:opacity-40"
+              style={
+                selectingCut
+                  ? { background: "#2962ff", color: "#ffffff" }
+                  : { color: "var(--text-primary)" }
+              }
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>{selectingCut ? "Click Candle..." : "Replay"}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setIsPlaying(false);
+                setReplayActive(false);
+                setReplayIdx(allCandles.length - 1);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-rose-600 text-white cursor-pointer whitespace-nowrap"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              <span>Exit Replay</span>
+            </button>
+          )}
+
+          {!replayActive && allCandles.length >= 15 && (
+            <button
+              type="button"
+              onClick={() => {
+                const start = Math.max(20, Math.floor(allCandles.length * 0.65));
+                setReplayStartIdx(start);
+                setReplayIdx(start);
+                setReplayActive(true);
+                setSelectingCut(false);
+                setIsPlaying(false);
+                setTradeDrawerOpen(true);
+              }}
+              className="px-2 py-1 rounded text-xs font-semibold text-indigo-500 hover:opacity-85 cursor-pointer whitespace-nowrap hidden sm:inline-flex items-center gap-1"
+              title="Instant Replay from 65% point"
+            >
+              <Play className="w-3 h-3" />
+              <span>Quick Replay</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setDrawings((d) => d.slice(0, -1))}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer"
+            style={{ color: "var(--text-muted)" }}
+            title="Undo Drawing"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Right Controls */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => chartRef.current?.timeScale().fitContent()}
+            className="px-2 py-1 rounded text-xs font-medium hover:opacity-85 cursor-pointer hidden sm:inline-block"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            Auto Fit
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? "light" : "dark")}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer"
+            style={{ color: "var(--text-secondary)" }}
+            title="Switch Light / Dark Chart"
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTradeDrawerOpen((o) => !o)}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-bold cursor-pointer transition"
+            style={
+              tradeDrawerOpen
+                ? { background: "#2962ff", color: "#ffffff" }
+                : { background: "var(--bg-elevated)", color: "var(--text-primary)", border: "1px solid var(--border-subtle)" }
+            }
+          >
+            <Briefcase className="w-3.5 h-3.5" />
+            <span>Trade</span>
+            {activeOpenTrade && <span className="w-2 h-2 rounded-full bg-emerald-400" />}
+          </button>
+
+          {!symbol.startsWith("^") && !["NIFTY50", "SENSEX", "BANKNIFTY"].includes(symbol) && (
+            <Link
+              href={`/stocks/${symbol}`}
+              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs font-semibold hover:opacity-85"
+              style={{ borderColor: "var(--border-subtle)", color: "var(--accent)" }}
+            >
+              <span>Analysis</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer"
+            style={{ color: "var(--text-secondary)" }}
+            title="Fullscreen"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+
+      {/* FLOATING POPOVER PANELS (Anchored cleanly outside overflow-x-auto toolbar so never clipped!) */}
+      {symbolSearchOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-14 bg-black/40 px-3"
+          onClick={() => setSymbolSearchOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-xl border p-3.5 shadow-2xl space-y-3"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 border-b pb-2" style={{ borderColor: "var(--border-subtle)" }}>
+              <Search className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+              <input
+                autoFocus
+                value={symbolQuery}
+                onChange={(e) => setSymbolQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && symbolQuery.trim()) {
+                    const s = symbolQuery.trim().toUpperCase();
+                    setSymbol(s);
+                    setSymbolName(s);
+                    setSymbolSearchOpen(false);
+                  }
+                }}
+                placeholder="Search any NSE / BSE symbol or Index (VEDL, TCS, NIFTY50)..."
+                className="flex-1 bg-transparent text-sm focus:outline-none"
               />
+              <button type="button" onClick={() => setSymbolSearchOpen(false)} className="p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex flex-wrap gap-1.5">
               {QUICK_SYMBOLS.map((q) => (
                 <button
                   key={q.sym}
                   type="button"
-                  onClick={() => setSymbol(q.sym)}
-                  className="px-2.5 py-1 rounded text-xs font-semibold whitespace-nowrap transition cursor-pointer"
+                  onClick={() => {
+                    setSymbol(q.sym);
+                    setSymbolName(q.label);
+                    setSymbolSearchOpen(false);
+                  }}
+                  className="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
                   style={
                     symbol === q.sym
-                      ? { background: "var(--accent)", color: "#ffffff" }
+                      ? { background: "#2962ff", color: "#fff" }
                       : { background: "var(--bg-elevated)", color: "var(--text-secondary)" }
                   }
                 >
@@ -1068,527 +1561,361 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {!symbol.startsWith("^") && !["NIFTY50", "SENSEX", "BANKNIFTY"].includes(symbol) && (
-              <Link
-                href={`/stocks/${symbol}`}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border text-xs font-semibold hover:opacity-85"
-                style={{ borderColor: "var(--border-strong)", color: "var(--accent)" }}
-              >
-                <span>Fundamentals</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsFullscreen((f) => !f)}
-              className="p-1.5 rounded border transition hover:opacity-85 cursor-pointer"
-              style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
-              title={isFullscreen ? "Exit Fullscreen" : "Fullscreen Chart"}
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Timeframe + Style + Indicators + Bar Replay Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Timeframes */}
-            <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-              {TIMEFRAMES.map((tf) => (
+            <div className="max-h-64 overflow-y-auto divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+              {searchResults.map((s) => (
                 <button
-                  key={tf.id}
+                  key={s.symbol}
                   type="button"
-                  onClick={() => setIntervalKey(tf.id)}
-                  className="px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition"
-                  style={
-                    interval === tf.id
-                      ? { background: "var(--accent)", color: "#ffffff" }
-                      : { color: "var(--text-secondary)" }
-                  }
+                  onClick={() => {
+                    setSymbol(s.symbol);
+                    setSymbolName(s.short_name || s.symbol);
+                    setSymbolSearchOpen(false);
+                  }}
+                  className="w-full py-2 px-2 flex items-center justify-between text-left hover:opacity-80 cursor-pointer text-xs"
                 >
-                  {tf.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Chart Style */}
-            <div className="inline-flex items-center rounded-md border p-0.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-              {[
-                { key: "candles", label: "Candles" },
-                { key: "heikin_ashi", label: "Heikin Ashi" },
-                { key: "bars", label: "OHLC" },
-                { key: "area", label: "Line" },
-              ].map((st) => (
-                <button
-                  key={st.key}
-                  type="button"
-                  onClick={() => setChartStyle(st.key as ChartStyle)}
-                  className="px-2 py-1 rounded text-xs font-medium cursor-pointer transition whitespace-nowrap"
-                  style={
-                    chartStyle === st.key
-                      ? { background: "var(--bg-card)", color: "var(--text-primary)", boxShadow: "0 1px 2px rgba(0,0,0,0.08)" }
-                      : { color: "var(--text-muted)" }
-                  }
-                >
-                  {st.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Indicators Dropdown */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowIndMenu((o) => !o)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold cursor-pointer hover:opacity-90"
-                style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
-              >
-                <Activity className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Indicators ({[showEma9, showEma20, showSma50, showSma200, showBb, showVwap, showSupertrend, showPivots, showRsi, showMacd].filter(Boolean).length})</span>
-              </button>
-              {showIndMenu && (
-                <div
-                  className="absolute left-0 mt-1.5 w-64 rounded-lg border p-3 shadow-xl z-40 space-y-2 text-xs"
-                  style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
-                >
-                  <div className="flex items-center justify-between font-bold pb-1 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-                    <span>Technical Indicators</span>
-                    <button type="button" onClick={() => setShowIndMenu(false)} className="text-indigo-500 cursor-pointer">Done</button>
+                  <div>
+                    <span className="font-bold mr-2">{s.symbol}</span>
+                    <span style={{ color: "var(--text-muted)" }}>{s.company_name}</span>
                   </div>
-                  {[
-                    ["EMA 9 (Fast Scalping)", showEma9, setShowEma9],
-                    ["EMA 20 (Swing Trend)", showEma20, setShowEma20],
-                    ["SMA 50 (Medium Trend)", showSma50, setShowSma50],
-                    ["SMA 200 (Long Trend)", showSma200, setShowSma200],
-                    ["Bollinger Bands (20, 2)", showBb, setShowBb],
-                    ["VWAP (Session Avg Price)", showVwap, setShowVwap],
-                    ["Supertrend (10, 3)", showSupertrend, setShowSupertrend],
-                    ["Pivot Levels (R1/R2/S1/S2)", showPivots, setShowPivots],
-                    ["Volume Bars", showVolume, setShowVolume],
-                    ["RSI (14) Sub-Pane", showRsi, setShowRsi],
-                    ["MACD (12, 26, 9) Sub-Pane", showMacd, setShowMacd],
-                  ].map(([lbl, stateVal, setter]: any) => (
-                    <label key={lbl} className="flex items-center justify-between cursor-pointer py-0.5">
-                      <span>{lbl}</span>
-                      <input type="checkbox" checked={stateVal} onChange={(e) => setter(e.target.checked)} className="accent-indigo-600" />
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Bar Replay Triggers */}
-          <div className="flex flex-wrap items-center gap-2">
-            {!replayActive ? (
-              <>
-                <button
-                  type="button"
-                  disabled={allCandles.length < 15}
-                  onClick={() => {
-                    setSelectingCut((s) => !s);
-                    setDrawTool("cursor");
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold border cursor-pointer transition disabled:opacity-40"
-                  style={
-                    selectingCut
-                      ? { background: "#2563eb", borderColor: "#2563eb", color: "#ffffff" }
-                      : { background: "var(--bg-elevated)", borderColor: "var(--border-strong)", color: "var(--text-primary)" }
-                  }
-                >
-                  <Scissors className="w-3.5 h-3.5" />
-                  <span>{selectingCut ? "Click Any Candle To Cut..." : "Replay: Pick Candle"}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={allCandles.length < 15}
-                  onClick={() => {
-                    const start = Math.max(20, Math.floor(allCandles.length * 0.65));
-                    setReplayStartIdx(start);
-                    setReplayIdx(start);
-                    setReplayActive(true);
-                    setSelectingCut(false);
-                    setIsPlaying(false);
-                    setPracticeMsg(`Replay mode ON from ${allCandles[start]?.date} — trade & step candle-by-candle!`);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition hover:opacity-90 disabled:opacity-40"
-                  style={{ background: "var(--accent)", color: "#ffffff" }}
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  <span>Start Bar Replay</span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsPlaying(false);
-                  setReplayActive(false);
-                  setReplayIdx(allCandles.length - 1);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-rose-600 text-white cursor-pointer hover:opacity-90"
-              >
-                <SkipForward className="w-3.5 h-3.5" />
-                <span>Exit Replay (Go Live)</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => chartRef.current?.timeScale().fitContent()}
-              className="px-2.5 py-1.5 rounded-md border text-xs font-medium cursor-pointer"
-              style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
-            >
-              Fit Chart
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. BAR REPLAY PLAYBACK CONTROL BAR (When Replay Active) */}
-      {replayActive && allCandles.length > 0 && (
-        <div
-          className="rounded-lg border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3"
-          style={{ background: "var(--bg-card)", borderColor: "#4f46e5" }}
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-500 text-xs font-bold uppercase tracking-wide mr-1">
-              REPLAY ON
-            </span>
-            <button
-              type="button"
-              onClick={() => { setIsPlaying(false); setReplayIdx(replayStartIdx); }}
-              className="p-1.5 rounded border hover:opacity-80 cursor-pointer"
-              style={{ borderColor: "var(--border-subtle)" }}
-              title="Reset to Replay Start"
-            >
-              <SkipBack className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={stepBack}
-              className="p-1.5 rounded border hover:opacity-80 cursor-pointer"
-              style={{ borderColor: "var(--border-subtle)" }}
-              title="Previous Candle (Left Arrow)"
-            >
-              <StepBack className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsPlaying((p) => !p)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold text-white cursor-pointer"
-              style={{ background: isPlaying ? "#f59e0b" : "#10b981" }}
-            >
-              {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isPlaying ? "Pause" : "Play"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setIsPlaying(false); stepForward(); }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border text-xs font-semibold hover:opacity-85 cursor-pointer"
-              style={{ borderColor: "var(--border-strong)", background: "var(--bg-elevated)" }}
-              title="Next Candle (Right Arrow)"
-            >
-              <StepForward className="w-3.5 h-3.5" />
-              <span>+1 Bar</span>
-            </button>
-
-            <div className="inline-flex items-center rounded border p-0.5 ml-1" style={{ borderColor: "var(--border-subtle)" }}>
-              {REPLAY_SPEEDS.map((sp) => (
-                <button
-                  key={sp.label}
-                  type="button"
-                  onClick={() => setSpeedMs(sp.ms)}
-                  className="px-2 py-0.5 rounded text-[11px] font-semibold cursor-pointer"
-                  style={speedMs === sp.ms ? { background: "var(--accent)", color: "#fff" } : { color: "var(--text-muted)" }}
-                >
-                  {sp.label}
+                  <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>{s.exchange}</span>
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="flex items-center gap-3 flex-1 min-w-[220px] max-w-md">
-            <input
-              type="range"
-              min={10}
-              max={allCandles.length - 1}
-              value={replayIdx}
-              onChange={(e) => {
-                setIsPlaying(false);
-                const val = Number(e.target.value);
-                setReplayIdx(val);
-              }}
-              className="w-full accent-indigo-600 cursor-pointer"
-            />
-            <span className="text-xs font-mono-num whitespace-nowrap" style={{ color: "var(--text-secondary)" }}>
-              Bar {replayIdx + 1}/{allCandles.length} ({currentCandle?.date})
-            </span>
           </div>
         </div>
       )}
 
-      {/* 3. MAIN WORKSPACE: DRAWING PALETTE + TRADINGVIEW CANVAS + LIVE OHLCV TELEMETRY */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Left+Center Chart Canvas (9 cols on xl) */}
+      {showStyleMenu && (
         <div
-          className="xl:col-span-9 rounded-lg border overflow-hidden flex flex-col"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
+          className="fixed top-12 left-44 z-50 w-44 rounded-lg border p-1.5 shadow-xl text-xs space-y-0.5"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
         >
-          {/* OHLCV + Technical Signal Readout Header */}
-          <div className="px-3.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num" style={{ borderColor: "var(--border-subtle)" }}>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-bold text-sm font-sans">{symbol} · {interval.toUpperCase()}</span>
-              {activeReadout && (
-                <>
-                  <span style={{ color: "var(--text-muted)" }}>{activeReadout.date}</span>
-                  <span>O <strong className={activeReadout.close >= activeReadout.open ? "text-emerald-500" : "text-rose-500"}>{activeReadout.open}</strong></span>
-                  <span>H <strong className="text-emerald-500">{activeReadout.high}</strong></span>
-                  <span>L <strong className="text-rose-500">{activeReadout.low}</strong></span>
-                  <span>C <strong className={activeReadout.close >= activeReadout.open ? "text-emerald-500" : "text-rose-500"}>{activeReadout.close}</strong></span>
-                  {activeReadout.volume > 0 && (
-                    <span style={{ color: "var(--text-muted)" }}>Vol {(activeReadout.volume / 1000).toFixed(0)}K</span>
-                  )}
-                </>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 font-sans text-[11px]">
-              {latestRsi !== null && (
-                <span className={`px-2 py-0.5 rounded font-semibold ${latestRsi >= 70 ? "bg-rose-500/15 text-rose-500" : latestRsi <= 30 ? "bg-emerald-500/15 text-emerald-500" : "bg-indigo-500/10 text-indigo-500"}`}>
-                  RSI: {latestRsi}
-                </span>
-              )}
-              {latestMacd !== null && latestMacdSig !== null && (
-                <span className={`px-2 py-0.5 rounded font-semibold ${latestMacd >= latestMacdSig ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"}`}>
-                  MACD: {latestMacd >= latestMacdSig ? "Bullish" : "Bearish"}
-                </span>
-              )}
-              {visibleCandles.length > 10 && (
-                <span className={`px-2 py-0.5 rounded font-semibold ${latestStDir === 1 ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"}`}>
-                  Supertrend: {latestStDir === 1 ? "BUY" : "SELL"}
-                </span>
-              )}
-              <span className={`px-2 py-0.5 rounded font-semibold ${indicators.pattern.bias === "bullish" ? "bg-emerald-500/15 text-emerald-500" : indicators.pattern.bias === "bearish" ? "bg-rose-500/15 text-rose-500" : "bg-slate-500/15 text-slate-400"}`}>
-                {indicators.pattern.name}
-              </span>
-              {dataSource && <span style={{ color: "var(--text-muted)" }}>{dataSource}</span>}
-            </div>
-          </div>
-
-          {/* Drawing Tools Row + Chart Area */}
-          <div className="flex flex-1 min-h-[460px] sm:min-h-[540px]">
-            {/* Left Vertical Drawing Bar (Desktop) / Compact Toolbar */}
-            <div
-              className="w-11 shrink-0 border-r py-2 flex flex-col items-center gap-1.5"
-              style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
+          {[
+            { key: "candles", label: "Candles" },
+            { key: "heikin_ashi", label: "Heikin Ashi" },
+            { key: "bars", label: "Hollow / OHLC Bars" },
+            { key: "area", label: "Area Line" },
+          ].map((st) => (
+            <button
+              key={st.key}
+              type="button"
+              onClick={() => { setChartStyle(st.key as ChartStyle); setShowStyleMenu(false); }}
+              className="w-full text-left px-2.5 py-1.5 rounded cursor-pointer font-medium"
+              style={chartStyle === st.key ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" } : undefined}
             >
-              {[
-                { id: "cursor", icon: MousePointer, title: "Crosshair / Pan / Zoom" },
-                { id: "trendline", icon: Slash, title: "Trendline (2 clicks)" },
-                { id: "hline", icon: Minus, title: "Horizontal Support/Resistance Line (1 click)" },
-                { id: "fib", icon: BarChart2, title: "Fibonacci Retracement (2 clicks)" },
-                { id: "rect", icon: Square, title: "Demand/Supply Zone Box (2 clicks)" },
-              ].map((t) => {
-                const Icon = t.icon;
-                const active = drawTool === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    title={t.title}
-                    onClick={() => {
-                      setDrawTool(t.id as DrawTool);
-                      setPendingPoint(null);
-                      setSelectingCut(false);
-                    }}
-                    className="w-8 h-8 rounded flex items-center justify-center cursor-pointer transition"
-                    style={
-                      active
-                        ? { background: "var(--accent)", color: "#ffffff" }
-                        : { color: "var(--text-secondary)" }
-                    }
-                  >
-                    <Icon className="w-4 h-4" />
-                  </button>
-                );
-              })}
+              {st.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-              <div className="w-6 border-t my-1" style={{ borderColor: "var(--border-subtle)" }} />
-
-              <button
-                type="button"
-                title="Undo Last Drawing"
-                onClick={() => setDrawings((d) => d.slice(0, -1))}
-                className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:opacity-80"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                <Undo2 className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                title="Clear All Drawings"
-                onClick={() => { setDrawings([]); setPendingPoint(null); }}
-                className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:text-rose-500"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                <Eraser className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Chart + Interactive SVG Overlay Container */}
-            <div ref={chartWrapRef} className="relative flex-1 min-w-0">
-              {loading && (
-                <div className="absolute inset-0 z-20 flex items-center justify-center text-sm" style={{ background: "rgba(15,23,42,0.35)", color: "#fff" }}>
-                  Loading {symbol} {interval.toUpperCase()} OHLCV candles...
-                </div>
-              )}
-              {loadError && !loading && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center text-sm text-rose-500">
-                  <CandlestickChart className="w-8 h-8 mb-2 opacity-70" />
-                  <span>{loadError}</span>
-                </div>
-              )}
-              {selectingCut && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-blue-600 text-white text-xs font-semibold shadow-lg pointer-events-none">
-                  Click any candle on the chart to start Bar Replay from there
-                </div>
-              )}
-              {drawTool !== "cursor" && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-semibold shadow-lg pointer-events-none">
-                  {drawTool === "hline"
-                    ? "Click at desired price level for Support/Resistance line"
-                    : pendingPoint
-                    ? "Click second point to finish drawing"
-                    : `Click first point to place ${drawTool.toUpperCase()}`}
-                </div>
-              )}
-
-              <div
-                ref={chartContainerRef}
-                className="w-full h-full min-h-[460px] sm:min-h-[540px]"
-              />
-
-              {/* Coordinate-Synced SVG Overlay for Trendlines, Rectangles & Fibonacci Retracements */}
-              <svg
-                onPointerDown={handleOverlayPointerDown}
-                onPointerMove={handleOverlayPointerMove}
-                className={`absolute inset-0 w-full h-full z-10 ${drawTool === "cursor" ? "pointer-events-none" : "pointer-events-auto cursor-crosshair"}`}
-              >
-                {renderedDrawings.map((d: any) => {
-                  if (d.tool === "trendline") {
-                    return (
-                      <g key={d.id}>
-                        <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={d.color} strokeWidth={2} strokeDasharray={d.isPreview ? "4 3" : undefined} />
-                        <circle cx={d.x1} cy={d.y1} r={3.5} fill={d.color} />
-                        <circle cx={d.x2} cy={d.y2} r={3.5} fill={d.color} />
-                      </g>
-                    );
-                  }
-                  if (d.tool === "rect") {
-                    const rx = Math.min(d.x1, d.x2);
-                    const ry = Math.min(d.y1, d.y2);
-                    const rw = Math.max(4, Math.abs(d.x2 - d.x1));
-                    const rh = Math.max(4, Math.abs(d.y2 - d.y1));
-                    return (
-                      <rect
-                        key={d.id}
-                        x={rx}
-                        y={ry}
-                        width={rw}
-                        height={rh}
-                        fill="rgba(79,70,229,0.14)"
-                        stroke="#4f46e5"
-                        strokeWidth={1.5}
-                      />
-                    );
-                  }
-                  if (d.tool === "fib") {
-                    const leftX = Math.min(d.x1, d.x2);
-                    const rightX = Math.max(d.x1, d.x2);
-                    const dy = d.y2 - d.y1;
-                    const dp = d.p2.price - d.p1.price;
-                    return (
-                      <g key={d.id}>
-                        {FIB_LEVELS.map((lvl) => {
-                          const ly = d.y1 + dy * lvl;
-                          const lp = (d.p1.price + dp * lvl).toFixed(1);
-                          return (
-                            <g key={lvl}>
-                              <line
-                                x1={leftX}
-                                y1={ly}
-                                x2={Math.max(rightX, leftX + 120)}
-                                y2={ly}
-                                stroke={lvl === 0.5 || lvl === 0.618 ? "#f59e0b" : "#a855f7"}
-                                strokeWidth={lvl === 0.618 ? 1.8 : 1}
-                                strokeDasharray={lvl === 0 || lvl === 1 ? undefined : "3 3"}
-                              />
-                              <text
-                                x={leftX + 4}
-                                y={ly - 3}
-                                fontSize="10"
-                                fill={lvl === 0.5 || lvl === 0.618 ? "#f59e0b" : "#a855f7"}
-                                fontWeight="600"
-                              >
-                                {(lvl * 100).toFixed(1)}% (₹{lp})
-                              </text>
-                            </g>
-                          );
-                        })}
-                      </g>
-                    );
-                  }
-                  return null;
-                })}
-              </svg>
-            </div>
+      {showIndMenu && (
+        <div
+          className="fixed top-12 left-48 z-50 w-64 rounded-lg border p-3 shadow-xl space-y-2 text-xs"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+        >
+          <div className="flex items-center justify-between font-bold pb-1 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+            <span>Technical Indicators</span>
+            <button type="button" onClick={() => setShowIndMenu(false)} className="text-indigo-500 cursor-pointer">Done</button>
           </div>
+          {[
+            ["EMA 9 (Fast Scalping)", showEma9, setShowEma9],
+            ["EMA 20 (Swing Trend)", showEma20, setShowEma20],
+            ["SMA 50 (Medium Trend)", showSma50, setShowSma50],
+            ["SMA 200 (Long Trend)", showSma200, setShowSma200],
+            ["Bollinger Bands (20, 2)", showBb, setShowBb],
+            ["VWAP (Session Avg Price)", showVwap, setShowVwap],
+            ["Supertrend (10, 3)", showSupertrend, setShowSupertrend],
+            ["Pivot Levels (R1/R2/S1/S2)", showPivots, setShowPivots],
+            ["Volume Bars", showVolume, setShowVolume],
+            ["RSI (14) Sub-Pane", showRsi, setShowRsi],
+            ["MACD (12, 26, 9) Sub-Pane", showMacd, setShowMacd],
+          ].map(([lbl, stateVal, setter]: any) => (
+            <label key={lbl} className="flex items-center justify-between cursor-pointer py-0.5">
+              <span>{lbl}</span>
+              <input type="checkbox" checked={stateVal} onChange={(e) => setter(e.target.checked)} className="accent-blue-600" />
+            </label>
+          ))}
+        </div>
+      )}
+
+      {/* 2. MAIN WORKSPACE ROW: LEFT DRAWING RAIL + FULL-BLEED CANVAS + OPTIONAL TRADE DRAWER */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* Slim Left Drawing Rail */}
+        <div
+          className="w-11 shrink-0 border-r py-2 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar"
+          style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
+        >
+          {[
+            { id: "cursor", icon: MousePointer, title: "Crosshair / Pan" },
+            { id: "trendline", icon: Slash, title: "Trend Line (2 clicks)" },
+            { id: "hline", icon: Minus, title: "Horizontal Support/Resistance (1 click)" },
+            { id: "fib", icon: BarChart2, title: "Fib Retracement (2 clicks)" },
+            { id: "rect", icon: Square, title: "Zone Box (2 clicks)" },
+            { id: "measure", icon: Ruler, title: "Measure Price & % Move (2 clicks)" },
+          ].map((t) => {
+            const Icon = t.icon;
+            const active = drawTool === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                title={t.title}
+                onClick={() => { setDrawTool(t.id as DrawTool); setSelectingCut(false); }}
+                className="w-8 h-8 rounded flex items-center justify-center cursor-pointer transition"
+                style={active ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" } : { color: "var(--text-secondary)" }}
+              >
+                <Icon className="w-4 h-4" />
+              </button>
+            );
+          })}
+
+          <div className="w-6 border-t my-1" style={{ borderColor: "var(--border-subtle)" }} />
+
+          <button
+            type="button"
+            title={hideDrawings ? "Show Drawings" : "Hide Drawings"}
+            onClick={() => setHideDrawings((h) => !h)}
+            className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:opacity-80"
+            style={{ color: hideDrawings ? "#2962ff" : "var(--text-secondary)" }}
+          >
+            {hideDrawings ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            title="Undo Drawing"
+            onClick={() => setDrawings((d) => d.slice(0, -1))}
+            className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:opacity-80"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <Undo2 className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            title="Clear All Drawings"
+            onClick={() => setDrawings([])}
+            className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:text-rose-500"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            <Eraser className="w-4 h-4" />
+          </button>
         </div>
 
-        {/* 4. RIGHT SIDEBAR: PRACTICAL PAPER TRADING SIMULATOR + TECHNICAL SIGNAL SUMMARY (3 cols on xl) */}
-        <div className="xl:col-span-3 space-y-4">
-          <div
-            className="rounded-lg border p-4 space-y-3"
-            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <Crosshair className="w-4 h-4 text-indigo-500" />
-                <h2 className="text-sm font-bold">
-                  {pick4(lang, "Replay Paper Trading", "Paper Trading Practice", "पेपर ट्रेडिंग अभ्यास", "પેપર ટ્રેડિંગ પ્રેક્ટિસ")}
-                </h2>
+        {/* Full-Bleed Chart Stage */}
+        <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+          {/* TradingView Floating Top-Left OHLC + BUY/SELL + Indicators Legend */}
+          <div className="absolute top-2.5 left-3 z-20 pointer-events-none space-y-1.5 max-w-[85%]">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="font-bold text-sm">{symbolName}</span>
+              <span style={{ color: "var(--text-muted)" }}>· {interval.toUpperCase()} · NSE/BSE</span>
+              <span className={`w-2 h-2 rounded-full ${loading ? "bg-amber-400 animate-pulse" : "bg-emerald-500"}`} />
+              {activeReadout && (
+                <div className="flex flex-wrap items-center gap-2 font-mono-num text-xs">
+                  <span>O<strong className={isUpReadout ? "text-emerald-600 ml-0.5" : "text-rose-500 ml-0.5"}>{activeReadout.open}</strong></span>
+                  <span>H<strong className={isUpReadout ? "text-emerald-600 ml-0.5" : "text-rose-500 ml-0.5"}>{activeReadout.high}</strong></span>
+                  <span>L<strong className={isUpReadout ? "text-emerald-600 ml-0.5" : "text-rose-500 ml-0.5"}>{activeReadout.low}</strong></span>
+                  <span>C<strong className={isUpReadout ? "text-emerald-600 ml-0.5" : "text-rose-500 ml-0.5"}>{activeReadout.close}</strong></span>
+                  <span className={`font-semibold ${isUpReadout ? "text-emerald-600" : "text-rose-500"}`}>
+                    {readoutChange >= 0 ? "+" : ""}{readoutChange} ({readoutPct >= 0 ? "+" : ""}{readoutPct}%)
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Instant TradingView SELL / BUY Pills */}
+            {currentCandle && (
+              <div className="flex items-center gap-1.5 pointer-events-auto">
+                <button
+                  type="button"
+                  onClick={() => openPaperTrade("SHORT")}
+                  className="px-2 py-0.5 rounded border text-[11px] font-mono-num font-bold transition hover:opacity-85 cursor-pointer"
+                  style={{ borderColor: "#f23645", color: "#f23645", background: isDark ? "rgba(242,54,69,0.12)" : "rgba(255,255,255,0.92)" }}
+                  title="Instant Paper SELL (Short)"
+                >
+                  {currentCandle.close.toFixed(2)} SELL
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPaperTrade("LONG")}
+                  className="px-2 py-0.5 rounded border text-[11px] font-mono-num font-bold transition hover:opacity-85 cursor-pointer"
+                  style={{ borderColor: "#2962ff", color: "#2962ff", background: isDark ? "rgba(41,98,255,0.12)" : "rgba(255,255,255,0.92)" }}
+                  title="Instant Paper BUY (Long)"
+                >
+                  {currentCandle.close.toFixed(2)} BUY
+                </button>
+                {activeReadout && activeReadout.volume > 0 && (
+                  <span className="text-[11px] font-mono-num ml-1" style={{ color: "var(--text-muted)" }}>
+                    Vol {(activeReadout.volume / 1e6).toFixed(2)}M
+                  </span>
+                )}
               </div>
+            )}
+
+            {/* Active Indicator Badges */}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono-num">
+              {showEma20 && latestEma20 !== null && <span className="text-amber-500">EMA20 {latestEma20}</span>}
+              {showSma50 && latestSma50 !== null && <span className="text-blue-500">SMA50 {latestSma50}</span>}
+              {latestRsi !== null && (
+                <span className={latestRsi >= 70 ? "text-rose-500" : latestRsi <= 30 ? "text-emerald-500" : "text-purple-500"}>
+                  RSI14 {latestRsi}
+                </span>
+              )}
+              {showSupertrend && visibleCandles.length > 10 && (
+                <span className={latestStDir === 1 ? "text-emerald-500 font-semibold" : "text-rose-500 font-semibold"}>
+                  ST {latestStDir === 1 ? "BUY" : "SELL"}
+                </span>
+              )}
+              <span style={{ color: "var(--text-muted)" }}>{indicators.pattern.name}</span>
+            </div>
+          </div>
+
+          {loading && (
+            <div className="absolute inset-0 z-20 flex items-center justify-center text-sm bg-black/25 text-white pointer-events-none">
+              Loading {symbol} ({interval.toUpperCase()}) candles...
+            </div>
+          )}
+          {loadError && !loading && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center text-sm text-rose-500">
+              <CandlestickChart className="w-8 h-8 mb-2 opacity-70" />
+              <span>{loadError}</span>
+            </div>
+          )}
+          {selectingCut && (
+            <div className="absolute top-3 right-3 z-20 px-3 py-1 rounded-full bg-blue-600 text-white text-xs font-semibold shadow pointer-events-none">
+              Click any candle on the chart to cut &amp; start Replay
+            </div>
+          )}
+
+          {/* Chart Canvas */}
+          <div ref={chartContainerRef} className="w-full h-full" />
+
+          {/* Zero-Jank Synchronized SVG Drawing Overlay */}
+          <DrawingOverlay
+            chartRef={chartRef}
+            mainSeriesRef={mainSeriesRef}
+            chartContainerRef={chartContainerRef}
+            drawTool={drawTool}
+            drawings={drawings}
+            hideDrawings={hideDrawings}
+            onAddDrawing={(d) => setDrawings((prev) => [...prev, d])}
+            onFinishTool={() => setDrawTool("cursor")}
+            subscribeSync={subscribeSync}
+          />
+
+          {/* Floating Replay Control Dock (never resizes or shakes the chart!) */}
+          {replayActive && allCandles.length > 0 && (
+            <div
+              className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 rounded-full border px-3 py-1.5 shadow-xl flex flex-wrap items-center gap-2 max-w-[95%]"
+              style={{
+                background: isDark ? "rgba(19,23,34,0.95)" : "rgba(255,255,255,0.96)",
+                borderColor: "#2962ff",
+              }}
+            >
+              <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider px-1">Replay</span>
+              <button type="button" onClick={() => { setIsPlaying(false); setReplayIdx(replayStartIdx); }} className="p-1 hover:opacity-75 cursor-pointer" title="Reset Start">
+                <SkipBack className="w-3.5 h-3.5" />
+              </button>
+              <button type="button" onClick={stepBack} className="p-1 hover:opacity-75 cursor-pointer" title="Step Back">
+                <StepBack className="w-3.5 h-3.5" />
+              </button>
               <button
                 type="button"
-                onClick={resetPracticeAccount}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold hover:text-rose-500 cursor-pointer"
-                style={{ color: "var(--text-muted)" }}
-                title="Reset Virtual Capital to ₹1,00,000"
+                onClick={() => setIsPlaying((p) => !p)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-white cursor-pointer"
+                style={{ background: isPlaying ? "#f59e0b" : "#089981" }}
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
+                {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                <span>{isPlaying ? "Pause" : "Play"}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => { setIsPlaying(false); stepForward(); }}
+                className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-xs font-semibold cursor-pointer"
+                style={{ borderColor: "var(--border-strong)" }}
+              >
+                <StepForward className="w-3 h-3" />
+                <span>+1</span>
+              </button>
+
+              <div className="flex items-center gap-0.5">
+                {REPLAY_SPEEDS.map((sp) => (
+                  <button
+                    key={sp.label}
+                    type="button"
+                    onClick={() => setSpeedMs(sp.ms)}
+                    className="px-1.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer"
+                    style={speedMs === sp.ms ? { background: "#2962ff", color: "#fff" } : { color: "var(--text-muted)" }}
+                  >
+                    {sp.label}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                type="range"
+                min={10}
+                max={allCandles.length - 1}
+                value={replayIdx}
+                onChange={(e) => { setIsPlaying(false); setReplayIdx(Number(e.target.value)); }}
+                className="w-24 sm:w-36 accent-blue-600 cursor-pointer"
+              />
+              <span className="text-[11px] font-mono-num whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
+                {replayIdx + 1}/{allCandles.length} · {currentCandle?.date}
+              </span>
+              <button
+                type="button"
+                onClick={() => { setIsPlaying(false); setReplayActive(false); setReplayIdx(allCandles.length - 1); }}
+                className="p-1 text-rose-500 hover:opacity-80 cursor-pointer"
+                title="Exit Replay"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Collapsible Right Paper Trade & Practice Drawer */}
+        {tradeDrawerOpen && (
+          <aside
+            className="w-80 sm:w-96 shrink-0 border-l overflow-y-auto p-3.5 space-y-4"
+            style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+              <div className="flex items-center gap-1.5 font-bold text-sm">
+                <Briefcase className="w-4 h-4 text-blue-600" />
+                <span>Paper Trading &amp; Replay Lab</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetPracticeAccount}
+                  className="text-[11px] font-semibold hover:text-rose-500 cursor-pointer flex items-center gap-1"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset</span>
+                </button>
+                <button type="button" onClick={() => setTradeDrawerOpen(false)} className="p-1 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded p-2 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Virtual Cash</div>
-                <div className="font-bold mt-0.5">{formatINR(paperCash, 0)}</div>
+              <div className="rounded p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Virtual Capital</div>
+                <div className="font-bold mt-0.5 text-sm">{formatINR(paperCash, 0)}</div>
               </div>
-              <div className="rounded p-2 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Realized P&amp;L ({winRate}% Win)</div>
-                <div className={`font-bold mt-0.5 ${totalRealizedPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+              <div className="rounded p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Realized ({winRate}% Win)</div>
+                <div className={`font-bold mt-0.5 text-sm ${totalRealizedPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                   {totalRealizedPnl >= 0 ? "+" : ""}{formatINR(totalRealizedPnl, 0)}
                 </div>
               </div>
             </div>
 
-            {/* Active Open Position */}
             {activeOpenTrade ? (
-              <div className="rounded-md border p-3 space-y-2 text-xs" style={{ borderColor: "#4f46e5", background: "rgba(79,70,229,0.06)" }}>
+              <div className="rounded-md border p-3 space-y-2 text-xs" style={{ borderColor: "#2962ff", background: "rgba(41,98,255,0.06)" }}>
                 <div className="flex items-center justify-between font-bold">
                   <span className={activeOpenTrade.side === "LONG" ? "text-emerald-500" : "text-rose-500"}>
                     OPEN {activeOpenTrade.side} · {activeOpenTrade.qty} {symbol}
@@ -1612,10 +1939,9 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
             ) : (
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span style={{ color: "var(--text-muted)" }}>Execution Price:</span>
+                  <span style={{ color: "var(--text-muted)" }}>Order Price ({symbol}):</span>
                   <strong className="font-mono-num">{currentCandle ? formatINR(currentCandle.close) : "—"}</strong>
                 </div>
-
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span style={{ color: "var(--text-muted)" }}>Quantity</span>
@@ -1644,10 +1970,9 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
                     style={{ borderColor: "var(--border-strong)" }}
                   />
                 </div>
-
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>Stop-Loss (SL)</span>
+                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>Stop-Loss</span>
                     <input
                       type="number"
                       step="0.05"
@@ -1659,7 +1984,7 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
                     />
                   </div>
                   <div>
-                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>Target (TP)</span>
+                    <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>Target</span>
                     <input
                       type="number"
                       step="0.05"
@@ -1671,144 +1996,116 @@ export function TradingViewTerminal({ initialSymbol = "TCS" }: { initialSymbol?:
                     />
                   </div>
                 </div>
-
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => autoFillAtrSlTp("LONG")}
-                    className="flex-1 py-1 rounded border text-[11px] font-medium cursor-pointer hover:opacity-85"
+                    className="flex-1 py-1 rounded border text-[11px] font-medium cursor-pointer"
                     style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
                   >
-                    Auto 1:2 Long SL/TP
+                    Auto 1:2 Long
                   </button>
                   <button
                     type="button"
                     onClick={() => autoFillAtrSlTp("SHORT")}
-                    className="flex-1 py-1 rounded border text-[11px] font-medium cursor-pointer hover:opacity-85"
+                    className="flex-1 py-1 rounded border text-[11px] font-medium cursor-pointer"
                     style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
                   >
-                    Auto 1:2 Short SL/TP
+                    Auto 1:2 Short
                   </button>
                 </div>
-
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     type="button"
                     disabled={!currentCandle}
                     onClick={() => openPaperTrade("LONG")}
-                    className="py-2 rounded text-xs font-bold bg-emerald-600 text-white hover:opacity-90 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
+                    className="py-2 rounded text-xs font-bold text-white hover:opacity-90 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
+                    style={{ background: "#2962ff" }}
                   >
                     <TrendingUp className="w-3.5 h-3.5" />
-                    <span>BUY (Long)</span>
+                    <span>BUY</span>
                   </button>
                   <button
                     type="button"
                     disabled={!currentCandle}
                     onClick={() => openPaperTrade("SHORT")}
-                    className="py-2 rounded text-xs font-bold bg-rose-600 text-white hover:opacity-90 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
+                    className="py-2 rounded text-xs font-bold text-white hover:opacity-90 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
+                    style={{ background: "#f23645" }}
                   >
                     <TrendingDown className="w-3.5 h-3.5" />
-                    <span>SELL (Short)</span>
+                    <span>SELL</span>
                   </button>
                 </div>
               </div>
             )}
 
             {practiceMsg && (
-              <div className="text-[11px] p-2 rounded border leading-snug" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
+              <div className="text-[11px] p-2 rounded border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}>
                 {practiceMsg}
               </div>
             )}
-          </div>
 
-          {/* Live Technical Indicator Meter (No future lookahead) */}
-          <div
-            className="rounded-lg border p-4 space-y-2.5 text-xs"
-            style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
-          >
-            <div className="font-bold uppercase tracking-wider text-[11px]" style={{ color: "var(--accent)" }}>
-              Technical Snapshot ({replayActive ? "At Replay Bar" : "Live"})
+            {/* Technical Readout */}
+            <div className="border-t pt-3 space-y-1.5 text-xs font-mono-num" style={{ borderColor: "var(--border-subtle)" }}>
+              <div className="font-sans font-bold text-[11px] uppercase tracking-wider" style={{ color: "var(--accent)" }}>
+                Technical Summary
+              </div>
+              <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>ATR (14)</span><span>{latestAtr ? `₹${latestAtr}` : "—"}</span></div>
+              <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>RSI (14)</span><span>{latestRsi ?? "—"}</span></div>
+              <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>MACD</span><span>{latestMacd !== null && latestMacdSig !== null ? (latestMacd >= latestMacdSig ? "Bullish" : "Bearish") : "—"}</span></div>
+              <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Pattern</span><span className="font-sans">{indicators.pattern.name}</span></div>
             </div>
-            <div className="space-y-1.5 font-mono-num">
-              <div className="flex justify-between">
-                <span className="font-sans" style={{ color: "var(--text-muted)" }}>EMA 20 / SMA 50</span>
-                <span className="font-semibold">
-                  {latestEma20 ?? "—"} / {latestSma50 ?? "—"}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-sans" style={{ color: "var(--text-muted)" }}>RSI (14)</span>
-                <span className={`font-semibold ${latestRsi !== null && latestRsi >= 70 ? "text-rose-500" : latestRsi !== null && latestRsi <= 30 ? "text-emerald-500" : ""}`}>
-                  {latestRsi ?? "—"} {latestRsi !== null ? (latestRsi >= 70 ? "(Overbought)" : latestRsi <= 30 ? "(Oversold)" : "(Neutral)") : ""}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-sans" style={{ color: "var(--text-muted)" }}>ATR (14 Volatility)</span>
-                <span className="font-semibold">{latestAtr !== null ? `₹${latestAtr}` : "—"}</span>
-              </div>
-              {indicators.pivots && (
-                <div className="flex justify-between">
-                  <span className="font-sans" style={{ color: "var(--text-muted)" }}>Pivot S1 / R1</span>
-                  <span className="font-semibold">
-                    {indicators.pivots.s1} / {indicators.pivots.r1}
-                  </span>
+
+            {/* Recent Practice Trades */}
+            {trades.length > 0 && (
+              <div className="border-t pt-3 space-y-2 text-xs" style={{ borderColor: "var(--border-subtle)" }}>
+                <div className="font-bold">Recent Practice Trades ({trades.length})</div>
+                <div className="space-y-1.5">
+                  {trades.slice(0, 12).map((tr) => (
+                    <div key={tr.id} className="p-2 rounded border flex items-center justify-between gap-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      <div>
+                        <div className="font-bold">
+                          <span className={tr.side === "LONG" ? "text-emerald-500" : "text-rose-500"}>{tr.side}</span> · {tr.symbol} ({tr.qty})
+                        </div>
+                        <div className="text-[11px] font-mono-num" style={{ color: "var(--text-muted)" }}>
+                          {formatINR(tr.entryPrice)} → {tr.exitPrice ? formatINR(tr.exitPrice) : "Open"}
+                        </div>
+                      </div>
+                      <div className={`font-mono-num font-bold ${tr.pnl !== undefined ? ((tr.pnl >= 0) ? "text-emerald-500" : "text-rose-500") : ""}`}>
+                        {tr.pnl !== undefined ? `${tr.pnl >= 0 ? "+" : ""}${formatINR(tr.pnl)}` : "OPEN"}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              )}
-              <div className="flex justify-between">
-                <span className="font-sans" style={{ color: "var(--text-muted)" }}>Candle Pattern</span>
-                <span className="font-sans font-semibold">{indicators.pattern.name}</span>
               </div>
-            </div>
-          </div>
-        </div>
+            )}
+          </aside>
+        )}
       </div>
 
-      {/* 5. PRACTICE TRADE JOURNAL TABLE */}
-      {trades.length > 0 && (
-        <div
-          className="rounded-lg border p-4 space-y-3"
-          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold">Replay Practice Trade Log ({trades.length})</h3>
-            <span className="text-xs" style={{ color: "var(--text-muted)" }}>
-              Tip: Press <kbd className="px-1.5 py-0.5 rounded border text-[10px]">Space</kbd> Play/Pause · <kbd className="px-1.5 py-0.5 rounded border text-[10px]">→</kbd> Next Candle
-            </span>
-          </div>
-          <div className="overflow-x-auto border rounded-md" style={{ borderColor: "var(--border-subtle)" }}>
-            <table className="w-full text-xs font-mono-num border-collapse">
-              <thead>
-                <tr className="border-b text-left" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
-                  <th className="sticky left-0 z-10 py-2 px-3 font-semibold border-r" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>Symbol</th>
-                  <th className="py-2 px-3 font-semibold">Side</th>
-                  <th className="py-2 px-3 text-right font-semibold">Qty</th>
-                  <th className="py-2 px-3 font-semibold">Entry</th>
-                  <th className="py-2 px-3 font-semibold">Exit</th>
-                  <th className="py-2 px-3 text-right font-semibold">P&amp;L</th>
-                  <th className="py-2 px-3 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trades.map((tr) => (
-                  <tr key={tr.id} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
-                    <td className="sticky left-0 z-10 py-2 px-3 font-bold border-r whitespace-nowrap" style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)" }}>
-                      {tr.symbol} ({tr.interval})
-                    </td>
-                    <td className={`py-2 px-3 font-bold ${tr.side === "LONG" ? "text-emerald-500" : "text-rose-500"}`}>{tr.side}</td>
-                    <td className="py-2 px-3 text-right">{tr.qty}</td>
-                    <td className="py-2 px-3 whitespace-nowrap">{formatINR(tr.entryPrice)} · {tr.entryDate}</td>
-                    <td className="py-2 px-3 whitespace-nowrap">{tr.exitPrice ? `${formatINR(tr.exitPrice)} · ${tr.exitDate}` : "—"}</td>
-                    <td className={`py-2 px-3 text-right font-bold whitespace-nowrap ${(tr.pnl ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                      {tr.pnl !== undefined ? `${tr.pnl >= 0 ? "+" : ""}${formatINR(tr.pnl)} (${tr.returnPct}%)` : "Open"}
-                    </td>
-                    <td className="py-2 px-3 whitespace-nowrap">{tr.exitReason || "OPEN"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+      {/* 3. TRADINGVIEW BOTTOM RANGE & LIVE IST CLOCK STRIP */}
+      <div
+        className="h-8 shrink-0 border-t px-3 flex items-center justify-between gap-2 text-xs"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+      >
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {BOTTOM_RANGES.map((r) => (
+            <button
+              key={r.label}
+              type="button"
+              onClick={() => applyBottomRange(r)}
+              className="px-2 py-0.5 rounded font-semibold hover:opacity-80 cursor-pointer whitespace-nowrap"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              {r.label}
+            </button>
+          ))}
         </div>
-      )}
+        <div className="flex items-center gap-3 font-mono-num text-[11px] shrink-0" style={{ color: "var(--text-muted)" }}>
+          {dataSource && <span className="hidden sm:inline">{dataSource}</span>}
+          <span>{clockStr}</span>
+        </div>
+      </div>
     </div>
   );
 }

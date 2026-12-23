@@ -87,6 +87,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const searchRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mainScrollRef = useRef<HTMLElement>(null);
+  const isChartWorkspace = pathname === "/charts";
+
+  useEffect(() => {
+    const onOpenNav = () => setMobileMenuOpen(true);
+    window.addEventListener("stockintel:open-nav", onOpenNav);
+    return () => window.removeEventListener("stockintel:open-nav", onOpenNav);
+  }, []);
 
   useEffect(() => {
     if (mainScrollRef.current) {
@@ -326,7 +333,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     >
       <AuthModal />
 
-      {/* Mobile Header (< md) */}
+      {/* Mobile Header (< md) — hidden in full-screen Chart Workspace where TradingView bar handles nav */}
+      {!isChartWorkspace && (
       <header
         className="flex shrink-0 items-center justify-between border-b px-4 py-2.5 md:hidden"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
@@ -373,9 +381,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
+      )}
 
       {/* Mobile Expandable Quick Search */}
-      {compactSearchOpen && (
+      {!isChartWorkspace && compactSearchOpen && (
         <div
           className="border-b px-4 py-2.5 md:hidden shrink-0"
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
@@ -432,9 +441,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Mobile Slide-Over Drawer */}
+      {/* Slide-Over Navigation Drawer (Mobile always, or Desktop when in Fullscreen Charts) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
+        <div className={isChartWorkspace ? "fixed inset-0 z-50 flex" : "fixed inset-0 z-50 flex md:hidden"}>
           <div className="w-64 border-r overflow-y-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
             {sidebarContent}
           </div>
@@ -442,17 +451,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Desktop Sidebar (Money Note clean w-60 left rail) */}
-      <aside
-        className="hidden w-60 shrink-0 border-r md:block overflow-y-auto"
-        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
-      >
-        {sidebarContent}
-      </aside>
+      {/* Desktop Sidebar (hidden on /charts so TradingView workspace covers 100% width) */}
+      {!isChartWorkspace && (
+        <aside
+          className="hidden w-60 shrink-0 border-r md:block overflow-y-auto"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        >
+          {sidebarContent}
+        </aside>
+      )}
 
       {/* Right Main Column */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Clean Slim Top Search + Open Stock Tabs Bar */}
+        {/* Clean Slim Top Search + Open Stock Tabs Bar (hidden on /charts) */}
+        {!isChartWorkspace && (
         <div
           id="app-main-header"
           className="hidden md:flex shrink-0 items-center justify-between gap-4 border-b px-6 py-2.5"
@@ -532,9 +544,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
         </div>
+        )}
 
-        {/* Open Stock Tabs Strip */}
-        {openTabs.length > 0 && (
+        {/* Open Stock Tabs Strip (hidden on /charts) */}
+        {!isChartWorkspace && openTabs.length > 0 && (
           <div
             className="shrink-0 border-b px-3.5 sm:px-6 py-1.5"
             style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
@@ -577,15 +590,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Scrollable Full-Width Workspace Area */}
-        <main id="app-main-scroll" ref={mainScrollRef} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="w-full px-3.5 py-4 sm:px-6 sm:py-5">
+        {/* Scrollable Full-Width Workspace Area (Full-bleed viewport on /charts) */}
+        <main
+          id="app-main-scroll"
+          ref={mainScrollRef}
+          className={isChartWorkspace ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}
+        >
+          <div className={isChartWorkspace ? "h-full w-full p-0" : "w-full px-3.5 py-4 sm:px-6 sm:py-5"}>
             {children}
 
-            <footer className="mt-10 border-t pt-5 pb-4 text-xs flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-              <span>stockintel · NSE &amp; BSE Fundamental Intelligence</span>
-              <span>{tr(lang, "informationalBanner")}</span>
-            </footer>
+            {!isChartWorkspace && (
+              <footer className="mt-10 border-t pt-5 pb-4 text-xs flex flex-wrap items-center justify-between gap-3" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+                <span>stockintel · NSE &amp; BSE Fundamental Intelligence</span>
+                <span>{tr(lang, "informationalBanner")}</span>
+              </footer>
+            )}
           </div>
         </main>
 
