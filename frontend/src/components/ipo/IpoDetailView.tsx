@@ -14,7 +14,27 @@ import {
   YAxis,
   Legend,
 } from "recharts";
-import { ArrowLeft, ExternalLink, Lock, ShieldAlert } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  Award,
+  BarChart3,
+  Building2,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  FileText,
+  Info,
+  Landmark,
+  LayoutGrid,
+  Lock,
+  Scale,
+  ShieldAlert,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
@@ -29,16 +49,93 @@ type DetailTab =
   | "score"
   | "gmp";
 
-const DETAIL_TABS: { id: DetailTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "fundamentals", label: "Company Fundamentals" },
-  { id: "valuation", label: "Valuation Analysis" },
-  { id: "subscription", label: "Subscription" },
-  { id: "risks", label: "Risk Analysis" },
-  { id: "documents", label: "IPO Documents" },
-  { id: "score", label: "Research Score" },
-  { id: "gmp", label: "GMP Validation" },
+const DETAIL_TABS: { id: DetailTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "subscription", label: "Subscription", icon: TrendingUp },
+  { id: "gmp", label: "Est. GMP", icon: Sparkles },
+  { id: "fundamentals", label: "Fundamentals", icon: BarChart3 },
+  { id: "valuation", label: "Valuation", icon: Scale },
+  { id: "risks", label: "Risks", icon: AlertTriangle },
+  { id: "documents", label: "Documents", icon: FileText },
+  { id: "score", label: "Score", icon: Award },
 ];
+
+const HUB_LABELS: Record<string, string> = {
+  upcoming: "Upcoming IPOs",
+  open: "Open IPOs",
+  closed: "Closed IPOs",
+  allotment: "Allotment",
+  listed: "Listed IPOs",
+  analysis: "IPO Analysis",
+  historical: "Historical Performance",
+  watchlist: "My IPO Watchlist",
+};
+
+function fmtPrettyDate(iso: string | null | undefined): string {
+  if (!iso) return "TBA";
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function getInitials(name: string): string {
+  const words = (name || "")
+    .replace(/\b(Limited|Ltd\.?|Private|Pvt\.?|India|Holdings|Technologies)\b/gi, "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (name || "IP").slice(0, 2).toUpperCase();
+}
+
+function StatusPill({ status }: { status: string }) {
+  const s = (status || "").toLowerCase();
+  const cls =
+    s === "open"
+      ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
+      : s === "upcoming"
+        ? "bg-blue-500/15 text-blue-500 border-blue-500/30"
+        : s === "closed"
+          ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
+          : s === "listed"
+            ? "bg-purple-500/15 text-purple-500 border-purple-500/30"
+            : "bg-slate-500/15 text-slate-400 border-slate-500/30";
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase tracking-wide ${cls}`}>
+      {s === "open" && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+      {s || "UNKNOWN"}
+    </span>
+  );
+}
+
+function EmptyCard({
+  icon: Icon,
+  title,
+  message,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  message: string;
+}) {
+  return (
+    <div
+      className="rounded-2xl border p-10 text-center flex flex-col items-center gap-2"
+      style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+    >
+      <div
+        className="w-10 h-10 rounded-full flex items-center justify-center mb-1"
+        style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}
+      >
+        <Icon className="w-5 h-5" />
+      </div>
+      <div className="text-sm font-bold">{title}</div>
+      <p className="text-xs max-w-md" style={{ color: "var(--text-muted)" }}>
+        {message}
+      </p>
+    </div>
+  );
+}
 
 export function IpoDetailView({ slug }: { slug: string }) {
   const [ipo, setIpo] = useState<IPODetailPayload | null>(null);
@@ -91,17 +188,8 @@ export function IpoDetailView({ slug }: { slug: string }) {
     }
   };
 
-  const HUB_LABELS: Record<string, string> = {
-    upcoming: "Upcoming IPOs",
-    open: "Open IPOs",
-    closed: "Closed IPOs",
-    allotment: "Allotment",
-    listed: "Listed IPOs",
-    analysis: "IPO Analysis",
-    historical: "Historical Performance",
-    watchlist: "My IPO Watchlist",
-  };
-  const backToHubHref = fromHubTab && fromHubTab !== "overview" ? `/ipo?tab=${encodeURIComponent(fromHubTab)}` : "/ipo";
+  const backToHubHref =
+    fromHubTab && fromHubTab !== "overview" ? `/ipo?tab=${encodeURIComponent(fromHubTab)}` : "/ipo";
   const hubTabLabel = HUB_LABELS[fromHubTab] || "IPO Overview";
 
   useEffect(() => {
@@ -120,21 +208,38 @@ export function IpoDetailView({ slug }: { slug: string }) {
       .then((d) => setGmpData(d))
       .catch((e: any) => {
         setGmpData(null);
-        setGmpBlockedMsg(e?.message || "Private GMP validation module is disabled pending active compliance approval.");
+        setGmpBlockedMsg(
+          e?.message || "Private GMP validation module is disabled pending active compliance approval."
+        );
       });
   }, [tab, slug]);
 
   if (loading) {
-    return <div className="p-6 text-xs" style={{ color: "var(--text-muted)" }}>Loading IPO research profile...</div>;
+    return (
+      <div className="space-y-4">
+        <div
+          className="h-28 rounded-2xl border animate-pulse"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        />
+        <div
+          className="h-12 rounded-xl border animate-pulse"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        />
+        <div
+          className="h-56 rounded-2xl border animate-pulse"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        />
+      </div>
+    );
   }
 
   if (error || !ipo) {
     return (
       <div className="space-y-3">
-        <Link href="/ipo" className="inline-flex items-center gap-1 text-xs text-blue-500 hover:underline">
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to IPO Hub
+        <Link href={backToHubHref} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-500 hover:underline">
+          <ArrowLeft className="w-3.5 h-3.5" /> Back to {hubTabLabel}
         </Link>
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-400">
+        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5 text-xs text-rose-500">
           {error || "IPO record not found."}
         </div>
       </div>
@@ -142,166 +247,416 @@ export function IpoDetailView({ slug }: { slug: string }) {
   }
 
   const autoGmp = computeAutoGmpEstimate(ipo);
-  const toneClass =
+  const toneBadge =
     autoGmp.signalTone === "emerald"
-      ? "bg-emerald-500/15 text-emerald-500"
+      ? "bg-emerald-500/15 text-emerald-500 border-emerald-500/30"
       : autoGmp.signalTone === "blue"
-        ? "bg-blue-500/15 text-blue-500"
+        ? "bg-blue-500/15 text-blue-500 border-blue-500/30"
         : autoGmp.signalTone === "amber"
-          ? "bg-amber-500/15 text-amber-500"
+          ? "bg-amber-500/15 text-amber-500 border-amber-500/30"
           : autoGmp.signalTone === "rose"
-            ? "bg-rose-500/15 text-rose-500"
-            : "bg-slate-500/15 text-slate-400";
+            ? "bg-rose-500/15 text-rose-500 border-rose-500/30"
+            : "bg-slate-500/15 text-slate-400 border-slate-500/30";
+  const toneText =
+    autoGmp.signalTone === "emerald"
+      ? "text-emerald-500"
+      : autoGmp.signalTone === "blue"
+        ? "text-blue-500"
+        : autoGmp.signalTone === "amber"
+          ? "text-amber-500"
+          : autoGmp.signalTone === "rose"
+            ? "text-rose-500"
+            : "text-slate-400";
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const timelineSteps = [
+    { label: "Open Date", date: ipo.dates.open_date },
+    { label: "Close Date", date: ipo.dates.close_date },
+    { label: "Allotment", date: ipo.dates.allotment_date },
+    { label: "Refunds", date: ipo.dates.refund_date },
+    { label: "Listing Date", date: ipo.dates.listing_date },
+  ];
+
+  const freshCr = ipo.issue_details.fresh_issue_cr ?? 0;
+  const ofsCr = ipo.issue_details.ofs_cr ?? 0;
+  const splitTotal = freshCr + ofsCr;
+  const freshSharePct = splitTotal > 0 ? Math.round((freshCr / splitTotal) * 100) : 0;
+  const ofsSharePct = splitTotal > 0 ? 100 - freshSharePct : 0;
+
+  const rhpDoc = ipo.documents.find((d) => (d.doc_type || "").toUpperCase() === "RHP") || ipo.documents[0] || null;
+  const latestSub = ipo.latest_subscription;
+  const overallScore = ipo.score?.overall_score ?? null;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            {tab !== "overview" ? (
-              <button
-                type="button"
-                onClick={goBackToOverview}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 hover:underline cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Overview</span>
-              </button>
-            ) : (
-              <Link href={backToHubHref} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-500 hover:underline">
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to {hubTabLabel}
-              </Link>
-            )}
-            {tab !== "overview" && (
-              <>
-                <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>·</span>
-                <Link href={backToHubHref} className="text-[11px] hover:underline" style={{ color: "var(--text-muted)" }}>
-                  {hubTabLabel}
-                </Link>
-              </>
-            )}
+      {/* Breadcrumb / Single-Step Back */}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {tab !== "overview" ? (
+          <button
+            type="button"
+            onClick={goBackToOverview}
+            className="inline-flex items-center gap-1.5 font-semibold text-blue-500 hover:underline cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Overview</span>
+          </button>
+        ) : (
+          <Link
+            href={backToHubHref}
+            className="inline-flex items-center gap-1.5 font-semibold text-blue-500 hover:underline"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to {hubTabLabel}</span>
+          </Link>
+        )}
+        {tab !== "overview" && (
+          <>
+            <span style={{ color: "var(--text-muted)" }}>/</span>
+            <Link href={backToHubHref} className="hover:underline" style={{ color: "var(--text-muted)" }}>
+              {hubTabLabel}
+            </Link>
+          </>
+        )}
+      </div>
+
+      {/* Hero Company Header Card */}
+      <div
+        className="rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+      >
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-base flex items-center justify-center shrink-0 shadow-sm">
+            {getInitials(ipo.company_name)}
           </div>
-          <h1 className="text-xl font-bold">{ipo.company_name}</h1>
-          <div className="text-xs mt-0.5 flex flex-wrap items-center gap-2" style={{ color: "var(--text-muted)" }}>
-            <span>{ipo.ipo_type}</span>
-            <span>·</span>
-            <span>{ipo.exchange}</span>
-            {ipo.sector && <><span>·</span><span>{ipo.sector}</span></>}
-            <span className="uppercase font-bold text-blue-500">{ipo.status}</span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">{ipo.company_name}</h1>
+              <StatusPill status={ipo.status} />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span
+                className="px-2 py-0.5 rounded-md font-semibold border"
+                style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-primary)" }}
+              >
+                {ipo.ipo_type}
+              </span>
+              <span
+                className="px-2 py-0.5 rounded-md font-semibold border"
+                style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
+              >
+                {ipo.exchange}
+              </span>
+              {ipo.symbol && (
+                <span className="font-mono-num px-2 py-0.5 rounded-md border" style={{ borderColor: "var(--border-subtle)" }}>
+                  {ipo.symbol}
+                </span>
+              )}
+              {ipo.sector && <span>· {ipo.sector}</span>}
+            </div>
           </div>
         </div>
-        <div className="text-right">
-          <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Research Score</div>
-          <div className="text-2xl font-bold font-mono-num">
-            {ipo.score?.overall_score !== null && ipo.score?.overall_score !== undefined
-              ? `${ipo.score.overall_score}/100`
-              : "—"}
+
+        {/* Right Quick-Glance Metrics */}
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
+          <div
+            className="rounded-xl border px-3 py-2 text-right"
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="text-[10px] font-medium" style={{ color: "var(--text-muted)" }}>Price Band</div>
+            <div className="text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap">
+              {fmtPriceBand(ipo.price_band)}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => navigateDetailTab("gmp")}
+            className="rounded-xl border px-3 py-2 text-right cursor-pointer hover:border-blue-500/60 transition"
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="text-[10px] font-medium" style={{ color: "var(--text-muted)" }}>Est. GMP*</div>
+            <div className={`text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap ${autoGmp.hasIssuePrice ? toneText : ""}`}>
+              {autoGmp.hasIssuePrice
+                ? `${autoGmp.estGmpRs >= 0 ? "+" : ""}₹${autoGmp.estGmpRs.toFixed(1)}`
+                : "—"}
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigateDetailTab("score")}
+            className="rounded-xl border px-3 py-2 text-right cursor-pointer hover:border-blue-500/60 transition"
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="text-[10px] font-medium" style={{ color: "var(--text-muted)" }}>Score</div>
+            <div className="text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap">
+              {overallScore !== null ? `${overallScore}/100` : "—"}
+            </div>
+          </button>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b" style={{ borderColor: "var(--border-subtle)" }}>
-        {DETAIL_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => navigateDetailTab(t.id)}
-            className="px-3 py-2 text-xs font-semibold whitespace-nowrap border-b-2 cursor-pointer"
-            style={{
-              borderColor: tab === t.id ? "#2962ff" : "transparent",
-              color: tab === t.id ? "#2962ff" : "var(--text-muted)",
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
+      {/* Modern Pill Tab Navigation */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl border"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+      >
+        {DETAIL_TABS.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => navigateDetailTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
+                active ? "bg-blue-600 text-white shadow-sm" : "hover:bg-black/5 dark:hover:bg-white/5"
+              }`}
+              style={active ? undefined : { color: "var(--text-muted)" }}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* A. OVERVIEW */}
       {tab === "overview" && (
         <div className="space-y-4">
+          {/* Auto-Calculated Est. GMP Highlight Banner */}
           {autoGmp.hasIssuePrice && (
             <div
-              className="rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+              className="rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold">Auto-Calculated Est. GMP (Model Heuristic)</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${toneClass}`}>{autoGmp.signal}</span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-blue-500" />
+                  <span className="text-sm font-bold">Auto-Calculated Est. GMP (Model Heuristic)</span>
+                  <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${toneBadge}`}>
+                    {autoGmp.signal}
+                  </span>
                 </div>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  Calculated automatically from NSE subscription demand, Fresh/OFS mix &amp; issue size — unofficial estimate, not a scraped GMP quote.
-                </div>
+                <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  Computed automatically from live NSE subscription, Fresh/OFS split &amp; issue size — unofficial estimate, not a scraped market quote.
+                </p>
               </div>
-              <div className="flex flex-wrap items-center gap-4 font-mono-num">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-center shrink-0">
                 <div>
                   <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. GMP</div>
-                  <div className={`font-bold text-sm ${autoGmp.estGmpRs >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                  <div className={`font-mono-num font-bold text-sm ${toneText}`}>
                     {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)} ({autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(1)}%)
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. Listing</div>
-                  <div className="font-bold text-sm">₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
+                  <div className="font-mono-num font-bold text-sm">
+                    ₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </div>
                 </div>
                 <div>
-                  <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. 1-Lot Profit</div>
-                  <div className={`font-bold text-sm ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                  <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>1-Lot Profit</div>
+                  <div className={`font-mono-num font-bold text-sm ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                     {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigateDetailTab("gmp")}
-                  className="text-[11px] font-semibold text-blue-500 hover:underline font-sans"
+                  className="px-3 py-1.5 rounded-xl bg-blue-600/10 text-blue-500 hover:bg-blue-600/20 text-xs font-semibold cursor-pointer transition whitespace-nowrap"
                 >
                   View Formula →
                 </button>
               </div>
             </div>
           )}
+
+          {/* Visual IPO Timeline Stepper */}
+          <div
+            className="rounded-2xl border p-4 sm:p-5"
+            style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex items-center gap-2 text-xs font-bold mb-4">
+              <CalendarDays className="w-4 h-4 text-blue-500" />
+              <span>IPO Timeline</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {timelineSteps.map((step, i) => {
+                const isDone = Boolean(step.date && step.date <= todayIso);
+                return (
+                  <div
+                    key={step.label}
+                    className="rounded-xl border p-3 relative"
+                    style={{
+                      background: isDone ? "rgba(16,185,129,0.06)" : "var(--bg-elevated)",
+                      borderColor: isDone ? "rgba(16,185,129,0.35)" : "var(--border-subtle)",
+                    }}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+                        Step {i + 1}
+                      </span>
+                      {isDone ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Clock className="w-3.5 h-3.5" style={{ color: "var(--text-muted)" }} />
+                      )}
+                    </div>
+                    <div className="text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>
+                      {step.label}
+                    </div>
+                    <div className="font-mono-num font-bold text-xs mt-0.5">{fmtPrettyDate(step.date)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2-Column Issue Structure & Application Card */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Issue Size & Mix */}
+            <div
+              className="rounded-2xl border p-4 sm:p-5 space-y-4"
+              style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <Building2 className="w-4 h-4 text-blue-500" />
+                <span>Issue Structure</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Total Issue Size</div>
+                  <div className="font-mono-num font-bold text-base mt-0.5">{fmtCr(ipo.issue_details.issue_size_cr)}</div>
+                </div>
+                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Price Band</div>
+                  <div className="font-mono-num font-bold text-base mt-0.5">{fmtPriceBand(ipo.price_band)}</div>
+                </div>
+                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Fresh Issue</div>
+                  <div className="font-mono-num font-bold text-sm mt-0.5 text-emerald-500">
+                    {fmtCr(ipo.issue_details.fresh_issue_cr)}
+                  </div>
+                </div>
+                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Offer for Sale (OFS)</div>
+                  <div className="font-mono-num font-bold text-sm mt-0.5 text-amber-500">
+                    {fmtCr(ipo.issue_details.ofs_cr)}
+                  </div>
+                </div>
+              </div>
+              {splitTotal > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-[11px] font-semibold">
+                    <span className="text-emerald-500">Fresh Issue {freshSharePct}%</span>
+                    <span className="text-amber-500">OFS {ofsSharePct}%</span>
+                  </div>
+                  <div className="h-2 rounded-full overflow-hidden flex" style={{ background: "var(--bg-elevated)" }}>
+                    <div className="bg-emerald-500 h-full" style={{ width: `${freshSharePct}%` }} />
+                    <div className="bg-amber-500 h-full" style={{ width: `${ofsSharePct}%` }} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Lot Size, Investment & Registrar */}
+            <div
+              className="rounded-2xl border p-4 sm:p-5 space-y-4"
+              style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex items-center gap-2 text-xs font-bold">
+                <Landmark className="w-4 h-4 text-blue-500" />
+                <span>Application &amp; Registrar</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Lot Size</div>
+                  <div className="font-mono-num font-bold text-base mt-0.5">
+                    {ipo.price_band.lot_size ? `${ipo.price_band.lot_size} shares` : "—"}
+                  </div>
+                </div>
+                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Min Investment (1 Lot)</div>
+                  <div className="font-mono-num font-bold text-base mt-0.5">
+                    {ipo.price_band.min_investment ? `₹${ipo.price_band.min_investment.toLocaleString("en-IN")}` : "—"}
+                  </div>
+                </div>
+              </div>
+              <div
+                className="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+              >
+                <div>
+                  <div className="text-[10px] uppercase tracking-wide font-semibold" style={{ color: "var(--text-muted)" }}>
+                    Official Registrar
+                  </div>
+                  <div className="font-semibold mt-0.5">
+                    {ipo.allotment?.registrar_name || ipo.registrar_name || "Data unavailable"}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {(ipo.allotment?.registrar_url || ipo.registrar_url) && (
+                    <a
+                      href={ipo.allotment?.registrar_url || ipo.registrar_url || "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700 transition"
+                    >
+                      <span>Allotment</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {rhpDoc && (
+                    <a
+                      href={rhpDoc.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold hover:border-blue-500 transition"
+                      style={{ borderColor: "var(--border-subtle)" }}
+                    >
+                      <span>{rhpDoc.doc_type || "RHP"}</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              {ipo.industry && (
+                <div className="text-xs flex items-center gap-2">
+                  <span style={{ color: "var(--text-muted)" }}>Industry:</span>
+                  <span className="font-semibold">{ipo.industry}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Issue Description */}
           {ipo.description && (
-            <div className="rounded-xl border p-4 text-xs leading-relaxed" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-              {ipo.description}
+            <div
+              className="rounded-2xl border p-4 sm:p-5 text-xs leading-relaxed"
+              style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex items-center gap-2 font-bold mb-1.5">
+                <Info className="w-4 h-4 text-blue-500" />
+                <span>About the Issue</span>
+              </div>
+              <p style={{ color: "var(--text-secondary)" }}>{ipo.description}</p>
             </div>
           )}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-xs">
-            {[
-              { k: "Price Band", v: fmtPriceBand(ipo.price_band) },
-              { k: "Issue Size", v: fmtCr(ipo.issue_details.issue_size_cr) },
-              { k: "Fresh Issue", v: fmtCr(ipo.issue_details.fresh_issue_cr) },
-              { k: "Offer for Sale (OFS)", v: fmtCr(ipo.issue_details.ofs_cr) },
-              { k: "Lot Size", v: ipo.price_band.lot_size ? `${ipo.price_band.lot_size} shares` : "—" },
-              { k: "Min Investment", v: ipo.price_band.min_investment ? `₹${ipo.price_band.min_investment.toLocaleString("en-IN")}` : "—" },
-              { k: "Open Date", v: fmtDate(ipo.dates.open_date) },
-              { k: "Close Date", v: fmtDate(ipo.dates.close_date) },
-              { k: "Allotment Date", v: fmtDate(ipo.dates.allotment_date) },
-              { k: "Refund Date", v: fmtDate(ipo.dates.refund_date) },
-              { k: "Listing Date", v: fmtDate(ipo.dates.listing_date) },
-              { k: "Industry", v: ipo.industry || "Data unavailable" },
-            ].map((item) => (
-              <div key={item.k} className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{item.k}</div>
-                <div className="font-mono-num font-semibold mt-1">{item.v}</div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
       {/* B. FUNDAMENTALS */}
       {tab === "fundamentals" && (
         ipo.financials.length === 0 ? (
-          <div className="rounded-xl border p-8 text-center text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-            Data unavailable — verified RHP/DRHP financial periods have not been ingested yet.
-          </div>
+          <EmptyCard
+            icon={BarChart3}
+            title="Financials Not Yet Published"
+            message="Audited RHP/DRHP financial periods (Revenue, EBITDA, PAT, Borrowings, Cash Flow) have not been ingested for this IPO yet."
+          />
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div className="text-xs font-bold mb-2">Revenue &amp; PAT (₹ Cr)</div>
+              <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="text-xs font-bold mb-3">Revenue &amp; PAT (₹ Cr)</div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={ipo.financials}>
@@ -310,14 +665,14 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       <YAxis tick={{ fontSize: 11 }} />
                       <Tooltip />
                       <Legend />
-                      <Bar dataKey="revenue_cr" name="Revenue" fill="#2962ff" />
-                      <Bar dataKey="pat_cr" name="PAT" fill="#089981" />
+                      <Bar dataKey="revenue_cr" name="Revenue" fill="#2962ff" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="pat_cr" name="PAT" fill="#089981" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
-              <div className="rounded-xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div className="text-xs font-bold mb-2">Debt &amp; EBITDA Margin</div>
+              <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="text-xs font-bold mb-3">Debt &amp; EBITDA Margin</div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={ipo.financials}>
@@ -333,35 +688,35 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 </div>
               </div>
             </div>
-            <div className="rounded-xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b text-[11px]" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                    <th className="py-2 px-3">Period</th>
-                    <th className="py-2 px-3">Revenue</th>
-                    <th className="py-2 px-3">EBITDA</th>
-                    <th className="py-2 px-3">PAT</th>
-                    <th className="py-2 px-3">EPS</th>
-                    <th className="py-2 px-3">Assets</th>
-                    <th className="py-2 px-3">Borrowings</th>
-                    <th className="py-2 px-3">Net Worth</th>
-                    <th className="py-2 px-3">CFO</th>
-                    <th className="py-2 px-3">Source</th>
+                  <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
+                    <th className="py-2.5 px-3">Period</th>
+                    <th className="py-2.5 px-3 text-right">Revenue</th>
+                    <th className="py-2.5 px-3 text-right">EBITDA</th>
+                    <th className="py-2.5 px-3 text-right">PAT</th>
+                    <th className="py-2.5 px-3 text-right">EPS</th>
+                    <th className="py-2.5 px-3 text-right">Assets</th>
+                    <th className="py-2.5 px-3 text-right">Borrowings</th>
+                    <th className="py-2.5 px-3 text-right">Net Worth</th>
+                    <th className="py-2.5 px-3 text-right">CFO</th>
+                    <th className="py-2.5 px-3">Source</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
                   {ipo.financials.map((f) => (
-                    <tr key={f.period_label} style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-2 px-3 font-bold">{f.period_label}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.revenue_cr)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.ebitda_cr)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.pat_cr)}</td>
-                      <td className="py-2 px-3 font-mono-num">{f.eps ?? "—"}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.total_assets_cr)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.borrowings_cr)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.net_worth_cr)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtCr(f.cfo_cr)}</td>
-                      <td className="py-2 px-3 text-[11px]" style={{ color: "var(--text-muted)" }}>{f.source_ref || "—"}</td>
+                    <tr key={f.period_label} className="hover:bg-black/[0.02] dark:hover:bg-white/[0.02]" style={{ borderColor: "var(--border-subtle)" }}>
+                      <td className="py-2.5 px-3 font-bold">{f.period_label}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.revenue_cr)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.ebitda_cr)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.pat_cr)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{f.eps ?? "—"}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.total_assets_cr)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.borrowings_cr)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.net_worth_cr)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtCr(f.cfo_cr)}</td>
+                      <td className="py-2.5 px-3 text-[11px]" style={{ color: "var(--text-muted)" }}>{f.source_ref || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -374,9 +729,11 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* C. VALUATION */}
       {tab === "valuation" && (
         !ipo.valuation ? (
-          <div className="rounded-xl border p-8 text-center text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-            Data unavailable — valuation metrics and verified peer comparisons have not been published yet.
-          </div>
+          <EmptyCard
+            icon={Scale}
+            title="Valuation Analysis Pending"
+            message="Verified P/E, P/B, EV/EBITDA metrics and listed peer comparisons will appear here once ingested from the RHP."
+          />
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
@@ -386,14 +743,14 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 { k: "EV / EBITDA", v: ipo.valuation.ev_ebitda ? `${ipo.valuation.ev_ebitda}x` : "—" },
                 { k: "Market Cap", v: fmtCr(ipo.valuation.market_cap_cr) },
               ].map((m) => (
-                <div key={m.k} className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div key={m.k} className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{m.k}</div>
-                  <div className="text-lg font-bold font-mono-num mt-1">{m.v}</div>
+                  <div className="text-xl font-bold font-mono-num mt-1">{m.v}</div>
                 </div>
               ))}
             </div>
             {ipo.valuation.methodology && (
-              <div className="rounded-lg border p-3 text-xs" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-2xl border p-4 text-xs" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                 <strong>Methodology:</strong> {ipo.valuation.methodology}
               </div>
             )}
@@ -404,12 +761,41 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* D. SUBSCRIPTION */}
       {tab === "subscription" && (
         ipo.subscriptions.length === 0 ? (
-          <div className="rounded-xl border p-8 text-center text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-            Data unavailable — official NSE/BSE subscription updates are not yet recorded.
-          </div>
+          <EmptyCard
+            icon={Activity}
+            title="Subscription Not Yet Live"
+            message="Official NSE/BSE category-wise bidding updates (Retail, NII, QIB, Total) will display here once bidding begins."
+          />
         ) : (
           <div className="space-y-4">
-            <div className="rounded-xl border p-4 h-64" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            {/* Live Category Cards */}
+            {latestSub && (
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  { label: "Retail (RII)", val: latestSub.retail_x, color: "#2962ff" },
+                  { label: "NII (HNI)", val: latestSub.nii_x, color: "#f59e0b" },
+                  { label: "QIB", val: latestSub.qib_x, color: "#089981" },
+                  { label: "Total Subscription", val: latestSub.total_x, color: "#8b5cf6" },
+                ].map((c) => {
+                  const pct = c.val && c.val > 0 ? Math.min(100, (c.val / 10) * 100) : 0;
+                  return (
+                    <div
+                      key={c.label}
+                      className="rounded-2xl border p-4 space-y-2"
+                      style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+                    >
+                      <div className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>{c.label}</div>
+                      <div className="text-2xl font-bold font-mono-num">{fmtSub(c.val)}</div>
+                      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: c.color }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="rounded-2xl border p-4 h-64" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={ipo.subscriptions}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
@@ -420,35 +806,36 @@ export function IpoDetailView({ slug }: { slug: string }) {
                   <Line type="monotone" dataKey="retail_x" name="Retail" stroke="#2962ff" strokeWidth={2} />
                   <Line type="monotone" dataKey="nii_x" name="NII" stroke="#f59e0b" strokeWidth={2} />
                   <Line type="monotone" dataKey="qib_x" name="QIB" stroke="#089981" strokeWidth={2} />
-                  <Line type="monotone" dataKey="total_x" name="Total" stroke="#a855f7" strokeWidth={2} />
+                  <Line type="monotone" dataKey="total_x" name="Total" stroke="#8b5cf6" strokeWidth={2} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <div className="rounded-xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+
+            <div className="rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b text-[11px]" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                    <th className="py-2 px-3">Timestamp</th>
-                    <th className="py-2 px-3">Day</th>
-                    <th className="py-2 px-3">Retail</th>
-                    <th className="py-2 px-3">NII</th>
-                    <th className="py-2 px-3">QIB</th>
-                    <th className="py-2 px-3">Employee</th>
-                    <th className="py-2 px-3">Total</th>
-                    <th className="py-2 px-3">Source</th>
+                  <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
+                    <th className="py-2.5 px-3">Timestamp</th>
+                    <th className="py-2.5 px-3">Day</th>
+                    <th className="py-2.5 px-3 text-right">Retail</th>
+                    <th className="py-2.5 px-3 text-right">NII</th>
+                    <th className="py-2.5 px-3 text-right">QIB</th>
+                    <th className="py-2.5 px-3 text-right">Employee</th>
+                    <th className="py-2.5 px-3 text-right">Total</th>
+                    <th className="py-2.5 px-3">Source</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
                   {ipo.subscriptions.map((s, idx) => (
                     <tr key={idx} style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-2 px-3 font-mono-num">{s.recorded_at || "—"}</td>
-                      <td className="py-2 px-3">{s.day_label || "—"}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtSub(s.retail_x)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtSub(s.nii_x)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtSub(s.qib_x)}</td>
-                      <td className="py-2 px-3 font-mono-num">{fmtSub(s.employee_x)}</td>
-                      <td className="py-2 px-3 font-mono-num font-bold">{fmtSub(s.total_x)}</td>
-                      <td className="py-2 px-3">{s.source || "—"}</td>
+                      <td className="py-2.5 px-3 font-mono-num">{s.recorded_at || "—"}</td>
+                      <td className="py-2.5 px-3">{s.day_label || "—"}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.retail_x)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.nii_x)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.qib_x)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.employee_x)}</td>
+                      <td className="py-2.5 px-3 font-mono-num text-right font-bold">{fmtSub(s.total_x)}</td>
+                      <td className="py-2.5 px-3">{s.source || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -461,19 +848,23 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* E. RISKS */}
       {tab === "risks" && (
         ipo.risks.length === 0 ? (
-          <div className="rounded-xl border p-8 text-center text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-            No extracted offer-document risk factors recorded yet.
-          </div>
+          <EmptyCard
+            icon={AlertTriangle}
+            title="No Risk Factors Extracted Yet"
+            message="Key business, financial, industry, and legal risk disclosures extracted from the RHP/DRHP will appear here."
+          />
         ) : (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {ipo.risks.map((r, i) => (
-              <div key={i} className="rounded-xl border p-3.5 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div key={i} className="rounded-2xl border p-4 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold">{r.title}</span>
-                  <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500">{r.category}</span>
+                  <span className="font-bold text-sm">{r.title}</span>
+                  <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                    {r.category}
+                  </span>
                 </div>
-                <p className="mt-1" style={{ color: "var(--text-secondary)" }}>{r.detail}</p>
-                {r.doc_ref && <div className="mt-1 text-[10px]" style={{ color: "var(--text-muted)" }}>Ref: {r.doc_ref}</div>}
+                <p className="mt-1.5 leading-relaxed" style={{ color: "var(--text-secondary)" }}>{r.detail}</p>
+                {r.doc_ref && <div className="mt-1.5 text-[10px]" style={{ color: "var(--text-muted)" }}>Ref: {r.doc_ref}</div>}
               </div>
             ))}
           </div>
@@ -483,23 +874,32 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* F. DOCUMENTS */}
       {tab === "documents" && (
         ipo.documents.length === 0 ? (
-          <div className="rounded-xl border p-8 text-center text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-            No official DRHP / RHP / prospectus links attached yet.
-          </div>
+          <EmptyCard
+            icon={FileText}
+            title="No Documents Attached Yet"
+            message="Official DRHP, RHP, prospectus, and exchange announcement links will appear here once published."
+          />
         ) : (
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {ipo.documents.map((d) => (
               <a
                 key={d.id}
                 href={d.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-xl border p-3 flex items-center justify-between hover:border-blue-500 transition text-xs"
+                className="rounded-2xl border p-4 flex items-center justify-between gap-3 hover:border-blue-500 transition text-xs group"
                 style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
               >
-                <div>
-                  <div className="font-bold">{d.title}</div>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{d.doc_type} · {d.source || "Official"} · {fmtDate(d.published_date)}</div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold truncate group-hover:text-blue-500 transition">{d.title}</div>
+                    <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      {d.doc_type} · {d.source || "Official"} · {fmtPrettyDate(d.published_date)}
+                    </div>
+                  </div>
                 </div>
                 <ExternalLink className="w-4 h-4 text-blue-500 shrink-0" />
               </a>
@@ -509,166 +909,183 @@ export function IpoDetailView({ slug }: { slug: string }) {
       )}
 
       {/* G. RESEARCH SCORE */}
-      {tab === "score" && ipo.score && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>Overall Research Score</div>
-              <div className="text-3xl font-bold font-mono-num mt-1">{ipo.score.overall_score ?? "—"}/100</div>
-            </div>
-            <div className="rounded-xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>Data Completeness</div>
-              <div className="text-3xl font-bold font-mono-num mt-1">{ipo.score.data_completeness_pct}%</div>
-            </div>
-            <div className="rounded-xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>Model Confidence</div>
-              <div className="text-3xl font-bold mt-1">{ipo.score.model_confidence}</div>
-            </div>
-          </div>
-          <div className="rounded-xl border p-4 space-y-2" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-            <div className="text-xs font-bold mb-2">Category Breakdown</div>
-            {Object.entries(ipo.score.category_scores || {}).map(([k, v]) => (
-              <div key={k} className="space-y-1 text-xs">
-                <div className="flex justify-between capitalize">
-                  <span>{k.replace(/_/g, " ")}</span>
-                  <span className="font-mono-num font-bold">{v !== null ? `${v}/100` : "Data unavailable"}</span>
-                </div>
-                <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
-                  <div className="h-full bg-blue-500" style={{ width: `${v ?? 0}%` }} />
+      {tab === "score" && (
+        !ipo.score ? (
+          <EmptyCard
+            icon={Award}
+            title="Research Score Pending"
+            message="Internal multi-factor research score will appear here once sufficient verified data is available."
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-2xl border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Overall Research Score</div>
+                <div className="text-3xl font-bold font-mono-num mt-1">
+                  {ipo.score.overall_score ?? "—"}
+                  <span className="text-base font-normal" style={{ color: "var(--text-muted)" }}>/100</span>
                 </div>
               </div>
-            ))}
+              <div className="rounded-2xl border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Data Completeness</div>
+                <div className="text-3xl font-bold font-mono-num mt-1">{ipo.score.data_completeness_pct}%</div>
+              </div>
+              <div className="rounded-2xl border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Model Confidence</div>
+                <div className="text-3xl font-bold mt-1">{ipo.score.model_confidence}</div>
+              </div>
+            </div>
+            <div className="rounded-2xl border p-5 space-y-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="text-xs font-bold">Category Breakdown</div>
+              {Object.entries(ipo.score.category_scores || {}).map(([k, v]) => (
+                <div key={k} className="space-y-1.5 text-xs">
+                  <div className="flex justify-between capitalize">
+                    <span className="font-medium">{k.replace(/_/g, " ")}</span>
+                    <span className="font-mono-num font-bold">{v !== null ? `${v}/100` : "Data unavailable"}</span>
+                  </div>
+                  <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+                    <div
+                      className={`h-full rounded-full transition-all ${(v ?? 0) >= 65 ? "bg-emerald-500" : (v ?? 0) >= 40 ? "bg-blue-500" : "bg-amber-500"}`}
+                      style={{ width: `${v ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <p className="text-[11px] pt-2 border-t" style={{ color: "var(--text-muted)", borderColor: "var(--border-subtle)" }}>
+                Internal research score for informational analysis only — not an investment recommendation or guaranteed listing-return prediction.
+              </p>
+            </div>
           </div>
-          <div className="rounded-lg border px-3 py-2 text-[11px] text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
-            {ipo.score.disclaimer}
-          </div>
-        </div>
+        )
       )}
 
       {/* H. AUTO-CALCULATED MODEL GMP + COMPLIANCE-GATED VALIDATION */}
       {tab === "gmp" && (
-          <div className="space-y-4">
-            <div className="rounded-xl border p-4 space-y-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold">Auto-Calculated Model GMP Estimate</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${toneClass}`}>
-                      {autoGmp.signal}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                      Confidence: {autoGmp.confidence}
-                    </span>
-                  </div>
-                  <div className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
-                    Automatically computed from official NSE subscription demand, Fresh/OFS split, issue size &amp; research score. Unofficial heuristic estimate — not a scraped market GMP quote or investment advice.
-                  </div>
+        <div className="space-y-4">
+          <div className="rounded-2xl border p-5 space-y-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-blue-500" />
+                  <span className="text-sm font-bold">Auto-Calculated Model GMP Estimate</span>
+                  <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${toneBadge}`}>
+                    {autoGmp.signal}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold border" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+                    Confidence: {autoGmp.confidence}
+                  </span>
                 </div>
-              </div>
-
-              {!autoGmp.hasIssuePrice ? (
-                <div className="rounded-lg border p-4 text-xs text-center" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
-                  Data unavailable — price band has not been announced yet.
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. GMP / Share</div>
-                      <div className={`text-lg font-bold font-mono-num mt-0.5 ${autoGmp.estGmpRs >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                        {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)}
-                      </div>
-                      <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
-                        Range: ₹{autoGmp.estGmpLowRs.toFixed(2)} to ₹{autoGmp.estGmpHighRs.toFixed(2)}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Price</div>
-                      <div className="text-lg font-bold font-mono-num mt-0.5">
-                        ₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
-                      </div>
-                      <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
-                        Issue: ₹{autoGmp.issuePrice.toLocaleString("en-IN")}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Gain</div>
-                      <div className={`text-lg font-bold font-mono-num mt-0.5 ${autoGmp.estGainPct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                        {autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(2)}%
-                      </div>
-                      <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
-                        {autoGmp.hasSubscription ? "Live-demand adjusted" : "Pre-open baseline"}
-                      </div>
-                    </div>
-                    <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit (1 Lot · {autoGmp.lotSize} sh)</div>
-                      <div className={`text-lg font-bold font-mono-num mt-0.5 ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                        {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
-                      </div>
-                      <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
-                        Inv: ₹{autoGmp.minInvestment.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-lg border overflow-hidden" style={{ borderColor: "var(--border-subtle)" }}>
-                    <div className="px-3 py-2 text-[11px] font-bold border-b" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      Model Calculation Breakdown
-                    </div>
-                    <table className="w-full text-xs">
-                      <tbody>
-                        {autoGmp.factors.map((f) => (
-                          <tr key={f.label} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
-                            <td className="py-2 px-3 font-medium">{f.label}</td>
-                            <td className="py-2 px-3" style={{ color: "var(--text-muted)" }}>{f.detail}</td>
-                            <td className={`py-2 px-3 text-right font-mono-num font-bold ${f.impactPct > 0 ? "text-emerald-500" : f.impactPct < 0 ? "text-rose-500" : ""}`}>
-                              {f.impactPct > 0 ? "+" : ""}{f.impactPct.toFixed(2)}%
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {gmpBlockedMsg ? (
-              <div className="rounded-xl border p-4 space-y-1.5 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div className="flex items-center gap-2 text-amber-500 font-bold">
-                  <Lock className="w-4 h-4" />
-                  <span>External GMP Benchmark Storage Locked</span>
-                </div>
-                <p style={{ color: "var(--text-secondary)" }}>{gmpBlockedMsg}</p>
-                <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  Unofficial external GMP observations stay strictly separate from official exchange listing prices and require active compliance approval.
+                <p className="text-[11px] mt-1" style={{ color: "var(--text-muted)" }}>
+                  Automatically computed from official NSE subscription demand, Fresh/OFS split, issue size &amp; research score. Unofficial heuristic estimate — not a scraped market GMP quote or investment advice.
                 </p>
               </div>
-            ) : gmpData ? (
-              <div className="space-y-3 text-xs">
-                <div className="rounded-lg border px-3 py-2 flex items-center gap-2 text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
-                  <span>{gmpData.unofficial_notice}</span>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Avg Diff (₹)</div>
-                    <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_difference_rs ?? "—"}</div>
-                  </div>
-                  <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Avg Rel. Diff (%)</div>
-                    <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_relative_diff_pct ?? "—"}</div>
-                  </div>
-                  <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                    <div style={{ color: "var(--text-muted)" }}>Directional Agree</div>
-                    <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.directional_agreement_pct ?? "—"}%</div>
-                  </div>
-                </div>
-              </div>
+            </div>
+
+            {!autoGmp.hasIssuePrice ? (
+              <EmptyCard
+                icon={Sparkles}
+                title="Price Band Pending"
+                message="Estimated GMP will calculate automatically once the official price band is announced."
+              />
             ) : (
-              <div className="p-4 text-xs" style={{ color: "var(--text-muted)" }}>Checking compliance status...</div>
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. GMP / Share</div>
+                    <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.estGmpRs >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)}
+                    </div>
+                    <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      Range: ₹{autoGmp.estGmpLowRs.toFixed(2)} – ₹{autoGmp.estGmpHighRs.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Price</div>
+                    <div className="text-xl font-bold font-mono-num mt-0.5">
+                      ₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </div>
+                    <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      Issue: ₹{autoGmp.issuePrice.toLocaleString("en-IN")}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Gain</div>
+                    <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.estGainPct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(2)}%
+                    </div>
+                    <div className="text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      {autoGmp.hasSubscription ? "Live-demand adjusted" : "Pre-open baseline"}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit (1 Lot · {autoGmp.lotSize} sh)</div>
+                    <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                      {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
+                    </div>
+                    <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
+                      Inv: ₹{autoGmp.minInvestment.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border-subtle)" }}>
+                  <div className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider border-b" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                    Model Calculation Breakdown
+                  </div>
+                  <table className="w-full text-xs">
+                    <tbody>
+                      {autoGmp.factors.map((f) => (
+                        <tr key={f.label} className="border-b last:border-b-0" style={{ borderColor: "var(--border-subtle)" }}>
+                          <td className="py-2.5 px-4 font-semibold">{f.label}</td>
+                          <td className="py-2.5 px-4" style={{ color: "var(--text-muted)" }}>{f.detail}</td>
+                          <td className={`py-2.5 px-4 text-right font-mono-num font-bold ${f.impactPct > 0 ? "text-emerald-500" : f.impactPct < 0 ? "text-rose-500" : ""}`}>
+                            {f.impactPct > 0 ? "+" : ""}{f.impactPct.toFixed(2)}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
+
+          {gmpBlockedMsg ? (
+            <div className="rounded-2xl border p-4 space-y-1.5 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="flex items-center gap-2 text-amber-500 font-bold">
+                <Lock className="w-4 h-4" />
+                <span>External GMP Benchmark Storage Locked</span>
+              </div>
+              <p style={{ color: "var(--text-secondary)" }}>{gmpBlockedMsg}</p>
+              <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Unofficial external GMP observations stay strictly separate from official exchange listing prices and require active compliance approval.
+              </p>
+            </div>
+          ) : gmpData ? (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-xl border px-3.5 py-2.5 flex items-center gap-2 text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>{gmpData.unofficial_notice}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                  <div style={{ color: "var(--text-muted)" }}>Avg Diff (₹)</div>
+                  <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_difference_rs ?? "—"}</div>
+                </div>
+                <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                  <div style={{ color: "var(--text-muted)" }}>Avg Rel. Diff (%)</div>
+                  <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_relative_diff_pct ?? "—"}</div>
+                </div>
+                <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                  <div style={{ color: "var(--text-muted)" }}>Directional Agree</div>
+                  <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.directional_agreement_pct ?? "—"}%</div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="p-4 text-xs" style={{ color: "var(--text-muted)" }}>Checking compliance status...</div>
+          )}
+        </div>
       )}
     </div>
   );
