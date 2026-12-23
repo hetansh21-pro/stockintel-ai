@@ -44,6 +44,8 @@ export function IpoDetailView({ slug }: { slug: string }) {
   const [tab, setTab] = useState<DetailTab>("overview");
   const [gmpData, setGmpData] = useState<any>(null);
   const [gmpBlockedMsg, setGmpBlockedMsg] = useState("");
+  const [calcGmpInput, setCalcGmpInput] = useState<string>("");
+  const [calcLots, setCalcLots] = useState<number>(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -51,7 +53,15 @@ export function IpoDetailView({ slug }: { slug: string }) {
     setLoading(true);
     setError("");
     apiFetch<IPODetailPayload>(`/api/ipo/${encodeURIComponent(slug)}`)
-      .then((d) => setIpo(d))
+      .then((d) => {
+        setIpo(d);
+        const refP = d.price_band.final_issue_price || d.price_band.high || d.price_band.low || 0;
+        const totalSub = d.latest_subscription?.total_x ?? 0;
+        if (refP > 0) {
+          const estPct = totalSub > 0 ? Math.min(60, Math.max(0, Math.log10(1 + totalSub) * 14)) : 0;
+          setCalcGmpInput(String(Math.round((refP * estPct) / 100)));
+        }
+      })
       .catch((e: any) => setError(e?.message || "Failed to load IPO details"))
       .finally(() => setLoading(false));
   }, [slug]);
@@ -414,44 +424,133 @@ export function IpoDetailView({ slug }: { slug: string }) {
         </div>
       )}
 
-      {/* H. COMPLIANCE-GATED GMP VALIDATION */}
-      {tab === "gmp" && (
-        gmpBlockedMsg ? (
-          <div className="rounded-xl border p-6 space-y-2 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-            <div className="flex items-center gap-2 text-amber-500 font-bold text-sm">
-              <Lock className="w-4 h-4" />
-              <span>Private GMP Validation Module Locked</span>
+      {/* H. ESTIMATED GMP CALCULATOR + COMPLIANCE-GATED VALIDATION */}
+      {tab === "gmp" && (() => {
+        const issueP = ipo.price_band.final_issue_price || ipo.price_band.high || ipo.price_band.low || 0;
+        const lotSz = ipo.price_band.lot_size || 1;
+        const totalSub = ipo.latest_subscription?.total_x ?? null;
+        const modelEstPct = totalSub && totalSub > 0 ? Math.min(60, Math.max(0, Math.log10(1 + totalSub) * 14)) : null;
+        const modelEstRs = modelEstPct !== null && issueP > 0 ? +((issueP * modelEstPct) / 100).toFixed(2) : null;
+        const userGmp = Number(calcGmpInput);
+        const activeGmp = Number.isFinite(userGmp) ? userGmp : 0;
+        const estListPrice = issueP + activeGmp;
+        const estGainPct = issueP > 0 ? (activeGmp / issueP) * 100 : 0;
+        const totalShares = Math.max(1, calcLots) * lotSz;
+        const totalInvest = totalShares * issueP;
+        const estProfit = totalShares * activeGmp;
+
+        return (
+          <div className="space-y-4">
+            {/* Interactive Model-Calculated GMP & Listing Gain Simulator */}
+            <div className="rounded-xl border p-4 space-y-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-bold">GMP &amp; Listing Gain Calculator (Model Estimate)</div>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Simulated from official NSE issue price, lot size{totalSub ? ` & ${totalSub.toFixed(2)}x subscription` : ""}. Unofficial estimate — not a market GMP quote.
+                  </div>
+                </div>
+                {modelEstRs !== null && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-500">
+                    Heuristic Model Est: ₹{modelEstRs} ({modelEstPct?.toFixed(1)}%)
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span style={{ color: "var(--text-muted)" }}>Issue Price (Upper Band)</span>
+                  <div className="px-3 py-2 rounded-lg border font-mono-num font-bold" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                    {issueP > 0 ? `₹${issueP.toLocaleString("en-IN")}` : "Data unavailable"}
+                  </div>
+                </label>
+                <label className="space-y-1">
+                  <span style={{ color: "var(--text-muted)" }}>Estimated GMP per Share (₹)</span>
+                  <input
+                    type="number"
+                    value={calcGmpInput}
+                    onChange={(e) => setCalcGmpInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono-num font-bold focus:outline-none"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span style={{ color: "var(--text-muted)" }}>Lots ({lotSz} shares/lot)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={calcLots}
+                    onChange={(e) => setCalcLots(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full px-3 py-2 rounded-lg border bg-transparent font-mono-num font-bold focus:outline-none"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 text-xs">
+                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Price</div>
+                  <div className="text-lg font-bold font-mono-num mt-0.5">₹{estListPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</div>
+                </div>
+                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Gain</div>
+                  <div className={`text-lg font-bold font-mono-num mt-0.5 ${estGainPct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                    {estGainPct >= 0 ? "+" : ""}{estGainPct.toFixed(2)}%
+                  </div>
+                </div>
+                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Investment ({totalShares} sh)</div>
+                  <div className="text-lg font-bold font-mono-num mt-0.5">₹{totalInvest.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</div>
+                </div>
+                <div className="rounded-lg border p-3" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit / Loss</div>
+                  <div className={`text-lg font-bold font-mono-num mt-0.5 ${estProfit >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                    {estProfit >= 0 ? "+" : ""}₹{estProfit.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+                  </div>
+                </div>
+              </div>
             </div>
-            <p style={{ color: "var(--text-secondary)" }}>{gmpBlockedMsg}</p>
-            <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-              All server-side GMP endpoints remain blocked until an active compliance approval record is granted. Unofficial GMP data is never mixed with exchange listing prices.
-            </p>
+
+            {gmpBlockedMsg ? (
+              <div className="rounded-xl border p-4 space-y-1.5 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="flex items-center gap-2 text-amber-500 font-bold">
+                  <Lock className="w-4 h-4" />
+                  <span>External GMP Benchmark Storage Locked</span>
+                </div>
+                <p style={{ color: "var(--text-secondary)" }}>{gmpBlockedMsg}</p>
+                <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  Unofficial external GMP observations stay strictly separate from official exchange listing prices and require active compliance approval.
+                </p>
+              </div>
+            ) : gmpData ? (
+              <div className="space-y-3 text-xs">
+                <div className="rounded-lg border px-3 py-2 flex items-center gap-2 text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
+                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <span>{gmpData.unofficial_notice}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>Avg Diff (₹)</div>
+                    <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_difference_rs ?? "—"}</div>
+                  </div>
+                  <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>Avg Rel. Diff (%)</div>
+                    <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_relative_diff_pct ?? "—"}</div>
+                  </div>
+                  <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                    <div style={{ color: "var(--text-muted)" }}>Directional Agree</div>
+                    <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.directional_agreement_pct ?? "—"}%</div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 text-xs" style={{ color: "var(--text-muted)" }}>Checking compliance status...</div>
+            )}
           </div>
-        ) : gmpData ? (
-          <div className="space-y-3 text-xs">
-            <div className="rounded-lg border px-3 py-2 flex items-center gap-2 text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
-              <ShieldAlert className="w-4 h-4 shrink-0" />
-              <span>{gmpData.unofficial_notice}</span>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div style={{ color: "var(--text-muted)" }}>Avg Diff (₹)</div>
-                <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_difference_rs ?? "—"}</div>
-              </div>
-              <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div style={{ color: "var(--text-muted)" }}>Avg Rel. Diff (%)</div>
-                <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_relative_diff_pct ?? "—"}</div>
-              </div>
-              <div className="rounded-xl border p-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
-                <div style={{ color: "var(--text-muted)" }}>Directional Agree</div>
-                <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.directional_agreement_pct ?? "—"}%</div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="p-6 text-xs" style={{ color: "var(--text-muted)" }}>Checking compliance status...</div>
-        )
-      )}
+        );
+      })()}
     </div>
   );
 }

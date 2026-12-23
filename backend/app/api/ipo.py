@@ -1074,6 +1074,14 @@ def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
     ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
     if not ipo:
         raise HTTPException(status_code=404, detail="IPO not found.")
+    if (
+        ipo.symbol
+        and (not ipo.price_band or ipo.price_band.lot_size is None)
+        and "PYTEST_CURRENT_TEST" not in os.environ
+    ):
+        from app.services.nse_ipo_sync import enrich_single_nse_ipo
+
+        enrich_single_nse_ipo(db, ipo)
     summary = _serialize_summary(ipo)
     summary["description"] = ipo.description
     summary["documents"] = [

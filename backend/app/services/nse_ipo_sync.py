@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.models.ipo_models import (
     DataIngestionLog,
+    IPOAllotment,
     IPODate,
+    IPODocument,
     IPOIssueDetails,
     IPOListingResult,
     IPOMaster,
@@ -84,6 +86,98 @@ def _safe_float(raw: Any) -> Optional[float]:
         return val if val >= 0 else None
     except Exception:
         return None
+
+
+_REGISTRAR_URLS: Dict[str, str] = {
+    "kfintech": "https://kosmic.kfintech.com/ipostatus/",
+    "kfin": "https://kosmic.kfintech.com/ipostatus/",
+    "mufg intime": "https://in.mpms.mufg.com/Initial_Offer/public-issues.html",
+    "link intime": "https://in.mpms.mufg.com/Initial_Offer/public-issues.html",
+    "bigshare": "https://ipo.bigshareonline.com/IPO_Status.html",
+    "maashitla": "https://maashitla.com/allotment-status/public-issues",
+    "cameo": "https://ipo.cameoindia.com/",
+    "skyline": "https://www.skylinerta.com/ipo.php",
+    "purva": "https://www.purvashare.com/investor-service/ipo-query",
+    "integrated": "https://www.integratedregistry.in/RegistrarsToSTA.aspx?OD=1",
+}
+
+
+def _match_registrar_url(name: Optional[str]) -> Optional[str]:
+    if not name:
+        return None
+    low = name.lower()
+    for key, url in _REGISTRAR_URLS.items():
+        if key in low:
+            return url
+    return None
+
+
+def _add_business_days(iso_date: Optional[str], days: int) -> Optional[str]:
+    if not iso_date:
+        return None
+    try:
+        dt = datetime.strptime(iso_date[:10], "%Y-%m-%d").date()
+        added = 0
+        while added < days:
+            dt += timedelta(days=1)
+            if dt.weekday() < 5:
+                added += 1
+        return dt.strftime("%Y-%m-%d")
+    except Exception:
+        return None
+
+
+def _parse_nse_issue_info(data_list: List[Dict[str, Any]], ref_price: Optional[float]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {
+        "lot_size": None,
+        "face_value": None,
+        "fresh_issue_cr": None,
+        "ofs_cr": None,
+        "registrar_name": None,
+        "registrar_url": None,
+        "rhp_url": None,
+        "description": None,
+    }
+    for item in data_list:
+        title = str(item.get("title") or "").strip().lower()
+        val = str(item.get("value") or "").strip().strip('"').strip()
+        if not title or not val:
+            continue
+        if "bid lot" in title or "minimum order quantity" in title:
+            m = re.search(r"(\d[\d,]*)", val)
+            if m and out["lot_size"] is None:
+                try:
+                    out["lot_size"] = int(m.group(1).replace(",", ""))
+                except Exception:
+                    pass
+        elif "face value" in title:
+            m = re.search(r"(\d+(?:\.\d+)?)", val)
+            if m:
+                try:
+                    out["face_value"] = float(m.group(1))
+                except Exception:
+                    pass
+        elif title == "issue size":
+            out["description"] = val
+            if ref_price and ref_price > 0:
+                mf = re.search(r"fresh issue[^\d]{0,20}([\d,]+)", val, re.IGNORECASE)
+                if mf:
+                    try:
+                        out["fresh_issue_cr"] = round((float(mf.group(1).replace(",", "")) * ref_price) / 1e7, 2)
+                    except Exception:
+                        pass
+                mo = re.search(r"offer for sale[^\d]{0,20}([\d,]+)", val, re.IGNORECASE)
+                if mo:
+                    try:
+                        out["ofs_cr"] = round((float(mo.group(1).replace(",", "")) * ref_price) / 1e7, 2)
+                    except Exception:
+                        pass
+        elif "name of the registrar" in title:
+            out["registrar_name"] = val
+            out["registrar_url"] = _match_registrar_url(val)
+        elif "red herring prospectus" in title and val.startswith("http"):
+            out["rhp_url"] = val
+    return out
 
 
 def _detect_ipo_type(seg: Optional[str], series: Optional[str], sec_type: Optional[str] = None) -> str:
@@ -185,8 +279,8 @@ def _upsert_nse_ipo(
     return ipo
 
 
-def _fetch_nse_bid_breakdown(client: httpx.Client, symbol: str) -> Dict[str, Optional[float]]:
-    out: Dict[str, Optional[float]] = {
+def _fetch_nse_detail(client: httpx.Client, symbol: str, ref_price: Optional[float]) -> Tuple[Dict[str, Optional[float]], Dict[str, Any]]:
+    sub: Dict[str, Optional[float]] = {
         "retail_x": None,
         "nii_x": None,
         "qib_x": None,
@@ -194,11 +288,13 @@ def _fetch_nse_bid_breakdown(client: httpx.Client, symbol: str) -> Dict[str, Opt
         "shareholder_x": None,
         "total_x": None,
     }
+    info: Dict[str, Any] = {}
     try:
         r = client.get(f"https://www.nseindia.com/api/ipo-detail?symbol={symbol}", timeout=8.0)
         if r.status_code != 200:
-            return out
-        details = r.json().get("bidDetails") or []
+            return sub, info
+        payload = r.json()
+        details = payload.get("bidDetails") or []
         for row in details:
             cat = str(row.get("category") or "").lower()
             sr = str(row.get("srNo") or "").strip()
@@ -207,20 +303,122 @@ def _fetch_nse_bid_breakdown(client: httpx.Client, symbol: str) -> Dict[str, Opt
                 continue
             val = round(val, 2)
             if sr == "1" or ("qualified institutional" in cat and "(" not in sr):
-                out["qib_x"] = val
+                sub["qib_x"] = val
             elif sr == "2" or (cat.startswith("non institutional") and "(" not in sr):
-                out["nii_x"] = val
+                sub["nii_x"] = val
             elif sr == "3" or "retail individual" in cat:
-                out["retail_x"] = val
+                sub["retail_x"] = val
             elif "employee" in cat and "(" not in sr:
-                out["employee_x"] = val
+                sub["employee_x"] = val
             elif "shareholder" in cat and "(" not in sr:
-                out["shareholder_x"] = val
+                sub["shareholder_x"] = val
             elif cat == "total":
-                out["total_x"] = val
+                sub["total_x"] = val
+        info_list = (payload.get("issueInfo") or {}).get("dataList") or []
+        if isinstance(info_list, list):
+            info = _parse_nse_issue_info(info_list, ref_price)
     except Exception:
         pass
-    return out
+    return sub, info
+
+
+def _apply_issue_info(db: Session, ipo: IPOMaster, info: Dict[str, Any], close_date: Optional[str]) -> None:
+    if not ipo.price_band:
+        ipo.price_band = IPOPriceBand(ipo_id=ipo.id)
+    if not ipo.issue_details:
+        ipo.issue_details = IPOIssueDetails(ipo_id=ipo.id)
+    if not ipo.dates:
+        ipo.dates = IPODate(ipo_id=ipo.id)
+
+    if info.get("lot_size"):
+        ipo.price_band.lot_size = int(info["lot_size"])
+        ref_p = ipo.price_band.final_issue_price or ipo.price_band.price_high or ipo.price_band.price_low
+        if ref_p and ref_p > 0:
+            ipo.price_band.min_investment = round(ipo.price_band.lot_size * ref_p, 2)
+    if info.get("face_value") is not None:
+        ipo.price_band.face_value = float(info["face_value"])
+    if info.get("fresh_issue_cr") is not None:
+        ipo.issue_details.fresh_issue_cr = float(info["fresh_issue_cr"])
+    if info.get("ofs_cr") is not None:
+        ipo.issue_details.ofs_cr = float(info["ofs_cr"])
+    if info.get("description") and not ipo.description:
+        ipo.description = str(info["description"])
+    if info.get("registrar_name"):
+        ipo.registrar_name = str(info["registrar_name"])
+    if info.get("registrar_url"):
+        ipo.registrar_url = str(info["registrar_url"])
+    if info.get("registrar_name") or info.get("registrar_url"):
+        if not ipo.allotment:
+            ipo.allotment = IPOAllotment(ipo_id=ipo.id)
+        ipo.allotment.registrar_name = ipo.registrar_name
+        ipo.allotment.registrar_url = ipo.registrar_url
+        ipo.allotment.exchange_info = ipo.exchange
+
+    # SEBI T+3 timeline defaults when official dates are not yet posted by NSE
+    if close_date:
+        if not ipo.dates.allotment_date:
+            ipo.dates.allotment_date = _add_business_days(close_date, 1)
+        if not ipo.dates.refund_date:
+            ipo.dates.refund_date = _add_business_days(close_date, 2)
+        if not ipo.dates.listing_date:
+            ipo.dates.listing_date = _add_business_days(close_date, 3)
+        if ipo.allotment and not ipo.allotment.allotment_date:
+            ipo.allotment.allotment_date = ipo.dates.allotment_date
+
+    rhp_url = info.get("rhp_url")
+    if rhp_url:
+        exists = (
+            db.query(IPODocument)
+            .filter(IPODocument.ipo_id == ipo.id, IPODocument.doc_type == "RHP")
+            .first()
+        )
+        if not exists:
+            db.add(
+                IPODocument(
+                    ipo_id=ipo.id,
+                    doc_type="RHP",
+                    title=f"{ipo.company_name} — Red Herring Prospectus (RHP)",
+                    url=rhp_url,
+                    source="NSE India Official",
+                )
+            )
+
+
+def enrich_single_nse_ipo(db: Session, ipo: IPOMaster) -> bool:
+    """Enriches a single IPO record from NSE ipo-detail (lot size, face value, fresh/OFS, registrar, RHP, T+3 dates)."""
+    if not ipo.symbol:
+        return False
+    source_page = "https://www.nseindia.com/market-data/all-upcoming-issues-ipo"
+    ref_p = (ipo.price_band.final_issue_price or ipo.price_band.price_high or ipo.price_band.price_low) if ipo.price_band else None
+    try:
+        with httpx.Client(headers=_HEADERS, timeout=8.0, follow_redirects=True) as client:
+            client.get(source_page)
+            sub, info = _fetch_nse_detail(client, ipo.symbol, ref_p)
+            close_dt = ipo.dates.close_date if ipo.dates else None
+            _apply_issue_info(db, ipo, info, close_dt)
+            if any(v is not None for v in sub.values()):
+                now = datetime.now(timezone.utc)
+                db.add(
+                    IPOSubscription(
+                        ipo_id=ipo.id,
+                        recorded_at=now,
+                        day_label=now.strftime("%d %b"),
+                        retail_x=sub.get("retail_x"),
+                        nii_x=sub.get("nii_x"),
+                        qib_x=sub.get("qib_x"),
+                        employee_x=sub.get("employee_x"),
+                        shareholder_x=sub.get("shareholder_x"),
+                        total_x=sub.get("total_x"),
+                        source="NSE India Official",
+                        source_url=source_page,
+                    )
+                )
+            db.commit()
+            db.refresh(ipo)
+            return True
+    except Exception:
+        db.rollback()
+        return False
 
 
 def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
@@ -252,18 +450,19 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
                     if not name:
                         continue
                     p_low, p_high = _parse_price_band(row.get("issuePrice"))
-                    sub = _fetch_nse_bid_breakdown(client, sym) if sym else {}
+                    sub, info = _fetch_nse_detail(client, sym, p_high or p_low) if sym else ({}, {})
                     tot = _safe_float(row.get("noOfTime"))
                     if tot is not None and sub.get("total_x") is None:
                         sub["total_x"] = round(tot, 2)
-                    _upsert_nse_ipo(
+                    close_dt = _parse_nse_date(row.get("issueEndDate"))
+                    ipo = _upsert_nse_ipo(
                         db,
                         company_name=name,
                         symbol=sym,
                         status="open",
                         ipo_type=_detect_ipo_type(row.get("segment"), row.get("series")),
                         open_date=_parse_nse_date(row.get("issueStartDate")),
-                        close_date=_parse_nse_date(row.get("issueEndDate")),
+                        close_date=close_dt,
                         listing_date=None,
                         price_low=p_low,
                         price_high=p_high,
@@ -272,6 +471,7 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
                         source_url=source_page,
                         sub_breakdown=sub,
                     )
+                    _apply_issue_info(db, ipo, info, close_dt)
                     processed += 1
             else:
                 errors.append(f"current-issue HTTP {r_cur.status_code}")
@@ -286,14 +486,16 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
                     if not name:
                         continue
                     p_low, p_high = _parse_price_band(row.get("issuePrice"))
-                    _upsert_nse_ipo(
+                    _, info = _fetch_nse_detail(client, sym, p_high or p_low) if sym else ({}, {})
+                    close_dt = _parse_nse_date(row.get("issueEndDate"))
+                    ipo = _upsert_nse_ipo(
                         db,
                         company_name=name,
                         symbol=sym,
                         status="upcoming",
                         ipo_type=_detect_ipo_type(row.get("segment"), row.get("series")),
                         open_date=_parse_nse_date(row.get("issueStartDate")),
-                        close_date=_parse_nse_date(row.get("issueEndDate")),
+                        close_date=close_dt,
                         listing_date=None,
                         price_low=p_low,
                         price_high=p_high,
@@ -301,6 +503,7 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
                         shares_offered=_safe_float(row.get("issueSize")),
                         source_url=source_page,
                     )
+                    _apply_issue_info(db, ipo, info, close_dt)
                     processed += 1
             else:
                 errors.append(f"upcoming-issues HTTP {r_up.status_code}")
