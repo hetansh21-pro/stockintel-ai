@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AreaSeries,
   BarSeries,
+  BaselineSeries,
   CandlestickSeries,
   ColorType,
   CrosshairMode,
@@ -17,7 +18,6 @@ import {
   type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
-  type Logical,
   type SeriesType,
   type Time,
 } from "lightweight-charts";
@@ -26,11 +26,17 @@ import {
   ArrowUpRight,
   BarChart2,
   Briefcase,
+  Camera,
   CandlestickChart,
   ChevronDown,
+  ChevronRight,
+  Copy,
   Eraser,
   Eye,
   EyeOff,
+  Layers,
+  Lock,
+  Magnet,
   Maximize2,
   Menu,
   Minimize2,
@@ -38,7 +44,10 @@ import {
   Moon,
   MousePointer,
   Pause,
+  PenTool,
+  Pin,
   Play,
+  Redo2,
   RotateCcw,
   Ruler,
   Scissors,
@@ -50,9 +59,12 @@ import {
   StepBack,
   StepForward,
   Sun,
+  Trash2,
   TrendingDown,
   TrendingUp,
+  Type,
   Undo2,
+  Unlock,
   X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
@@ -71,22 +83,14 @@ import {
   detectCandlePattern,
   toHeikinAshi,
 } from "@/lib/technicalIndicators";
-
-type ChartStyle = "candles" | "heikin_ashi" | "bars" | "area";
-type DrawTool = "cursor" | "trendline" | "hline" | "fib" | "rect" | "measure";
-
-interface DrawPoint {
-  logical: number;
-  price: number;
-}
-
-interface ChartDrawing {
-  id: string;
-  tool: Exclude<DrawTool, "cursor">;
-  p1: DrawPoint;
-  p2?: DrawPoint;
-  color: string;
-}
+import {
+  ChartDrawing,
+  ChartStyle,
+  DRAWING_TOOL_GROUPS,
+  DrawTool,
+  getToolLabel,
+} from "@/lib/chartDrawingTypes";
+import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
 
 interface PaperTrade {
   id: string;
@@ -217,230 +221,20 @@ const REPLAY_SPEEDS = [
   { label: "10x", ms: 75 },
 ];
 
-const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const TRADES_STORAGE_KEY = "stockintel_replay_trades_v1";
 const CASH_STORAGE_KEY = "stockintel_replay_cash_v1";
 const CHART_STATE_KEY = "stockintel_chart_state_v1";
 const CUSTOM_TFS_STORAGE_KEY = "stockintel_custom_tfs_v1";
 const DRAWINGS_STORAGE_PREFIX = "stockintel_chart_drawings_v1";
 
-/**
- * Isolated SVG overlay so pan/zoom coordinate refreshes happen at 60fps via rAF
- * without re-rendering the parent TradingViewTerminal component or toolbars.
- */
-const DrawingOverlay = memo(function DrawingOverlay({
-  chartRef,
-  mainSeriesRef,
-  chartContainerRef,
-  drawTool,
-  drawings,
-  hideDrawings,
-  onAddDrawing,
-  onFinishTool,
-  subscribeSync,
-}: {
-  chartRef: React.RefObject<IChartApi | null>;
-  mainSeriesRef: React.RefObject<ISeriesApi<SeriesType, Time> | null>;
-  chartContainerRef: React.RefObject<HTMLDivElement | null>;
-  drawTool: DrawTool;
-  drawings: ChartDrawing[];
-  hideDrawings: boolean;
-  onAddDrawing: (d: ChartDrawing) => void;
-  onFinishTool: () => void;
-  subscribeSync: (cb: () => void) => () => void;
-}) {
-  const [pendingPoint, setPendingPoint] = useState<DrawPoint | null>(null);
-  const [hoverPoint, setHoverPoint] = useState<DrawPoint | null>(null);
-  const [, setTick] = useState(0);
-
-  useEffect(() => {
-    setPendingPoint(null);
-    setHoverPoint(null);
-  }, [drawTool]);
-
-  useEffect(() => {
-    let rafId = 0;
-    const unsub = subscribeSync(() => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        setTick((t) => (t + 1) % 100000);
-      });
-    });
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      unsub();
-    };
-  }, [subscribeSync]);
-
-  const coordFromPointer = (clientX: number, clientY: number): DrawPoint | null => {
-    const el = chartContainerRef.current;
-    const chart = chartRef.current;
-    const mainS = mainSeriesRef.current;
-    if (!el || !chart || !mainS) return null;
-    const rect = el.getBoundingClientRect();
-    const logical = chart.timeScale().coordinateToLogical(clientX - rect.left);
-    const price = mainS.coordinateToPrice(clientY - rect.top);
-    if (logical === null || price === null) return null;
-    return { logical: Number(logical), price: +Number(price).toFixed(2) };
-  };
-
-  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (drawTool === "cursor") return;
-    const pt = coordFromPointer(e.clientX, e.clientY);
-    if (!pt) return;
-
-    if (drawTool === "hline") {
-      onAddDrawing({ id: `d-${Date.now()}`, tool: "hline", p1: pt, color: "#f59e0b" });
-      onFinishTool();
-      return;
-    }
-
-    if (!pendingPoint) {
-      setPendingPoint(pt);
-      setHoverPoint(pt);
-    } else {
-      const col =
-        drawTool === "trendline"
-          ? "#2962ff"
-          : drawTool === "fib"
-          ? "#a855f7"
-          : drawTool === "measure"
-          ? "#0ea5e9"
-          : "#4f46e5";
-      onAddDrawing({ id: `d-${Date.now()}`, tool: drawTool, p1: pendingPoint, p2: pt, color: col });
-      setPendingPoint(null);
-      setHoverPoint(null);
-      onFinishTool();
-    }
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (drawTool === "cursor" || !pendingPoint) return;
-    const pt = coordFromPointer(e.clientX, e.clientY);
-    if (pt) setHoverPoint(pt);
-  };
-
-  const chart = chartRef.current;
-  const mainS = mainSeriesRef.current;
-  const activeItems = useMemo(() => {
-    if (hideDrawings && !pendingPoint) return [];
-    const list = hideDrawings ? [] : drawings;
-    return pendingPoint && hoverPoint && drawTool !== "cursor" && drawTool !== "hline"
-      ? [...list, { id: "preview", tool: drawTool, p1: pendingPoint, p2: hoverPoint, color: "#2962ff", isPreview: true }]
-      : list;
-  }, [hideDrawings, drawings, pendingPoint, hoverPoint, drawTool]);
-
-  const rendered =
-    chart && mainS
-      ? activeItems
-          .filter((d) => d.tool !== "hline")
-          .map((d) => {
-            const x1 = chart.timeScale().logicalToCoordinate(d.p1.logical as Logical);
-            const y1 = mainS.priceToCoordinate(d.p1.price);
-            const x2 = d.p2 ? chart.timeScale().logicalToCoordinate(d.p2.logical as Logical) : x1;
-            const y2 = d.p2 ? mainS.priceToCoordinate(d.p2.price) : y1;
-            return { ...d, x1, y1, x2, y2 };
-          })
-          .filter((d) => d.x1 !== null && d.y1 !== null && d.x2 !== null && d.y2 !== null)
-      : [];
-
-  return (
-    <svg
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      className={`absolute inset-0 w-full h-full z-10 ${drawTool === "cursor" ? "pointer-events-none" : "pointer-events-auto cursor-crosshair"}`}
-    >
-      {rendered.map((d: any) => {
-        if (d.tool === "trendline") {
-          return (
-            <g key={d.id}>
-              <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={d.color} strokeWidth={2} strokeDasharray={d.isPreview ? "4 3" : undefined} />
-              <circle cx={d.x1} cy={d.y1} r={3.5} fill="#fff" stroke={d.color} strokeWidth={2} />
-              <circle cx={d.x2} cy={d.y2} r={3.5} fill="#fff" stroke={d.color} strokeWidth={2} />
-            </g>
-          );
-        }
-        if (d.tool === "rect") {
-          const rx = Math.min(d.x1, d.x2);
-          const ry = Math.min(d.y1, d.y2);
-          const rw = Math.max(4, Math.abs(d.x2 - d.x1));
-          const rh = Math.max(4, Math.abs(d.y2 - d.y1));
-          return (
-            <rect
-              key={d.id}
-              x={rx}
-              y={ry}
-              width={rw}
-              height={rh}
-              fill="rgba(41,98,255,0.12)"
-              stroke="#2962ff"
-              strokeWidth={1.5}
-            />
-          );
-        }
-        if (d.tool === "measure") {
-          const rx = Math.min(d.x1, d.x2);
-          const ry = Math.min(d.y1, d.y2);
-          const rw = Math.max(4, Math.abs(d.x2 - d.x1));
-          const rh = Math.max(4, Math.abs(d.y2 - d.y1));
-          const dp = (d.p2.price - d.p1.price);
-          const pct = d.p1.price > 0 ? (dp / d.p1.price) * 100 : 0;
-          const bars = Math.abs(Math.round(d.p2.logical - d.p1.logical));
-          const up = dp >= 0;
-          const boxCol = up ? "#089981" : "#f23645";
-          return (
-            <g key={d.id}>
-              <rect x={rx} y={ry} width={rw} height={rh} fill={up ? "rgba(8,153,129,0.15)" : "rgba(242,54,69,0.15)"} stroke={boxCol} strokeWidth={1.2} />
-              <line x1={d.x1} y1={d.y1} x2={d.x2} y2={d.y2} stroke={boxCol} strokeWidth={1.5} strokeDasharray="3 3" />
-              <rect x={rx + rw / 2 - 72} y={ry + rh + 6} width={144} height={22} rx={4} fill={boxCol} />
-              <text x={rx + rw / 2} y={ry + rh + 21} textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffffff">
-                {dp >= 0 ? "+" : ""}{dp.toFixed(2)} ({pct >= 0 ? "+" : ""}{pct.toFixed(2)}%) · {bars}b
-              </text>
-            </g>
-          );
-        }
-        if (d.tool === "fib") {
-          const leftX = Math.min(d.x1, d.x2);
-          const rightX = Math.max(d.x1, d.x2);
-          const dy = d.y2 - d.y1;
-          const dp = d.p2.price - d.p1.price;
-          return (
-            <g key={d.id}>
-              {FIB_LEVELS.map((lvl) => {
-                const ly = d.y1 + dy * lvl;
-                const lp = (d.p1.price + dp * lvl).toFixed(1);
-                return (
-                  <g key={lvl}>
-                    <line
-                      x1={leftX}
-                      y1={ly}
-                      x2={Math.max(rightX, leftX + 140)}
-                      y2={ly}
-                      stroke={lvl === 0.5 || lvl === 0.618 ? "#f59e0b" : "#a855f7"}
-                      strokeWidth={lvl === 0.618 ? 1.8 : 1}
-                      strokeDasharray={lvl === 0 || lvl === 1 ? undefined : "3 3"}
-                    />
-                    <text
-                      x={leftX + 4}
-                      y={ly - 3}
-                      fontSize="10"
-                      fill={lvl === 0.5 || lvl === 0.618 ? "#f59e0b" : "#a855f7"}
-                      fontWeight="600"
-                    >
-                      {(lvl * 100).toFixed(1)}% (₹{lp})
-                    </text>
-                  </g>
-                );
-              })}
-            </g>
-          );
-        }
-        return null;
-      })}
-    </svg>
-  );
-});
+function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem("stockintel_token");
+  } catch {
+    return null;
+  }
+}
 
 export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: string }) {
   const { theme, setTheme } = useApp();
@@ -468,6 +262,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [showIndMenu, setShowIndMenu] = useState(false);
   const [showStyleMenu, setShowStyleMenu] = useState(false);
   const [tradeDrawerOpen, setTradeDrawerOpen] = useState(false);
+  const [showObjectTree, setShowObjectTree] = useState(false);
+  const [openToolGroup, setOpenToolGroup] = useState<string | null>(null);
+  const [groupActiveTool, setGroupActiveTool] = useState<Record<string, DrawTool>>({
+    lines: "trendline",
+    channels_fib: "fib",
+    shapes: "rect",
+    annotations: "text",
+    positions: "long_pos",
+  });
 
   // Indicators
   const [showEma9, setShowEma9] = useState(false);
@@ -482,10 +285,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [showRsi, setShowRsi] = useState(false);
   const [showMacd, setShowMacd] = useState(false);
 
-  // Drawing Tools
+  // Interactive Drawing System + History
   const [drawTool, setDrawTool] = useState<DrawTool>("cursor");
   const [drawings, setDrawings] = useState<ChartDrawing[]>([]);
+  const [undoStack, setUndoStack] = useState<ChartDrawing[][]>([]);
+  const [redoStack, setRedoStack] = useState<ChartDrawing[][]>([]);
+  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
   const [hideDrawings, setHideDrawings] = useState(false);
+  const [lockAllDrawings, setLockAllDrawings] = useState(false);
+  const [magnetEnabled, setMagnetEnabled] = useState(false);
+  const [stayInDrawMode, setStayInDrawMode] = useState(false);
 
   // Bar Replay
   const [replayActive, setReplayActive] = useState(false);
@@ -628,11 +437,141 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     if (saved?.interval && isValidTimeframe(saved.interval)) {
       setIntervalKey(String(saved.interval).toLowerCase());
     }
-    if (saved?.chartStyle && ["candles", "heikin_ashi", "bars", "area"].includes(saved.chartStyle)) {
+    if (
+      saved?.chartStyle &&
+      ["candles", "hollow_candles", "heikin_ashi", "bars", "line", "area", "baseline"].includes(saved.chartStyle)
+    ) {
       setChartStyle(saved.chartStyle);
     }
     setHydrated(true);
   }, [initialSymbol]);
+
+  const commitDrawings = useCallback((updater: (prev: ChartDrawing[]) => ChartDrawing[]) => {
+    setDrawings((prev) => {
+      const next = updater(prev);
+      setUndoStack((u) => [...u.slice(-39), prev]);
+      setRedoStack([]);
+      return next;
+    });
+  }, []);
+
+  const handleAddDrawing = useCallback(
+    (d: ChartDrawing) => commitDrawings((prev) => [...prev, d]),
+    [commitDrawings]
+  );
+
+  const handleUpdateDrawing = useCallback(
+    (d: ChartDrawing) => commitDrawings((prev) => prev.map((x) => (x.id === d.id ? d : x))),
+    [commitDrawings]
+  );
+
+  const handleDeleteDrawing = useCallback(
+    (id: string) => {
+      commitDrawings((prev) => prev.filter((x) => x.id !== id));
+      setSelectedDrawingId((cur) => (cur === id ? null : cur));
+    },
+    [commitDrawings]
+  );
+
+  const handleDuplicateDrawing = useCallback(
+    (id: string) => {
+      commitDrawings((prev) => {
+        const src = prev.find((x) => x.id === id);
+        if (!src) return prev;
+        const shiftP = (p: { logical: number; price: number }) => ({
+          logical: +(p.logical + 3).toFixed(2),
+          price: +(p.price * 1.004).toFixed(2),
+        });
+        const copy: ChartDrawing = {
+          ...JSON.parse(JSON.stringify(src)),
+          id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          p1: shiftP(src.p1),
+          p2: src.p2 ? shiftP(src.p2) : undefined,
+          p3: src.p3 ? shiftP(src.p3) : undefined,
+          points: src.points ? src.points.map(shiftP) : undefined,
+        };
+        setSelectedDrawingId(copy.id);
+        return [...prev, copy];
+      });
+    },
+    [commitDrawings]
+  );
+
+  const undoDrawings = useCallback(() => {
+    setUndoStack((u) => {
+      if (u.length === 0) return u;
+      const previous = u[u.length - 1];
+      setDrawings((cur) => {
+        setRedoStack((r) => [...r.slice(-39), cur]);
+        return previous;
+      });
+      return u.slice(0, -1);
+    });
+  }, []);
+
+  const redoDrawings = useCallback(() => {
+    setRedoStack((r) => {
+      if (r.length === 0) return r;
+      const nextState = r[r.length - 1];
+      setDrawings((cur) => {
+        setUndoStack((u) => [...u.slice(-39), cur]);
+        return nextState;
+      });
+      return r.slice(0, -1);
+    });
+  }, []);
+
+  const takeChartScreenshot = useCallback(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    try {
+      const canvas = chart.takeScreenshot();
+      const link = document.createElement("a");
+      link.download = `${symbol}-${interval}-${new Date().toISOString().slice(0, 10)}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } catch {}
+  }, [symbol, interval]);
+
+  // Keyboard shortcuts (Esc, Delete, Ctrl+Z, Ctrl+Y, Alt+T/H/V/F)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (e.key === "Escape") {
+        setDrawTool("cursor");
+        setSelectedDrawingId(null);
+        setOpenToolGroup(null);
+        setShowTfMenu(false);
+        setShowStyleMenu(false);
+        setShowIndMenu(false);
+        setSymbolSearchOpen(false);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedDrawingId) {
+        e.preventDefault();
+        handleDeleteDrawing(selectedDrawingId);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undoDrawings();
+      } else if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "z")) {
+        e.preventDefault();
+        redoDrawings();
+      } else if (e.altKey && e.key.toLowerCase() === "t") {
+        e.preventDefault();
+        setDrawTool("trendline");
+      } else if (e.altKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        setDrawTool("hline");
+      } else if (e.altKey && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        setDrawTool("vline");
+      } else if (e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        setDrawTool("fib");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedDrawingId, handleDeleteDrawing, undoDrawings, redoDrawings]);
 
   useEffect(() => {
     if (!hydrated || !symbol) return;
@@ -647,20 +586,40 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     } catch {}
   }, [hydrated, symbol, symbolName, interval, chartStyle]);
 
-  // Restore & persist drawings per symbol + timeframe across page refreshes
+  // Restore & persist drawings per symbol + timeframe (localStorage + authenticated cloud sync)
   useEffect(() => {
     if (!hydrated || !symbol) return;
+    setSelectedDrawingId(null);
+    setUndoStack([]);
+    setRedoStack([]);
+    let localLoaded: ChartDrawing[] = [];
     try {
       const raw = localStorage.getItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setDrawings(parsed);
-          return;
-        }
+        if (Array.isArray(parsed)) localLoaded = parsed;
       }
     } catch {}
-    setDrawings([]);
+    setDrawings(localLoaded);
+
+    const token = getAuthToken();
+    if (!token) return;
+    let cancelled = false;
+    fetch(
+      `${getApiBase()}/api/charts/drawings?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(interval)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data || !Array.isArray(data.drawings)) return;
+        if (data.drawings.length > 0 || localLoaded.length === 0) {
+          setDrawings(data.drawings);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [hydrated, symbol, interval]);
 
   useEffect(() => {
@@ -668,6 +627,19 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     try {
       localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`, JSON.stringify(drawings));
     } catch {}
+    const token = getAuthToken();
+    if (!token) return;
+    const t = setTimeout(() => {
+      fetch(`${getApiBase()}/api/charts/drawings`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ symbol, timeframe: interval, drawings }),
+      }).catch(() => {});
+    }, 650);
+    return () => clearTimeout(t);
   }, [hydrated, symbol, interval, drawings]);
 
   useEffect(() => {
@@ -912,6 +884,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     let mainSeries: ISeriesApi<SeriesType, Time>;
     if (chartStyle === "bars") {
       mainSeries = chart.addSeries(BarSeries, { upColor: "#089981", downColor: "#f23645" }, 0);
+    } else if (chartStyle === "line") {
+      mainSeries = chart.addSeries(
+        LineSeries,
+        {
+          color: "#2962ff",
+          lineWidth: 2,
+        },
+        0
+      );
     } else if (chartStyle === "area") {
       mainSeries = chart.addSeries(
         AreaSeries,
@@ -920,6 +901,35 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           topColor: "rgba(41,98,255,0.25)",
           bottomColor: "rgba(41,98,255,0.01)",
           lineWidth: 2,
+        },
+        0
+      );
+    } else if (chartStyle === "baseline") {
+      const refVal = allCandlesRef.current[0]?.close || 0;
+      mainSeries = chart.addSeries(
+        BaselineSeries,
+        {
+          baseValue: { type: "price", price: refVal },
+          topLineColor: "#089981",
+          topFillColor1: "rgba(8,153,129,0.26)",
+          topFillColor2: "rgba(8,153,129,0.02)",
+          bottomLineColor: "#f23645",
+          bottomFillColor1: "rgba(242,54,69,0.02)",
+          bottomFillColor2: "rgba(242,54,69,0.26)",
+          lineWidth: 2,
+        },
+        0
+      );
+    } else if (chartStyle === "hollow_candles") {
+      mainSeries = chart.addSeries(
+        CandlestickSeries,
+        {
+          upColor: "transparent",
+          downColor: "#f23645",
+          borderUpColor: "#089981",
+          borderDownColor: "#f23645",
+          wickUpColor: "#089981",
+          wickDownColor: "#f23645",
         },
         0
       );
@@ -1111,7 +1121,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
 
     try {
-      if (chartStyle === "area") {
+      if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
+        if (chartStyle === "baseline") {
+          try {
+            mainS.applyOptions({
+              baseValue: { type: "price", price: displayCandles[0].close },
+            } as any);
+          } catch {}
+        }
         mainS.setData(displayCandles.map((c) => ({ time: c.time, value: c.close })) as any);
       } else {
         mainS.setData(
@@ -1220,23 +1237,6 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             title: sp.title,
           })
         );
-      }
-    }
-
-    if (!hideDrawings) {
-      for (const d of drawings) {
-        if (d.tool === "hline") {
-          priceLinesRef.current.push(
-            mainS.createPriceLine({
-              price: d.p1.price,
-              color: d.color,
-              lineWidth: 2,
-              lineStyle: LineStyle.Solid,
-              axisLabelVisible: true,
-              title: "S/R",
-            })
-          );
-        }
       }
     }
 
@@ -1399,7 +1399,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const rawLast = displayCandles[displayCandles.length - 1] || allCandles[allCandles.length - 1];
         if (mainS && rawLast) {
           try {
-            if (chartStyle === "area") {
+            if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
               mainS.update({ time: rawLast.time, value: price } as any);
             } else {
               mainS.update({
@@ -1828,12 +1828,23 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
           <button
             type="button"
-            onClick={() => setDrawings((d) => d.slice(0, -1))}
-            className="p-1.5 rounded hover:opacity-80 cursor-pointer"
+            disabled={undoStack.length === 0}
+            onClick={undoDrawings}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer disabled:opacity-35"
             style={{ color: "var(--text-muted)" }}
-            title="Undo Drawing"
+            title="Undo Drawing (Ctrl+Z)"
           >
             <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={redoStack.length === 0}
+            onClick={redoDrawings}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer disabled:opacity-35"
+            style={{ color: "var(--text-muted)" }}
+            title="Redo Drawing (Ctrl+Y)"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
           </button>
         </div>
 
@@ -1863,6 +1874,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             style={{ color: "var(--text-secondary)" }}
           >
             Auto Fit
+          </button>
+
+          <button
+            type="button"
+            onClick={takeChartScreenshot}
+            className="p-1.5 rounded hover:opacity-80 cursor-pointer"
+            style={{ color: "var(--text-secondary)" }}
+            title="Download Chart Snapshot PNG"
+          >
+            <Camera className="w-4 h-4" />
           </button>
 
           <button
@@ -2114,9 +2135,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         >
           {[
             { key: "candles", label: "Candles" },
+            { key: "hollow_candles", label: "Hollow Candles" },
             { key: "heikin_ashi", label: "Heikin Ashi" },
-            { key: "bars", label: "Hollow / OHLC Bars" },
-            { key: "area", label: "Area Line" },
+            { key: "bars", label: "OHLC Bars" },
+            { key: "line", label: "Line" },
+            { key: "area", label: "Area" },
+            { key: "baseline", label: "Baseline" },
           ].map((st) => (
             <button
               key={st.key}
@@ -2161,67 +2185,333 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         </div>
       )}
 
-      {/* 2. MAIN WORKSPACE ROW: LEFT DRAWING RAIL + FULL-BLEED CANVAS + OPTIONAL TRADE DRAWER */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Slim Left Drawing Rail */}
+      {/* 2. MAIN WORKSPACE ROW: TRADINGVIEW LEFT DRAWING RAIL + FLYOUT + FULL-BLEED CANVAS + OBJECT TREE + TRADE DRAWER */}
+      <div className="flex-1 min-h-0 flex overflow-hidden relative">
+        {/* TradingView-Style Left Drawing Toolbar */}
         <div
-          className="w-11 shrink-0 border-r py-2 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar"
+          className="w-12 shrink-0 border-r py-2 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar z-20"
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
         >
-          {[
-            { id: "cursor", icon: MousePointer, title: "Crosshair / Pan" },
-            { id: "trendline", icon: Slash, title: "Trend Line (2 clicks)" },
-            { id: "hline", icon: Minus, title: "Horizontal Support/Resistance (1 click)" },
-            { id: "fib", icon: BarChart2, title: "Fib Retracement (2 clicks)" },
-            { id: "rect", icon: Square, title: "Zone Box (2 clicks)" },
-            { id: "measure", icon: Ruler, title: "Measure Price & % Move (2 clicks)" },
-          ].map((t) => {
-            const Icon = t.icon;
-            const active = drawTool === t.id;
+          {/* Select / Pan / Edit Cursor */}
+          <button
+            type="button"
+            title="Select, Move & Resize Drawings (Esc)"
+            onClick={() => {
+              setDrawTool("cursor");
+              setSelectingCut(false);
+              setOpenToolGroup(null);
+            }}
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            style={
+              drawTool === "cursor"
+                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <MousePointer className="w-4 h-4" />
+          </button>
+
+          <div className="w-6 border-t my-0.5" style={{ borderColor: "var(--border-subtle)" }} />
+
+          {/* Grouped Drawing Tool Categories with Expandable Sub-Menus */}
+          {DRAWING_TOOL_GROUPS.map((grp) => {
+            const activeToolInGrp = groupActiveTool[grp.id] || grp.defaultTool;
+            const isGroupSelected = grp.items.some((i) => i.id === drawTool);
+            const GroupIcon =
+              grp.id === "lines"
+                ? activeToolInGrp === "hline" || activeToolInGrp === "hray"
+                  ? Minus
+                  : Slash
+                : grp.id === "channels_fib"
+                ? BarChart2
+                : grp.id === "shapes"
+                ? activeToolInGrp === "brush" || activeToolInGrp === "highlighter"
+                  ? PenTool
+                  : Square
+                : grp.id === "annotations"
+                ? Type
+                : Ruler;
+
             return (
-              <button
-                key={t.id}
-                type="button"
-                title={t.title}
-                onClick={() => { setDrawTool(t.id as DrawTool); setSelectingCut(false); }}
-                className="w-8 h-8 rounded flex items-center justify-center cursor-pointer transition"
-                style={active ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" } : { color: "var(--text-secondary)" }}
-              >
-                <Icon className="w-4 h-4" />
-              </button>
+              <div key={grp.id} className="relative group flex items-center">
+                <button
+                  type="button"
+                  title={`${grp.label}: ${getToolLabel(activeToolInGrp)}`}
+                  onClick={() => {
+                    setDrawTool(activeToolInGrp);
+                    setSelectingCut(false);
+                    setOpenToolGroup(null);
+                  }}
+                  className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+                  style={
+                    isGroupSelected
+                      ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                      : { color: "var(--text-secondary)" }
+                  }
+                >
+                  <GroupIcon className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  title={`More ${grp.label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenToolGroup((cur) => (cur === grp.id ? null : grp.id));
+                  }}
+                  className="absolute -right-0.5 bottom-0.5 w-3.5 h-3.5 rounded flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer"
+                  style={{ color: isGroupSelected ? "#2962ff" : "var(--text-muted)" }}
+                >
+                  <ChevronRight className="w-2.5 h-2.5" />
+                </button>
+              </div>
             );
           })}
 
           <div className="w-6 border-t my-1" style={{ borderColor: "var(--border-subtle)" }} />
 
+          {/* Magnet OHLC Snap */}
           <button
             type="button"
-            title={hideDrawings ? "Show Drawings" : "Hide Drawings"}
+            title={magnetEnabled ? "Magnet Snap ON (Snaps to OHLC)" : "Magnet Snap OFF"}
+            onClick={() => setMagnetEnabled((m) => !m)}
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            style={
+              magnetEnabled
+                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <Magnet className="w-4 h-4" />
+          </button>
+
+          {/* Stay in Drawing Mode */}
+          <button
+            type="button"
+            title={stayInDrawMode ? "Stay in Drawing Mode ON" : "Stay in Drawing Mode OFF"}
+            onClick={() => setStayInDrawMode((s) => !s)}
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            style={
+              stayInDrawMode
+                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <Pin className="w-4 h-4" />
+          </button>
+
+          {/* Lock All Drawings */}
+          <button
+            type="button"
+            title={lockAllDrawings ? "Unlock All Drawings" : "Lock All Drawings"}
+            onClick={() => setLockAllDrawings((l) => !l)}
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            style={
+              lockAllDrawings
+                ? { background: "rgba(245,158,11,0.18)", color: "#f59e0b" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            {lockAllDrawings ? <Lock className="w-4 h-4" /> : <Unlock className="w-4 h-4" />}
+          </button>
+
+          {/* Hide / Show Drawings */}
+          <button
+            type="button"
+            title={hideDrawings ? "Show Drawings" : "Hide All Drawings"}
             onClick={() => setHideDrawings((h) => !h)}
-            className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:opacity-80"
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer hover:opacity-80"
             style={{ color: hideDrawings ? "#2962ff" : "var(--text-secondary)" }}
           >
             {hideDrawings ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
+
+          {/* Object Tree Manager */}
           <button
             type="button"
-            title="Undo Drawing"
-            onClick={() => setDrawings((d) => d.slice(0, -1))}
-            className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:opacity-80"
+            title={`Object Tree (${drawings.length} drawings)`}
+            onClick={() => setShowObjectTree((o) => !o)}
+            className="relative w-9 h-9 rounded-md flex items-center justify-center cursor-pointer transition"
+            style={
+              showObjectTree
+                ? { background: "rgba(41,98,255,0.16)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <Layers className="w-4 h-4" />
+            {drawings.length > 0 && (
+              <span className="absolute top-0.5 right-0.5 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold leading-tight">
+                {drawings.length}
+              </span>
+            )}
+          </button>
+
+          {/* Undo */}
+          <button
+            type="button"
+            disabled={undoStack.length === 0}
+            title="Undo (Ctrl+Z)"
+            onClick={undoDrawings}
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer hover:opacity-80 disabled:opacity-35"
             style={{ color: "var(--text-secondary)" }}
           >
             <Undo2 className="w-4 h-4" />
           </button>
+
+          {/* Delete Selected or Clear All */}
           <button
             type="button"
-            title="Clear All Drawings"
-            onClick={() => setDrawings([])}
-            className="w-8 h-8 rounded flex items-center justify-center cursor-pointer hover:text-rose-500"
+            title={selectedDrawingId ? "Delete Selected Drawing (Del)" : "Clear All Drawings"}
+            onClick={() => {
+              if (selectedDrawingId) {
+                handleDeleteDrawing(selectedDrawingId);
+              } else if (drawings.length > 0) {
+                commitDrawings(() => []);
+              }
+            }}
+            className="w-9 h-9 rounded-md flex items-center justify-center cursor-pointer hover:text-rose-500"
             style={{ color: "var(--text-secondary)" }}
           >
             <Eraser className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Floating Sub-Tool Category Flyout Panel (Never Clipped by Rail Scroll!) */}
+        {openToolGroup && (
+          <div
+            className="absolute top-2 left-14 z-50 w-64 rounded-xl border p-2 shadow-2xl space-y-1 text-xs"
+            style={{ background: "var(--bg-card)", borderColor: "var(--border-strong)" }}
+          >
+            {(() => {
+              const grp = DRAWING_TOOL_GROUPS.find((g) => g.id === openToolGroup);
+              if (!grp) return null;
+              return (
+                <>
+                  <div className="flex items-center justify-between px-2 py-1 border-b font-bold" style={{ borderColor: "var(--border-subtle)" }}>
+                    <span>{grp.label}</span>
+                    <button type="button" onClick={() => setOpenToolGroup(null)} className="cursor-pointer opacity-70 hover:opacity-100">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {grp.items.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setGroupActiveTool((prev) => ({ ...prev, [grp.id]: item.id }));
+                        setDrawTool(item.id);
+                        setSelectingCut(false);
+                        setOpenToolGroup(null);
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 cursor-pointer transition hover:opacity-90"
+                      style={
+                        drawTool === item.id
+                          ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                          : { color: "var(--text-primary)" }
+                      }
+                    >
+                      <div>
+                        <div className="font-semibold">{item.label}</div>
+                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{item.hint}</div>
+                      </div>
+                      {item.shortcut && (
+                        <span className="text-[10px] font-mono-num px-1.5 py-0.5 rounded" style={{ background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
+                          {item.shortcut}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* Object Tree Drawer (Manage, Edit, Lock, Hide, Duplicate or Delete any Chart Object) */}
+        {showObjectTree && (
+          <div
+            className="w-64 shrink-0 border-r flex flex-col overflow-hidden z-20 text-xs"
+            style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+          >
+            <div className="px-3 py-2.5 border-b flex items-center justify-between font-bold" style={{ borderColor: "var(--border-subtle)" }}>
+              <span className="flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-blue-500" />
+                <span>Object Tree ({drawings.length})</span>
+              </span>
+              <button type="button" onClick={() => setShowObjectTree(false)} className="cursor-pointer opacity-70 hover:opacity-100">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+              {drawings.length === 0 ? (
+                <div className="p-4 text-center text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  No drawings on {symbol} ({formatTimeframeLabel(interval)}). Pick any tool from the left bar to draw — then click on the chart to move, resize, or customize.
+                </div>
+              ) : (
+                drawings.map((d) => {
+                  const isSel = selectedDrawingId === d.id;
+                  return (
+                    <div
+                      key={d.id}
+                      onClick={() => {
+                        setSelectedDrawingId(d.id);
+                        setDrawTool("cursor");
+                      }}
+                      className="p-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition"
+                      style={{
+                        borderColor: isSel ? "#2962ff" : "var(--border-subtle)",
+                        background: isSel ? "rgba(41,98,255,0.1)" : "var(--bg-elevated)",
+                      }}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 font-semibold truncate">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: d.color }} />
+                          <span className="truncate">{getToolLabel(d.tool)}</span>
+                        </div>
+                        <div className="text-[10px] font-mono-num truncate" style={{ color: "var(--text-muted)" }}>
+                          {d.text ? `"${d.text}" · ` : ""}₹{d.p1.price.toFixed(2)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateDrawing({ ...d, visible: d.visible === false })}
+                          className="p-1 rounded hover:opacity-80 cursor-pointer"
+                          title="Show / Hide"
+                        >
+                          {d.visible === false ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateDrawing({ ...d, locked: !d.locked })}
+                          className="p-1 rounded hover:opacity-80 cursor-pointer"
+                          title="Lock / Unlock"
+                        >
+                          {d.locked ? <Lock className="w-3 h-3 text-amber-500" /> : <Unlock className="w-3 h-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicateDrawing(d.id)}
+                          className="p-1 rounded hover:opacity-80 cursor-pointer"
+                          title="Duplicate"
+                        >
+                          <Copy className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDrawing(d.id)}
+                          className="p-1 rounded hover:text-rose-500 cursor-pointer"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Full-Bleed Chart Stage */}
         <div className="relative flex-1 min-w-0 h-full overflow-hidden">
@@ -2315,15 +2605,24 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           {/* Chart Canvas */}
           <div ref={chartContainerRef} className="w-full h-full" />
 
-          {/* Zero-Jank Synchronized SVG Drawing Overlay */}
-          <DrawingOverlay
+          {/* Zero-Jank Synchronized Interactive SVG Drawing & Editing Layer */}
+          <ChartDrawingLayer
             chartRef={chartRef}
             mainSeriesRef={mainSeriesRef}
             chartContainerRef={chartContainerRef}
+            candles={displayCandles}
             drawTool={drawTool}
             drawings={drawings}
+            selectedId={selectedDrawingId}
+            onSelectDrawing={setSelectedDrawingId}
             hideDrawings={hideDrawings}
-            onAddDrawing={(d) => setDrawings((prev) => [...prev, d])}
+            lockAllDrawings={lockAllDrawings}
+            magnetEnabled={magnetEnabled}
+            stayInDrawingMode={stayInDrawMode}
+            onAddDrawing={handleAddDrawing}
+            onUpdateDrawing={handleUpdateDrawing}
+            onDeleteDrawing={handleDeleteDrawing}
+            onDuplicateDrawing={handleDuplicateDrawing}
             onFinishTool={() => setDrawTool("cursor")}
             subscribeSync={subscribeSync}
           />

@@ -27,6 +27,11 @@ class User(Base):
     research_history = relationship("ResearchHistory", back_populates="user", cascade="all, delete-orphan")
     uploaded_documents = relationship("UploadedDocument", back_populates="user", cascade="all, delete-orphan")
     alerts = relationship("AlertEvent", back_populates="user", cascade="all, delete-orphan")
+    chart_workspaces = relationship("ChartWorkspace", back_populates="user", cascade="all, delete-orphan")
+    chart_drawings = relationship("ChartDrawingRecord", back_populates="user", cascade="all, delete-orphan")
+    indicator_templates = relationship("IndicatorTemplate", back_populates="user", cascade="all, delete-orphan")
+    price_alert_rules = relationship("PriceAlertRule", back_populates="user", cascade="all, delete-orphan")
+    journal_entries = relationship("TradingJournalEntry", back_populates="user", cascade="all, delete-orphan")
 
 
 class PortfolioHolding(Base):
@@ -129,3 +134,89 @@ class AlertEvent(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     user = relationship("User", back_populates="alerts")
+
+
+class ChartWorkspace(Base):
+    __tablename__ = "chart_workspaces"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(128), nullable=False)
+    layout = Column(String(32), default="single", nullable=False)
+    config_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user = relationship("User", back_populates="chart_workspaces")
+
+
+class ChartDrawingRecord(Base):
+    __tablename__ = "chart_drawings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    client_id = Column(String(64), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    workspace_id = Column(Integer, ForeignKey("chart_workspaces.id", ondelete="SET NULL"), nullable=True)
+    symbol = Column(String(32), nullable=False, index=True)
+    timeframe = Column(String(16), nullable=False, index=True)
+    drawing_type = Column(String(32), nullable=False)
+    anchor_points_json = Column(Text, nullable=False)
+    style_json = Column(Text, nullable=False)
+    is_locked = Column(Boolean, default=False, nullable=False)
+    is_visible = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+    user = relationship("User", back_populates="chart_drawings")
+
+
+class IndicatorTemplate(Base):
+    __tablename__ = "indicator_templates"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(128), nullable=False)
+    config_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    user = relationship("User", back_populates="indicator_templates")
+
+
+class PriceAlertRule(Base):
+    __tablename__ = "price_alert_rules"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    symbol = Column(String(32), nullable=False, index=True)
+    timeframe = Column(String(16), default="1d", nullable=False)
+    condition = Column(String(32), nullable=False)  # cross_above | cross_below | rsi_above | rsi_below | pct_move
+    trigger_value = Column(Float, nullable=False)
+    notes = Column(String(255), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    triggered_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    user = relationship("User", back_populates="price_alert_rules")
+
+
+class TradingJournalEntry(Base):
+    __tablename__ = "trading_journal_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    symbol = Column(String(32), nullable=False, index=True)
+    timeframe = Column(String(16), default="1d", nullable=False)
+    side = Column(String(8), nullable=False)  # LONG | SHORT
+    qty = Column(Float, nullable=False)
+    entry_price = Column(Float, nullable=False)
+    exit_price = Column(Float, nullable=True)
+    stop_loss = Column(Float, nullable=True)
+    target_price = Column(Float, nullable=True)
+    pnl = Column(Float, nullable=True)
+    strategy = Column(String(64), nullable=True)
+    reason = Column(Text, nullable=True)
+    notes = Column(Text, nullable=True)
+    status = Column(String(16), default="OPEN", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+
+    user = relationship("User", back_populates="journal_entries")
