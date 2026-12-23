@@ -99,6 +99,7 @@ import {
   getToolLabel,
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
+import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
 import { TradingViewWatchlistSidebar } from "@/components/TradingViewWatchlistSidebar";
@@ -455,13 +456,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const macdSigRef = useRef<ISeriesApi<"Line", Time> | null>(null);
   const macdHistRef = useRef<ISeriesApi<"Histogram", Time> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const livePriceBadgeRef = useRef<LivePriceCountdownPrimitive | null>(null);
   const syncListenersRef = useRef<Set<() => void>>(new Set());
 
   const selectingCutRef = useRef(selectingCut);
+  const showVolumeRef = useRef(showVolume);
   const allCandlesRef = useRef(allCandles);
   const displayCandlesRef = useRef<OhlcvCandle[]>([]);
   const liveWorkingBarRef = useRef<OhlcvCandle | null>(null);
   selectingCutRef.current = selectingCut;
+  showVolumeRef.current = showVolume;
   allCandlesRef.current = allCandles;
 
   const subscribeSync = useCallback((cb: () => void) => {
@@ -1162,7 +1166,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     setReplayActive(false);
     setSelectingCut(false);
 
-    apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}`)
+    const isIntradayFetch = /^\d+(m|h)$/i.test(interval);
+    apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}${isIntradayFetch ? "&fresh=1" : ""}`)
       .then((res) => {
         if (!active) return;
         const bars: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
@@ -1328,6 +1333,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       },
       rightPriceScale: {
         borderColor: borderCol,
+        minimumWidth: 76,
         scaleMargins: { top: 0.08, bottom: showVolume ? 0.2 : 0.08 },
       },
       timeScale: {
@@ -1341,13 +1347,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     let mainSeries: ISeriesApi<SeriesType, Time>;
     if (chartStyle === "bars") {
-      mainSeries = chart.addSeries(BarSeries, { upColor: "#089981", downColor: "#f23645" }, 0);
+      mainSeries = chart.addSeries(BarSeries, { upColor: "#089981", downColor: "#f23645", lastValueVisible: false, priceLineVisible: true }, 0);
     } else if (chartStyle === "line") {
       mainSeries = chart.addSeries(
         LineSeries,
         {
           color: "#2962ff",
           lineWidth: 2,
+          lastValueVisible: false,
+          priceLineVisible: true,
         },
         0
       );
@@ -1359,6 +1367,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           topColor: "rgba(41,98,255,0.25)",
           bottomColor: "rgba(41,98,255,0.01)",
           lineWidth: 2,
+          lastValueVisible: false,
+          priceLineVisible: true,
         },
         0
       );
@@ -1375,6 +1385,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           bottomFillColor1: "rgba(242,54,69,0.02)",
           bottomFillColor2: "rgba(242,54,69,0.26)",
           lineWidth: 2,
+          lastValueVisible: false,
+          priceLineVisible: true,
         },
         0
       );
@@ -1388,6 +1400,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           borderDownColor: "#f23645",
           wickUpColor: "#089981",
           wickDownColor: "#f23645",
+          lastValueVisible: false,
+          priceLineVisible: true,
         },
         0
       );
@@ -1401,10 +1415,18 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           borderDownColor: "#f23645",
           wickUpColor: "#089981",
           wickDownColor: "#f23645",
+          lastValueVisible: false,
+          priceLineVisible: true,
         },
         0
       );
     }
+
+    const livePriceBadge = new LivePriceCountdownPrimitive();
+    try {
+      mainSeries.attachPrimitive(livePriceBadge);
+    } catch {}
+    livePriceBadgeRef.current = livePriceBadge;
 
     const markersApi = createSeriesMarkers(mainSeries, []);
 
@@ -1517,6 +1539,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       chartRef.current = null;
       mainSeriesRef.current = null;
       markersApiRef.current = null;
+      livePriceBadgeRef.current = null;
       priceLinesRef.current = [];
     };
   }, [chartStyle, showRsi, showMacd, showVolume, interval, notifyOverlaySync]);
@@ -1578,19 +1601,42 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       return;
     }
 
+    const liveSeriesData = (() => {
+      const work = liveWorkingBarRef.current;
+      if (replayActive || !work || displayCandles.length === 0) return displayCandles;
+      const tail = displayCandles[displayCandles.length - 1];
+      if (compareCandleTime(work.time, tail.time) !== 0) return displayCandles;
+      if (chartStyle === "heikin_ashi") {
+        const prevHa = displayCandles.length >= 2 ? displayCandles[displayCandles.length - 2] : null;
+        const haClose = +((work.open + work.high + work.low + work.close) / 4).toFixed(2);
+        const haOpen = prevHa ? +((prevHa.open + prevHa.close) / 2).toFixed(2) : +((work.open + work.close) / 2).toFixed(2);
+        return [
+          ...displayCandles.slice(0, -1),
+          {
+            ...tail,
+            open: haOpen,
+            high: Math.max(work.high, haOpen, haClose),
+            low: Math.min(work.low, haOpen, haClose),
+            close: haClose,
+          },
+        ];
+      }
+      return [...displayCandles.slice(0, -1), { ...work }];
+    })();
+
     try {
       if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
         if (chartStyle === "baseline") {
           try {
             mainS.applyOptions({
-              baseValue: { type: "price", price: displayCandles[0].close },
+              baseValue: { type: "price", price: liveSeriesData[0].close },
             } as any);
           } catch {}
         }
-        mainS.setData(displayCandles.map((c) => ({ time: c.time, value: c.close })) as any);
+        mainS.setData(liveSeriesData.map((c) => ({ time: c.time, value: c.close })) as any);
       } else {
         mainS.setData(
-          displayCandles.map((c) => ({
+          liveSeriesData.map((c) => ({
             time: c.time,
             open: c.open,
             high: c.high,
@@ -1811,12 +1857,36 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     showVwap,
     showSupertrend,
     showPivots,
-    drawings,
-    hideDrawings,
     trades,
     symbol,
+    replayActive,
     notifyOverlaySync,
   ]);
+
+  // Keep right-axis TradingView-style Price + Countdown pill synchronized in real time (zero latency)
+  useEffect(() => {
+    const badge = livePriceBadgeRef.current;
+    const mainS = mainSeriesRef.current;
+    if (!badge) return;
+    if (!currentCandle) {
+      badge.setState({ price: null, isBullish: true, countdown: "", visible: false });
+      return;
+    }
+    const isBullish = currentCandle.close >= currentCandle.open;
+    badge.setState({
+      price: currentCandle.close,
+      isBullish,
+      countdown: replayActive ? "" : candleCountdown,
+      visible: true,
+    });
+    if (mainS) {
+      try {
+        mainS.applyOptions({
+          priceLineColor: isBullish ? "#089981" : "#f23645",
+        });
+      } catch {}
+    }
+  }, [currentCandle, candleCountdown, replayActive, chartEpoch]);
 
   const hasLoadedCandles = allCandles.length > 0;
 
@@ -1933,6 +2003,13 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             close: bar.close,
           } as any);
         }
+        if (showVolumeRef.current && volumeSeriesRef.current) {
+          volumeSeriesRef.current.update({
+            time: bar.time,
+            value: bar.volume,
+            color: bar.close >= bar.open ? "rgba(8,153,129,0.38)" : "rgba(242,54,69,0.38)",
+          } as any);
+        }
       } catch {}
     };
 
@@ -1965,7 +2042,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       let updatedBar: OhlcvCandle = { ...prevTail };
 
       if (isIntraday && typeof d.market_time_ist === "number" && d.market_time_ist > 0) {
-        const targetBucket = snapIstBucketStart(Number(d.market_time_ist), interval);
+        const nowIstSec = Math.floor(Date.now() / 1000) + 19800;
+        const nowIstDate = new Date((nowIstSec - 19800) * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
+        const nowDayStart = Math.floor(nowIstSec / 86400) * 86400;
+        const minsInDay = Math.floor((nowIstSec - nowDayStart) / 60);
+        const inTodaySession =
+          String(prevTail.date || "").startsWith(nowIstDate) && minsInDay >= 555 && minsInDay < 930;
+        const effectiveIstSec = inTodaySession
+          ? Math.max(Number(d.market_time_ist), nowIstSec)
+          : Number(d.market_time_ist);
+        const targetBucket = snapIstBucketStart(effectiveIstSec, interval);
         const curBucket = Number(prevTail.time);
         if (targetBucket > curBucket) {
           rolled = true;

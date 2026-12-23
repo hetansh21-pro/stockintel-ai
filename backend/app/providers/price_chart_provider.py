@@ -671,6 +671,33 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
             key=lambda c: int(c["time"]) if is_intraday else str(c["time"]),
         )[-1200:]
 
+    if candles and is_intraday:
+        step_min_live = int(cfg.get("bucket_min", 0)) or _YF_INTERVAL_MINUTES.get(cfg["yf_interval"], 1)
+        try:
+            live_q = get_live_price_tick(sym_raw)
+            live_p = float(live_q.get("price") or 0)
+            mkt_ist = int(live_q.get("market_time_ist") or 0)
+            if live_p > 0 and mkt_ist > 0 and step_min_live > 0:
+                live_bucket = _snap_ist_bucket_start(mkt_ist, step_min_live)
+                tail_bar = candles[-1]
+                tail_t = int(tail_bar["time"])
+                if live_bucket > tail_t:
+                    candles.append({
+                        "time": live_bucket,
+                        "date": datetime.fromtimestamp(live_bucket - 19800, tz=IST).strftime("%Y-%m-%d %H:%M"),
+                        "open": live_p,
+                        "high": live_p,
+                        "low": live_p,
+                        "close": live_p,
+                        "volume": 0.0,
+                    })
+                elif live_bucket == tail_t:
+                    tail_bar["high"] = max(float(tail_bar["high"]), live_p)
+                    tail_bar["low"] = min(float(tail_bar["low"]), live_p)
+                    tail_bar["close"] = live_p
+        except Exception:
+            pass
+
     latest = candles[-1] if candles else None
     prev = candles[-2] if len(candles) >= 2 else latest
     change_pct = (
@@ -693,7 +720,8 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
         "candles": candles,
     }
     if candles:
-        cache.set(cache_key, out, ttl_seconds=cfg["ttl"])
+        effective_ttl = min(int(cfg["ttl"]), 4) if is_intraday else int(cfg["ttl"])
+        cache.set(cache_key, out, ttl_seconds=effective_ttl)
     return out
 
 

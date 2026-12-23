@@ -126,7 +126,7 @@ async def stream_live_ticks(symbol: str, request: Request, max_events: int = Que
                 break
             tick = await asyncio.to_thread(get_live_price_tick, symbol)
             p = tick.get("price")
-            if idx == 0 or p != last_sent_price or (idx - last_heartbeat >= 10):
+            if idx == 0 or p != last_sent_price or (idx - last_heartbeat >= 3):
                 last_sent_price = p
                 last_heartbeat = idx
                 yield f"data: {json.dumps(tick)}\n\n"
