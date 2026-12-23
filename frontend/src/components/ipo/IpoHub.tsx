@@ -14,15 +14,23 @@ import {
 } from "recharts";
 import {
   ArrowLeft,
+  Award,
+  BarChart3,
   Bookmark,
   BookmarkCheck,
   Calendar,
+  CheckCircle2,
+  Clock,
   ExternalLink,
+  FileCheck2,
+  Flame,
   Grid3X3,
+  LayoutGrid,
   LayoutList,
   RefreshCw,
   Search,
   ShieldCheck,
+  TrendingUp,
   Upload,
   X,
 } from "lucide-react";
@@ -65,16 +73,16 @@ type HubTab =
   | "historical"
   | "watchlist";
 
-const HUB_TABS: { id: HubTab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "upcoming", label: "Upcoming IPOs" },
-  { id: "open", label: "Open IPOs" },
-  { id: "closed", label: "Closed IPOs" },
-  { id: "allotment", label: "Allotment" },
-  { id: "listed", label: "Listed IPOs" },
-  { id: "analysis", label: "IPO Analysis" },
-  { id: "historical", label: "Historical Performance" },
-  { id: "watchlist", label: "My IPO Watchlist" },
+const HUB_TABS: { id: HubTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { id: "overview", label: "Overview", icon: LayoutGrid },
+  { id: "open", label: "Open IPOs", icon: Flame },
+  { id: "upcoming", label: "Upcoming", icon: Clock },
+  { id: "closed", label: "Closed", icon: CheckCircle2 },
+  { id: "allotment", label: "Allotment", icon: FileCheck2 },
+  { id: "listed", label: "Listed", icon: TrendingUp },
+  { id: "analysis", label: "Analysis", icon: Award },
+  { id: "historical", label: "Historical", icon: BarChart3 },
+  { id: "watchlist", label: "Watchlist", icon: Bookmark },
 ];
 
 const CSV_TEMPLATE = `company_name,symbol,sector,industry,ipo_type,exchange,status,open_date,close_date,allotment_date,listing_date,financial_year,price_low,price_high,final_issue_price,lot_size,issue_size_cr,fresh_issue_cr,ofs_cr,registrar_name,registrar_url,source_url`;
@@ -590,23 +598,30 @@ export function IpoHub() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-blue-500" />
-            <span>Indian IPO Research Terminal</span>
-          </h1>
-          <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>
-            NSE &amp; BSE Mainboard / SME IPO tracker, RHP fundamentals, subscription history, allotment links &amp; scoring engine.
-          </p>
+      {/* Hero Header Card */}
+      <div
+        className="rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <Calendar className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">
+              Indian IPO Research Terminal
+            </h1>
+            <p className="text-xs mt-0.5 truncate" style={{ color: "var(--text-muted)" }}>
+              Live NSE Mainboard &amp; SME tracker, auto Est. GMP, allotment links &amp; research analytics.
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleSyncNse}
             disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-90 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer hover:border-emerald-500/50 transition disabled:opacity-60 whitespace-nowrap"
             style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
             title="Fetch live open, upcoming and recent past IPOs from NSE India"
           >
@@ -617,49 +632,70 @@ export function IpoHub() {
             <button
               type="button"
               onClick={() => setShowImport(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-90"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer hover:border-blue-500/50 transition whitespace-nowrap"
               style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
             >
               <Upload className="w-3.5 h-3.5 text-blue-500" />
-              <span>Import Verified CSV</span>
+              <span>Import CSV</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Internal Section Tabs + Step-by-Step Back */}
-      <div className="flex items-center gap-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+      {/* Modern Pill Section Tabs + Single-Click Back to Overview */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl border"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+      >
         {tab !== "overview" && (
           <button
             type="button"
             onClick={goBackTab}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 mb-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap cursor-pointer hover:bg-white/5 shrink-0 transition-colors"
-            style={{ borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer hover:border-blue-500/60 shrink-0 transition"
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
             title="Back to IPO Overview"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-3.5 h-3.5 text-blue-500" />
             <span>Overview</span>
           </button>
         )}
-        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0 flex-1">
-          {HUB_TABS.map((t) => {
-            const active = tab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => navigateTab(t.id)}
-                className="px-3 py-2 text-xs font-semibold whitespace-nowrap border-b-2 transition cursor-pointer"
-                style={{
-                  borderColor: active ? "#2962ff" : "transparent",
-                  color: active ? "#2962ff" : "var(--text-muted)",
-                }}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
+        {HUB_TABS.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          const count =
+            t.id === "open"
+              ? overview?.summary.currently_open
+              : t.id === "upcoming"
+                ? overview?.summary.total_upcoming
+                : t.id === "closed"
+                  ? overview?.summary.recently_closed
+                  : t.id === "watchlist"
+                    ? watchlistIds.size > 0 ? watchlistIds.size : undefined
+                    : undefined;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => navigateTab(t.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all shrink-0 ${
+                active ? "bg-blue-600 text-white shadow-sm" : "hover:bg-black/5 dark:hover:bg-white/5"
+              }`}
+              style={active ? undefined : { color: "var(--text-muted)" }}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              <span>{t.label}</span>
+              {typeof count === "number" && count > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono-num leading-none ${
+                    active ? "bg-white/20 text-white" : "bg-blue-500/12 text-blue-500"
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {error && (
