@@ -3424,6 +3424,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             chartRef={chartRef}
             mainSeriesRef={mainSeriesRef}
             chartContainerRef={chartContainerRef}
+            chartEpoch={chartEpoch}
             candles={displayCandles}
             drawTool={drawTool}
             drawings={drawings}
