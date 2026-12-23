@@ -309,16 +309,36 @@ _INDEX_ALIASES: Dict[str, str] = {
 }
 
 _OHLCV_CONFIG: Dict[str, Dict[str, Any]] = {
-    "1m": {"yf_interval": "1m", "default_range": "7d", "ttl": 30, "intraday": True, "bucket_min": 0, "group_n": 1},
-    "2m": {"yf_interval": "2m", "default_range": "1mo", "ttl": 45, "intraday": True, "bucket_min": 0, "group_n": 1},
-    "5m": {"yf_interval": "5m", "default_range": "1mo", "ttl": 60, "intraday": True, "bucket_min": 0, "group_n": 1},
-    "15m": {"yf_interval": "15m", "default_range": "1mo", "ttl": 60, "intraday": True, "bucket_min": 0, "group_n": 1},
-    "30m": {"yf_interval": "30m", "default_range": "1mo", "ttl": 90, "intraday": True, "bucket_min": 0, "group_n": 1},
-    "1h": {"yf_interval": "60m", "default_range": "6mo", "ttl": 120, "intraday": True, "bucket_min": 0, "group_n": 1},
-    "1d": {"yf_interval": "1d", "default_range": "2y", "ttl": 300, "intraday": False, "bucket_min": 0, "group_n": 1},
-    "1wk": {"yf_interval": "1wk", "default_range": "max", "ttl": 600, "intraday": False, "bucket_min": 0, "group_n": 1},
-    "1mo": {"yf_interval": "1mo", "default_range": "max", "ttl": 900, "intraday": False, "bucket_min": 0, "group_n": 1},
+    "1m": {"yf_interval": "1m", "default_range": "7d", "ttl": 5, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "2m": {"yf_interval": "2m", "default_range": "1mo", "ttl": 8, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "5m": {"yf_interval": "5m", "default_range": "1mo", "ttl": 10, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "15m": {"yf_interval": "15m", "default_range": "1mo", "ttl": 12, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "30m": {"yf_interval": "30m", "default_range": "1mo", "ttl": 20, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "1h": {"yf_interval": "60m", "default_range": "6mo", "ttl": 25, "intraday": True, "bucket_min": 0, "group_n": 1},
+    "1d": {"yf_interval": "1d", "default_range": "2y", "ttl": 45, "intraday": False, "bucket_min": 0, "group_n": 1},
+    "1wk": {"yf_interval": "1wk", "default_range": "max", "ttl": 180, "intraday": False, "bucket_min": 0, "group_n": 1},
+    "1mo": {"yf_interval": "1mo", "default_range": "max", "ttl": 300, "intraday": False, "bucket_min": 0, "group_n": 1},
 }
+
+_YF_INTERVAL_MINUTES: Dict[str, int] = {
+    "1m": 1,
+    "2m": 2,
+    "5m": 5,
+    "15m": 15,
+    "30m": 30,
+    "60m": 60,
+}
+
+
+def _snap_ist_bucket_start(ist_sec: int, bucket_min: int) -> int:
+    """Aligns an IST-shifted timestamp cleanly to NSE session candle open (09:15 IST + k * bucket_min)."""
+    day_start = (ist_sec // 86400) * 86400
+    mins_in_day = (ist_sec - day_start) // 60
+    if mins_in_day >= 555:
+        b_idx = (mins_in_day - 555) // bucket_min
+        return day_start + (555 + b_idx * bucket_min) * 60
+    step_sec = bucket_min * 60
+    return (ist_sec // step_sec) * step_sec
 
 
 def _resolve_interval_config(interval: str) -> tuple[str, Dict[str, Any]]:
@@ -483,20 +503,49 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
     candles: List[Dict[str, Any]] = []
     used_source = "Unavailable"
     is_intraday = bool(cfg["intraday"])
+    base_min = _YF_INTERVAL_MINUTES.get(cfg["yf_interval"], 1) if is_intraday else 0
+
+    def _append_snapped_bar(target_list: List[Dict[str, Any]], key_map: Dict[Any, int], unix_s: int, o_val: float, h_val: float, l_val: float, c_val: float, v_val: float) -> None:
+        if is_intraday:
+            t_val: Any = _snap_ist_bucket_start(int(unix_s) + 19800, base_min)
+            d_str = datetime.fromtimestamp(int(t_val) - 19800, tz=IST).strftime("%Y-%m-%d %H:%M")
+        else:
+            dt_ist = datetime.fromtimestamp(unix_s, tz=IST)
+            t_val = dt_ist.strftime("%Y-%m-%d")
+            d_str = t_val
+
+        existing_idx = key_map.get(t_val)
+        if existing_idx is not None:
+            ex = target_list[existing_idx]
+            ex["high"] = max(ex["high"], h_val)
+            ex["low"] = min(ex["low"], l_val)
+            ex["close"] = c_val
+            ex["volume"] = max(ex["volume"], v_val) if is_intraday else v_val
+            return
+
+        key_map[t_val] = len(target_list)
+        target_list.append({
+            "time": t_val,
+            "date": d_str,
+            "open": o_val,
+            "high": h_val,
+            "low": l_val,
+            "close": c_val,
+            "volume": v_val,
+        })
 
     global _RAW_YAHOO_COOLDOWN_UNTIL
     if time.monotonic() >= _RAW_YAHOO_COOLDOWN_UNTIL:
         for ticker in candidates:
-            for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+            for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
                 try:
-                    r = httpx.get(
+                    r = _LIVE_HTTP_CLIENT.get(
                         f"https://{host}/v8/finance/chart/{ticker}",
                         params={"range": rk, "interval": cfg["yf_interval"]},
-                        headers={"User-Agent": _HEADERS["User-Agent"]},
-                        timeout=7.0,
+                        timeout=6.0,
                     )
                     if r.status_code == 429:
-                        _RAW_YAHOO_COOLDOWN_UNTIL = time.monotonic() + 300.0
+                        _RAW_YAHOO_COOLDOWN_UNTIL = time.monotonic() + 180.0
                         break
                     if r.status_code != 200:
                         continue
@@ -512,7 +561,7 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                     closes = quote.get("close") or []
                     vols = quote.get("volume") or []
 
-                    seen_keys = set()
+                    key_map: Dict[Any, int] = {}
                     parsed: List[Dict[str, Any]] = []
                     for i, ts in enumerate(timestamps):
                         c_raw = closes[i] if i < len(closes) else None
@@ -531,23 +580,7 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                             v_val = max(0.0, round(float(v_raw), 0)) if v_raw is not None else 0.0
                         except Exception:
                             continue
-
-                        dt_ist = datetime.fromtimestamp(ts, tz=IST)
-                        # lightweight-charts: intraday uses IST-shifted Unix seconds so axis shows 09:15..15:30 IST cleanly;
-                        # daily+ uses YYYY-MM-DD business day strings (no weekend/DST shifts).
-                        t_val: Any = (int(ts) + 19800) if is_intraday else dt_ist.strftime("%Y-%m-%d")
-                        if t_val in seen_keys:
-                            continue
-                        seen_keys.add(t_val)
-                        parsed.append({
-                            "time": t_val,
-                            "date": dt_ist.strftime("%Y-%m-%d %H:%M") if is_intraday else dt_ist.strftime("%Y-%m-%d"),
-                            "open": o_val,
-                            "high": h_val,
-                            "low": l_val,
-                            "close": c_val,
-                            "volume": v_val,
-                        })
+                        _append_snapped_bar(parsed, key_map, int(ts), o_val, h_val, l_val, c_val, v_val)
 
                     if len(parsed) >= 5:
                         candles = parsed
@@ -567,7 +600,7 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                 hist = yf.Ticker(ticker).history(period=rk, interval=cfg["yf_interval"])
                 if hist is None or hist.empty:
                     continue
-                seen_keys = set()
+                key_map_yf: Dict[Any, int] = {}
                 parsed_yf: List[Dict[str, Any]] = []
                 for ts_idx, row in hist.iterrows():
                     try:
@@ -578,21 +611,7 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
                         h_val = max(o_val, c_val, round(float(row["High"]), 2))
                         l_val = min(o_val, c_val, round(float(row["Low"]), 2))
                         v_val = max(0.0, round(float(row.get("Volume", 0) or 0), 0))
-                        unix_s = int(ts_idx.timestamp())
-                        dt_ist = datetime.fromtimestamp(unix_s, tz=IST)
-                        t_val: Any = (unix_s + 19800) if is_intraday else dt_ist.strftime("%Y-%m-%d")
-                        if t_val in seen_keys:
-                            continue
-                        seen_keys.add(t_val)
-                        parsed_yf.append({
-                            "time": t_val,
-                            "date": dt_ist.strftime("%Y-%m-%d %H:%M") if is_intraday else dt_ist.strftime("%Y-%m-%d"),
-                            "open": o_val,
-                            "high": h_val,
-                            "low": l_val,
-                            "close": c_val,
-                            "volume": v_val,
-                        })
+                        _append_snapped_bar(parsed_yf, key_map_yf, int(ts_idx.timestamp()), o_val, h_val, l_val, c_val, v_val)
                     except Exception:
                         continue
                 if len(parsed_yf) >= 5:
@@ -646,11 +665,13 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
         else 0.0
     )
 
+    step_min = int(cfg.get("bucket_min", 0)) or (_YF_INTERVAL_MINUTES.get(cfg["yf_interval"], 0) if is_intraday else 0)
     out = {
         "symbol": sym_raw,
         "interval": iv,
         "range": rk,
         "is_intraday": is_intraday,
+        "step_seconds": step_min * 60 if is_intraday else 0,
         "source": used_source,
         "count": len(candles),
         "latest_close": latest["close"] if latest else None,
@@ -730,6 +751,8 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
                 day_open = round(float(opens[0]) if opens else p_val, 2)
                 day_vol = round(float(meta.get("regularMarketVolume") or sum(vols)), 0)
 
+                mkt_unix = int(meta.get("regularMarketTime") or time.time())
+                mkt_dt_ist = datetime.fromtimestamp(mkt_unix, tz=IST)
                 out = {
                     "symbol": sym_raw,
                     "price": p_val,
@@ -740,7 +763,9 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
                     "volume": day_vol,
                     "change": chg,
                     "change_pct": chg_pct,
-                    "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
+                    "market_time_ist": mkt_unix + 19800,
+                    "market_date": mkt_dt_ist.strftime("%Y-%m-%d"),
+                    "timestamp_ist": mkt_dt_ist.strftime("%H:%M:%S"),
                     "source": f"Yahoo Live ({ticker})",
                 }
                 _LIVE_ROUTE_CACHE[sym_raw] = (ticker, host)
@@ -763,6 +788,8 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
                 prev_val = round(float(fi.get("previousClose") or p_val), 2)
                 chg = round(p_val - prev_val, 2)
                 chg_pct = round((chg / prev_val) * 100.0, 2) if prev_val > 0 else 0.0
+                now_unix = int(time.time())
+                now_ist = datetime.fromtimestamp(now_unix, tz=IST)
                 out = {
                     "symbol": sym_raw,
                     "price": p_val,
@@ -773,7 +800,9 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
                     "volume": round(float(fi.get("lastVolume") or 0), 0),
                     "change": chg,
                     "change_pct": chg_pct,
-                    "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
+                    "market_time_ist": now_unix + 19800,
+                    "market_date": now_ist.strftime("%Y-%m-%d"),
+                    "timestamp_ist": now_ist.strftime("%H:%M:%S"),
                     "source": f"Yahoo Live ({ticker})",
                 }
                 _LIVE_TICK_MICRO_CACHE[sym_raw] = (time.monotonic() + 0.45, out)

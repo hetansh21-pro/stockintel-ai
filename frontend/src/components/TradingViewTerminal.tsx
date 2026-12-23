@@ -182,6 +182,24 @@ function isValidTimeframe(tf: string): boolean {
   return /^\d+(m|h|d|wk|mo)$/i.test((tf || "").trim());
 }
 
+function snapIstBucketStart(marketTimeIstSec: number, tf: string): number {
+  const m = (tf || "").trim().toLowerCase().match(/^(\d+)(m|h)$/);
+  const bucketMin = m ? Number(m[1]) * (m[2] === "h" ? 60 : 1) : 1;
+  const dayStart = Math.floor(marketTimeIstSec / 86400) * 86400;
+  const minsInDay = Math.floor((marketTimeIstSec - dayStart) / 60);
+  if (minsInDay >= 555) {
+    const bIdx = Math.floor((minsInDay - 555) / bucketMin);
+    return dayStart + (555 + bIdx * bucketMin) * 60;
+  }
+  const stepSec = bucketMin * 60;
+  return Math.floor(marketTimeIstSec / stepSec) * stepSec;
+}
+
+function formatIstBucketDateStr(istSec: number): string {
+  const d = new Date((istSec - 19800) * 1000);
+  return d.toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16);
+}
+
 function formatTimeframeLabel(tf: string): string {
   const clean = (tf || "1d").trim().toLowerCase();
   if (clean.endsWith("wk")) return clean.replace(/wk$/, "W");
@@ -374,6 +392,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
   const selectingCutRef = useRef(selectingCut);
   const allCandlesRef = useRef(allCandles);
+  const displayCandlesRef = useRef<OhlcvCandle[]>([]);
+  const liveWorkingBarRef = useRef<OhlcvCandle | null>(null);
   selectingCutRef.current = selectingCut;
   allCandlesRef.current = allCandles;
 
@@ -838,21 +858,32 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     if (chartStyle === "heikin_ashi") return toHeikinAshi(visibleCandles);
     return visibleCandles;
   }, [visibleCandles, chartStyle]);
+  displayCandlesRef.current = displayCandles;
+  if (!replayActive && allCandles.length > 0) {
+    const tail = allCandles[allCandles.length - 1];
+    if (!liveWorkingBarRef.current || liveWorkingBarRef.current.time !== tail.time) {
+      liveWorkingBarRef.current = { ...tail };
+    }
+  } else if (allCandles.length === 0) {
+    liveWorkingBarRef.current = null;
+  }
 
   const currentCandleRaw = visibleCandles[visibleCandles.length - 1] || null;
   const currentCandle = useMemo(() => {
     if (!currentCandleRaw) return null;
     if (!replayActive && liveTick && liveTick.price > 0) {
+      const work = liveWorkingBarRef.current;
+      const base = work && work.time === currentCandleRaw.time ? work : currentCandleRaw;
       return {
-        ...currentCandleRaw,
+        ...base,
         close: liveTick.price,
-        high: Math.max(currentCandleRaw.high, liveTick.price),
-        low: Math.min(currentCandleRaw.low, liveTick.price),
-        volume: liveTick.volume > 0 ? liveTick.volume : currentCandleRaw.volume,
+        high: Math.max(base.high, liveTick.price),
+        low: Math.min(base.low, liveTick.price),
+        volume: liveTick.volume > 0 && interval === "1d" ? liveTick.volume : base.volume,
       };
     }
     return currentCandleRaw;
-  }, [currentCandleRaw, replayActive, liveTick]);
+  }, [currentCandleRaw, replayActive, liveTick, interval]);
   const prevCandle = visibleCandles.length >= 2 ? visibleCandles[visibleCandles.length - 2] : currentCandle;
   const activeReadout = hoverBar || currentCandle;
 
@@ -1431,7 +1462,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     notifyOverlaySync,
   ]);
 
-  // Real-time sub-second live price streaming (SSE push + 750ms REST fallback, zero chart redraw!)
+  const hasLoadedCandles = allCandles.length > 0;
+
+  // Real-time sub-second live streaming with automatic bar rollover, exact Heikin Ashi math, and OHLC reconciliation
   useEffect(() => {
     const expectedKey = `${symbol}::${interval}`;
     if (
@@ -1439,7 +1472,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       replayActive ||
       !liveFeedOn ||
       !symbol ||
-      allCandles.length === 0 ||
+      !hasLoadedCandles ||
       dataKeyRef.current !== expectedKey
     ) {
       return;
@@ -1447,15 +1480,78 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     let cancelled = false;
     let inFlight = false;
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+    let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
     let es: EventSource | null = null;
+    const isIntraday = /^\d+(m|h)$/i.test(interval);
+    const tfRange = getTimeframeRange(interval);
+
+    const scheduleClosedBarReconcile = () => {
+      if (reconcileTimer) clearTimeout(reconcileTimer);
+      reconcileTimer = setTimeout(() => {
+        if (cancelled || dataKeyRef.current !== expectedKey) return;
+        apiFetch<any>(
+          `/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}`
+        )
+          .then((res) => {
+            if (cancelled || dataKeyRef.current !== expectedKey) return;
+            const freshBars: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
+            if (freshBars.length > 0) {
+              // Keep user's exact pan/zoom when reconciling closed candle OHLC/Volume
+              shouldFitRef.current = false;
+              const tsApi = chartRef.current?.timeScale();
+              try {
+                if (tsApi) savedRangeRef.current = tsApi.getVisibleLogicalRange();
+              } catch {}
+              liveWorkingBarRef.current = { ...freshBars[freshBars.length - 1] };
+              setAllCandles(freshBars);
+            }
+          })
+          .catch(() => {});
+      }, 1500);
+    };
+
+    const pushBarToChart = (bar: OhlcvCandle) => {
+      const mainS = mainSeriesRef.current;
+      if (!mainS) return;
+      try {
+        if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
+          mainS.update({ time: bar.time, value: bar.close } as any);
+        } else if (chartStyle === "heikin_ashi") {
+          const disp = displayCandlesRef.current;
+          const prevHa =
+            disp.length >= 2 && disp[disp.length - 1]?.time === bar.time
+              ? disp[disp.length - 2]
+              : disp[disp.length - 1];
+          const haClose = +((bar.open + bar.high + bar.low + bar.close) / 4).toFixed(2);
+          const haOpen = prevHa
+            ? +((prevHa.open + prevHa.close) / 2).toFixed(2)
+            : +((bar.open + bar.close) / 2).toFixed(2);
+          const haHigh = Math.max(bar.high, haOpen, haClose);
+          const haLow = Math.min(bar.low, haOpen, haClose);
+          mainS.update({ time: bar.time, open: haOpen, high: haHigh, low: haLow, close: haClose } as any);
+        } else {
+          mainS.update({
+            time: bar.time,
+            open: bar.open,
+            high: bar.high,
+            low: bar.low,
+            close: bar.close,
+          } as any);
+        }
+      } catch {}
+    };
 
     const applyIncomingTick = (d: any) => {
       if (cancelled || dataKeyRef.current !== expectedKey) return;
       const price = Number(d?.price);
       if (!price || Number.isNaN(price)) return;
 
+      const curCandles = allCandlesRef.current;
+      if (curCandles.length === 0) return;
+      const prevTail = liveWorkingBarRef.current || curCandles[curCandles.length - 1];
+
       setLiveTick((prev) => {
-        const prevP = prev?.price ?? allCandles[allCandles.length - 1]?.close ?? price;
+        const prevP = prev?.price ?? prevTail.close ?? price;
         const flash = price > prevP ? "up" : price < prevP ? "down" : prev?.flash ?? null;
         return {
           price,
@@ -1469,22 +1565,80 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         };
       });
 
-      const mainS = mainSeriesRef.current;
-      const rawLast = displayCandles[displayCandles.length - 1] || allCandles[allCandles.length - 1];
-      if (mainS && rawLast) {
-        try {
-          if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
-            mainS.update({ time: rawLast.time, value: price } as any);
-          } else {
-            mainS.update({
-              time: rawLast.time,
-              open: rawLast.open,
-              high: Math.max(rawLast.high, price),
-              low: Math.min(rawLast.low, price),
-              close: price,
-            } as any);
+      // Compute exact target candle bucket time
+      let rolled = false;
+      let updatedBar: OhlcvCandle = { ...prevTail };
+
+      if (isIntraday && typeof d.market_time_ist === "number" && d.market_time_ist > 0) {
+        const targetBucket = snapIstBucketStart(Number(d.market_time_ist), interval);
+        const curBucket = Number(prevTail.time);
+        if (targetBucket > curBucket) {
+          rolled = true;
+          updatedBar = {
+            time: targetBucket as Time,
+            date: formatIstBucketDateStr(targetBucket),
+            open: price,
+            high: price,
+            low: price,
+            close: price,
+            volume: 0,
+          };
+        } else {
+          updatedBar = {
+            ...prevTail,
+            high: Math.max(prevTail.high, price),
+            low: Math.min(prevTail.low, price),
+            close: price,
+          };
+        }
+      } else if (interval === "1d" && typeof d.market_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.market_date)) {
+        const targetDate = d.market_date;
+        const curDate = String(prevTail.time);
+        if (targetDate > curDate) {
+          rolled = true;
+          const dOpen = Number(d.open || price);
+          const dHigh = Math.max(dOpen, price, Number(d.high || price));
+          const dLow = Math.min(dOpen, price, Number(d.low || price));
+          updatedBar = {
+            time: targetDate as Time,
+            date: targetDate,
+            open: dOpen,
+            high: dHigh,
+            low: dLow,
+            close: price,
+            volume: Number(d.volume || 0),
+          };
+        } else {
+          updatedBar = {
+            ...prevTail,
+            high: Math.max(prevTail.high, Number(d.high || price), price),
+            low: Math.min(prevTail.low, Number(d.low || price), price),
+            close: price,
+            volume: Number(d.volume || prevTail.volume || 0),
+          };
+        }
+      } else {
+        updatedBar = {
+          ...prevTail,
+          high: Math.max(prevTail.high, price),
+          low: Math.min(prevTail.low, price),
+          close: price,
+        };
+      }
+
+      liveWorkingBarRef.current = updatedBar;
+      pushBarToChart(updatedBar);
+
+      if (rolled) {
+        shouldFitRef.current = false;
+        setAllCandles((prev) => {
+          if (prev.length === 0) return prev;
+          if (prev[prev.length - 1].time === updatedBar.time) {
+            return [...prev.slice(0, -1), updatedBar];
           }
-        } catch {}
+          return [...prev, updatedBar];
+        });
+        scheduleClosedBarReconcile();
       }
     };
 
@@ -1540,8 +1694,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         } catch {}
       }
       if (fallbackTimer) clearInterval(fallbackTimer);
+      if (reconcileTimer) clearTimeout(reconcileTimer);
     };
-  }, [hydrated, replayActive, liveFeedOn, symbol, interval, allCandles, displayCandles, chartStyle]);
+  }, [hydrated, replayActive, liveFeedOn, symbol, interval, chartStyle, hasLoadedCandles]);
 
   // Evaluate Stop-Loss / Target hits during Replay
   const evaluateCandleOnOpenTrades = useCallback(
