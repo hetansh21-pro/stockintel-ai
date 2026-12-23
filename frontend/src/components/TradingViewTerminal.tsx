@@ -1301,6 +1301,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         background: { type: ColorType.Solid, color: bg },
         textColor: textCol,
         fontSize: 12,
+        attributionLogo: false,
         panes: {
           separatorColor: borderCol,
           separatorHoverColor: "#2962ff",
