@@ -76,7 +76,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
       const url = new URL(window.location.href);
       if (next === "overview") url.searchParams.delete("tab");
       else url.searchParams.set("tab", next);
-      window.history.pushState({ ipoDetailTab: next }, "", url.toString());
+      window.history.replaceState({ ipoDetailTab: next }, "", url.toString());
     }
   };
 

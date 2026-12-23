@@ -141,7 +141,7 @@ export function IpoHub() {
         const url = new URL(window.location.href);
         if (next === "overview") url.searchParams.delete("tab");
         else url.searchParams.set("tab", next);
-        window.history.pushState({ ipoHubTab: next }, "", url.toString());
+        window.history.replaceState({ ipoHubTab: next }, "", url.toString());
       }
     },
     [tab]
