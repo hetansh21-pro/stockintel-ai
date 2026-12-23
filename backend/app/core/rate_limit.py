@@ -19,6 +19,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             request.url.path in ("/api/health", "/docs", "/openapi.json")
             or request.url.path.endswith("/live-tick")
             or request.url.path.endswith("/live-stream")
+            or request.url.path.endswith("/live-quotes")
         ):
             return await call_next(request)
 

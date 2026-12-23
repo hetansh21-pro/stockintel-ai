@@ -36,6 +36,7 @@ import {
   EyeOff,
   GripVertical,
   Layers,
+  List,
   Lock,
   Magnet,
   Maximize2,
@@ -98,6 +99,7 @@ import {
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
+import { TradingViewWatchlistSidebar } from "@/components/TradingViewWatchlistSidebar";
 
 interface PaperTrade {
   id: string;
@@ -286,7 +288,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [customTfs, setCustomTfs] = useState<string[]>([]);
   const [showIndMenu, setShowIndMenu] = useState(false);
   const [showStyleMenu, setShowStyleMenu] = useState(false);
-  const [tradeDrawerOpen, setTradeDrawerOpen] = useState(false);
+  const [rightPanel, setRightPanel] = useState<"watchlist" | "trade" | null>(null);
+  const tradeDrawerOpen = rightPanel === "trade";
+  const setTradeDrawerOpen = useCallback((val: boolean | ((prev: boolean) => boolean)) => {
+    setRightPanel((cur) => {
+      const nextBool = typeof val === "function" ? val(cur === "trade") : val;
+      return nextBool ? "trade" : cur === "trade" ? null : cur;
+    });
+  }, []);
   const [showObjectTree, setShowObjectTree] = useState(false);
   const [openToolGroup, setOpenToolGroup] = useState<string | null>(null);
   const [flyoutTop, setFlyoutTop] = useState<number>(8);
@@ -603,8 +612,20 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const parsed = JSON.parse(rawFav);
         if (Array.isArray(parsed)) setFavoriteTools(parsed);
       }
+      const savedRp = localStorage.getItem("stockintel_right_panel_v1");
+      if (savedRp === "watchlist" || savedRp === "trade" || savedRp === "closed") {
+        setRightPanel(savedRp === "closed" ? null : savedRp);
+      } else if (typeof window !== "undefined" && window.innerWidth >= 1024) {
+        setRightPanel("watchlist");
+      }
     } catch {}
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("stockintel_right_panel_v1", rightPanel === null ? "closed" : rightPanel);
+    } catch {}
+  }, [rightPanel]);
 
   // Keyboard shortcuts (Esc, Delete, Ctrl+Z, Ctrl+Y, Alt+T/H/V/F)
   useEffect(() => {
@@ -3181,6 +3202,26 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           )}
         </div>
 
+        {/* TradingView Right Watchlist + Instrument Details Panel */}
+        {rightPanel === "watchlist" && (
+          <div className="fixed right-[42px] top-11 bottom-8 z-30 lg:static lg:flex h-auto lg:h-full shadow-2xl lg:shadow-none">
+            <TradingViewWatchlistSidebar
+              activeSymbol={symbol}
+              activeSymbolName={symbolName}
+              activeLiveTick={liveTick}
+              activeDayBar={currentCandle}
+              technicalSummary={{
+                rsi: latestRsi,
+                macdBullish: latestMacd !== null && latestMacdSig !== null ? latestMacd >= latestMacdSig : null,
+                pattern: indicators.pattern.name,
+                ema20: latestEma20,
+              }}
+              onSelectSymbol={(sym, name) => selectChartSymbol(sym, name)}
+              onClose={() => setRightPanel(null)}
+            />
+          </div>
+        )}
+
         {/* Collapsible Right Paper Trade & Practice Drawer */}
         {tradeDrawerOpen && (
           <aside
@@ -3388,6 +3429,60 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             )}
           </aside>
         )}
+
+        {/* Slim Far-Right TradingView Utility Icon Rail */}
+        <div
+          className="w-[42px] shrink-0 border-l py-2 flex flex-col items-center gap-1.5 z-30"
+          style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
+        >
+          <button
+            type="button"
+            onClick={() => setRightPanel((p) => (p === "watchlist" ? null : "watchlist"))}
+            className="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
+            style={
+              rightPanel === "watchlist"
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+            title="Watchlist & Instrument Details"
+          >
+            <List className="w-[18px] h-[18px]" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRightPanel((p) => (p === "trade" ? null : "trade"))}
+            className="relative w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
+            style={
+              rightPanel === "trade"
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+            title="Paper Trading & Replay Lab"
+          >
+            <Briefcase className="w-[17px] h-[17px]" />
+            {activeOpenTrade && <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-500" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowObjectTree((o) => !o)}
+            className="relative w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition hover:bg-black/5 dark:hover:bg-white/5"
+            style={
+              showObjectTree
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+            title={`Object Tree (${drawings.length})`}
+          >
+            <Layers className="w-[17px] h-[17px]" />
+            {drawings.length > 0 && (
+              <span className="absolute top-0.5 right-0.5 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold leading-tight">
+                {drawings.length}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* 3. TRADINGVIEW BOTTOM RANGE & LIVE IST CLOCK STRIP */}

@@ -18,7 +18,12 @@ from app.models.schemas import AIChatRequest, DCFInputs, LanguageCode, SavedScre
 from app.providers.chain import provider_chain
 from app.providers.logo_resolver import fetch_verified_company_logo
 from app.providers.news_provider import enrich_news_item_bilingual, fetch_live_news
-from app.providers.price_chart_provider import get_live_price_tick, get_stock_ohlcv, get_stock_price_history
+from app.providers.price_chart_provider import (
+    get_batch_live_ticks,
+    get_live_price_tick,
+    get_stock_ohlcv,
+    get_stock_price_history,
+)
 from app.services.stock_service import (
     compare_multiple_companies,
     get_full_stock_analysis,
@@ -80,6 +85,13 @@ def search_stocks(
         include_external_search=include_live and bool(q.strip()),
     )
     return {"count": len(results), "results": results}
+
+
+@router.get("/stocks/live-quotes")
+def get_live_quotes_batch(symbols: str = Query(default="")):
+    sym_list = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+    quotes = get_batch_live_ticks(sym_list)
+    return {"count": len(quotes), "quotes": quotes}
 
 
 @router.get("/stocks/{symbol}/price-history")
