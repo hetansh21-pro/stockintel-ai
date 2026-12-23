@@ -489,6 +489,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const allCandlesRef = useRef(allCandles);
   const displayCandlesRef = useRef<OhlcvCandle[]>([]);
   const liveWorkingBarRef = useRef<OhlcvCandle | null>(null);
+  const liveWorkingKeyRef = useRef<string>("");
   selectingCutRef.current = selectingCut;
   showVolumeRef.current = showVolume;
   allCandlesRef.current = allCandles;
@@ -1673,6 +1674,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     dataKeyRef.current = "";
     shouldFitRef.current = false;
     savedRangeRef.current = null;
+    liveWorkingBarRef.current = null;
+    liveWorkingKeyRef.current = "";
     setAllCandles([]);
     setDataSource("");
     setLiveTick(null);
@@ -1729,20 +1732,27 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     return ensureSortedUniqueCandles(base);
   }, [visibleCandles, chartStyle]);
   displayCandlesRef.current = displayCandles;
-  if (!replayActive && allCandles.length > 0) {
+  const activeChartKey = `${symbol}::${interval}`;
+  if (!replayActive && allCandles.length > 0 && dataKeyRef.current === activeChartKey) {
     const tail = allCandles[allCandles.length - 1];
-    if (!liveWorkingBarRef.current || compareCandleTime(liveWorkingBarRef.current.time, tail.time) < 0) {
+    if (
+      liveWorkingKeyRef.current !== activeChartKey ||
+      !liveWorkingBarRef.current ||
+      compareCandleTime(liveWorkingBarRef.current.time, tail.time) < 0
+    ) {
       liveWorkingBarRef.current = { ...tail };
+      liveWorkingKeyRef.current = activeChartKey;
     }
   } else if (allCandles.length === 0) {
     liveWorkingBarRef.current = null;
+    liveWorkingKeyRef.current = "";
   }
 
   const currentCandleRaw = visibleCandles[visibleCandles.length - 1] || null;
   const currentCandle = useMemo(() => {
     if (!currentCandleRaw) return null;
     if (!replayActive && liveTick && liveTick.price > 0) {
-      const work = liveWorkingBarRef.current;
+      const work = liveWorkingKeyRef.current === activeChartKey ? liveWorkingBarRef.current : null;
       const base = work && work.time === currentCandleRaw.time ? work : currentCandleRaw;
       return {
         ...base,
@@ -1753,7 +1763,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       };
     }
     return currentCandleRaw;
-  }, [currentCandleRaw, replayActive, liveTick, interval]);
+  }, [currentCandleRaw, replayActive, liveTick, interval, activeChartKey]);
   const prevCandle = visibleCandles.length >= 2 ? visibleCandles[visibleCandles.length - 2] : currentCandle;
   const activeReadout = hoverBar || currentCandle;
 
@@ -2120,7 +2130,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
 
     const liveSeriesData = (() => {
-      const work = liveWorkingBarRef.current;
+      const work = liveWorkingKeyRef.current === activeChartKey ? liveWorkingBarRef.current : null;
       if (replayActive || !work || displayCandles.length === 0) return displayCandles;
       const tail = displayCandles[displayCandles.length - 1];
       if (compareCandleTime(work.time, tail.time) !== 0) return displayCandles;
@@ -2450,7 +2460,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setAllCandles((prev) => {
               const newerLiveBars = prev.filter((b) => compareCandleTime(b.time, freshTail.time) > 0);
               const merged = [...freshBars, ...newerLiveBars];
-              const curWork = liveWorkingBarRef.current;
+              const curWork = liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null;
               if (curWork && merged.length > 0) {
                 const tailIdx = merged.length - 1;
                 const mergedTail = merged[tailIdx];
@@ -2466,6 +2476,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   merged.push({ ...curWork });
                 }
                 liveWorkingBarRef.current = { ...merged[merged.length - 1] };
+                liveWorkingKeyRef.current = expectedKey;
               }
               // Only trigger React state update if closed history or tail actually changed
               if (
@@ -2539,7 +2550,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       const curCandles = allCandlesRef.current;
       if (curCandles.length === 0) return;
-      const prevTail = liveWorkingBarRef.current || curCandles[curCandles.length - 1];
+      const prevTail =
+        (liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null) ||
+        curCandles[curCandles.length - 1];
 
       setLiveTick((prev) => {
         const prevP = prev?.price ?? prevTail.close ?? price;
@@ -2628,6 +2641,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       }
 
       liveWorkingBarRef.current = updatedBar;
+      liveWorkingKeyRef.current = expectedKey;
       pushBarToChart(updatedBar);
 
       if (rolled) {
