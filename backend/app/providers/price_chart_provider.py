@@ -16,6 +16,13 @@ _HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9",
 }
+_LIVE_HTTP_CLIENT = httpx.Client(
+    headers=_HEADERS,
+    timeout=2.5,
+    limits=httpx.Limits(max_keepalive_connections=12, max_connections=24),
+)
+_LIVE_ROUTE_CACHE: Dict[str, tuple[str, str]] = {}
+_LIVE_TICK_MICRO_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
 
 _RANGE_CONFIG: Dict[str, Dict[str, Any]] = {
     "1m": {"yf_range": "1y", "yf_interval": "1d", "days_slice": 30, "scr_days": 30},
@@ -657,14 +664,14 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "") -> D
 
 def get_live_price_tick(symbol: str) -> Dict[str, Any]:
     """
-    Lightweight live price tick for second-by-second chart updates in Live Mode.
-    Short 1s cache avoids duplicate bursts while keeping live market ticks moving smoothly.
+    Ultra-low-latency live price tick using a persistent HTTP keep-alive pool, cached
+    exchange route (.NS/.BO), and 350ms micro-cache (~75-130ms warm upstream round-trip).
     """
     sym_raw = symbol.strip().upper()
-    cache_key = f"live_tick:{sym_raw}"
-    cached = cache.get(cache_key)
-    if cached is not None:
-        return cached
+    now_mono = time.monotonic()
+    micro = _LIVE_TICK_MICRO_CACHE.get(sym_raw)
+    if micro is not None and now_mono < micro[0]:
+        return micro[1]
 
     mapped = _INDEX_ALIASES.get(sym_raw)
     if mapped:
@@ -676,65 +683,71 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
         candidates = [f"{clean}.NS", f"{clean}.BO"]
 
     global _RAW_YAHOO_COOLDOWN_UNTIL
-    if time.monotonic() >= _RAW_YAHOO_COOLDOWN_UNTIL:
-        for ticker in candidates:
-            for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
-                try:
-                    r = httpx.get(
-                        f"https://{host}/v8/finance/chart/{ticker}",
-                        params={"range": "1d", "interval": "1m"},
-                        headers={"User-Agent": _HEADERS["User-Agent"]},
-                        timeout=3.0,
-                    )
-                    if r.status_code == 429:
-                        _RAW_YAHOO_COOLDOWN_UNTIL = time.monotonic() + 300.0
-                        break
-                    if r.status_code != 200:
-                        continue
-                    res_list = (r.json().get("chart") or {}).get("result") or []
-                    if not res_list:
-                        continue
-                    res = res_list[0]
-                    meta = res.get("meta") or {}
-                    quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
-                    closes = [float(x) for x in (quote.get("close") or []) if x is not None]
-                    highs = [float(x) for x in (quote.get("high") or []) if x is not None]
-                    lows = [float(x) for x in (quote.get("low") or []) if x is not None]
-                    opens = [float(x) for x in (quote.get("open") or []) if x is not None]
-                    vols = [float(x) for x in (quote.get("volume") or []) if x is not None]
+    preferred = _LIVE_ROUTE_CACHE.get(sym_raw)
+    attempts: List[tuple[str, str]] = []
+    if preferred:
+        attempts.append(preferred)
+    for ticker in candidates:
+        for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
+            pair = (ticker, host)
+            if pair not in attempts:
+                attempts.append(pair)
 
-                    price = meta.get("regularMarketPrice") or (closes[-1] if closes else None)
-                    if not price or float(price) <= 0:
-                        continue
-                    p_val = round(float(price), 2)
-                    prev_close = meta.get("chartPreviousClose") or meta.get("previousClose") or p_val
-                    prev_val = round(float(prev_close), 2)
-                    chg = round(p_val - prev_val, 2)
-                    chg_pct = round((chg / prev_val) * 100.0, 2) if prev_val > 0 else 0.0
-                    day_high = round(float(meta.get("regularMarketDayHigh") or (max(highs) if highs else p_val)), 2)
-                    day_low = round(float(meta.get("regularMarketDayLow") or (min(lows) if lows else p_val)), 2)
-                    day_open = round(float(opens[0]) if opens else p_val, 2)
-                    day_vol = round(float(meta.get("regularMarketVolume") or sum(vols)), 0)
-
-                    out = {
-                        "symbol": sym_raw,
-                        "price": p_val,
-                        "open": day_open,
-                        "high": max(day_high, p_val),
-                        "low": min(day_low, p_val),
-                        "prev_close": prev_val,
-                        "volume": day_vol,
-                        "change": chg,
-                        "change_pct": chg_pct,
-                        "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
-                        "source": f"Yahoo Live ({ticker})",
-                    }
-                    cache.set(cache_key, out, ttl_seconds=1)
-                    return out
-                except Exception:
+    if now_mono >= _RAW_YAHOO_COOLDOWN_UNTIL:
+        for ticker, host in attempts:
+            try:
+                r = _LIVE_HTTP_CLIENT.get(
+                    f"https://{host}/v8/finance/chart/{ticker}",
+                    params={"range": "1d", "interval": "5m"},
+                )
+                if r.status_code == 429:
+                    _RAW_YAHOO_COOLDOWN_UNTIL = time.monotonic() + 180.0
+                    break
+                if r.status_code != 200:
                     continue
-            if time.monotonic() < _RAW_YAHOO_COOLDOWN_UNTIL:
-                break
+                res_list = (r.json().get("chart") or {}).get("result") or []
+                if not res_list:
+                    continue
+                res = res_list[0]
+                meta = res.get("meta") or {}
+                quote = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+                closes = [float(x) for x in (quote.get("close") or []) if x is not None]
+                highs = [float(x) for x in (quote.get("high") or []) if x is not None]
+                lows = [float(x) for x in (quote.get("low") or []) if x is not None]
+                opens = [float(x) for x in (quote.get("open") or []) if x is not None]
+                vols = [float(x) for x in (quote.get("volume") or []) if x is not None]
+
+                price = meta.get("regularMarketPrice") or (closes[-1] if closes else None)
+                if not price or float(price) <= 0:
+                    continue
+                p_val = round(float(price), 2)
+                prev_close = meta.get("chartPreviousClose") or meta.get("previousClose") or p_val
+                prev_val = round(float(prev_close), 2)
+                chg = round(p_val - prev_val, 2)
+                chg_pct = round((chg / prev_val) * 100.0, 2) if prev_val > 0 else 0.0
+                day_high = round(float(meta.get("regularMarketDayHigh") or (max(highs) if highs else p_val)), 2)
+                day_low = round(float(meta.get("regularMarketDayLow") or (min(lows) if lows else p_val)), 2)
+                day_open = round(float(opens[0]) if opens else p_val, 2)
+                day_vol = round(float(meta.get("regularMarketVolume") or sum(vols)), 0)
+
+                out = {
+                    "symbol": sym_raw,
+                    "price": p_val,
+                    "open": day_open,
+                    "high": max(day_high, p_val),
+                    "low": min(day_low, p_val),
+                    "prev_close": prev_val,
+                    "volume": day_vol,
+                    "change": chg,
+                    "change_pct": chg_pct,
+                    "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
+                    "source": f"Yahoo Live ({ticker})",
+                }
+                _LIVE_ROUTE_CACHE[sym_raw] = (ticker, host)
+                _LIVE_TICK_MICRO_CACHE[sym_raw] = (time.monotonic() + 0.35, out)
+                return out
+            except Exception:
+                continue
 
     # Layer 2 fast fallback via yfinance fast_info
     try:
@@ -763,7 +776,7 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
                     "timestamp_ist": datetime.now(IST).strftime("%H:%M:%S"),
                     "source": f"Yahoo Live ({ticker})",
                 }
-                cache.set(cache_key, out, ttl_seconds=1)
+                _LIVE_TICK_MICRO_CACHE[sym_raw] = (time.monotonic() + 0.45, out)
                 return out
     except Exception:
         pass

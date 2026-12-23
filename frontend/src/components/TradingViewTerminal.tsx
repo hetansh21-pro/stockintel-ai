@@ -1431,7 +1431,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     notifyOverlaySync,
   ]);
 
-  // Second-by-second live price streaming in Live Mode (updates last candle in-place with zero redraw/blanking!)
+  // Real-time sub-second live price streaming (SSE push + 750ms REST fallback, zero chart redraw!)
   useEffect(() => {
     const expectedKey = `${symbol}::${interval}`;
     if (
@@ -1446,6 +1446,47 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
     let cancelled = false;
     let inFlight = false;
+    let fallbackTimer: ReturnType<typeof setInterval> | null = null;
+    let es: EventSource | null = null;
+
+    const applyIncomingTick = (d: any) => {
+      if (cancelled || dataKeyRef.current !== expectedKey) return;
+      const price = Number(d?.price);
+      if (!price || Number.isNaN(price)) return;
+
+      setLiveTick((prev) => {
+        const prevP = prev?.price ?? allCandles[allCandles.length - 1]?.close ?? price;
+        const flash = price > prevP ? "up" : price < prevP ? "down" : prev?.flash ?? null;
+        return {
+          price,
+          open: Number(d.open || price),
+          high: Number(d.high || price),
+          low: Number(d.low || price),
+          volume: Number(d.volume || 0),
+          change: Number(d.change || 0),
+          changePct: Number(d.change_pct || 0),
+          flash,
+        };
+      });
+
+      const mainS = mainSeriesRef.current;
+      const rawLast = displayCandles[displayCandles.length - 1] || allCandles[allCandles.length - 1];
+      if (mainS && rawLast) {
+        try {
+          if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
+            mainS.update({ time: rawLast.time, value: price } as any);
+          } else {
+            mainS.update({
+              time: rawLast.time,
+              open: rawLast.open,
+              high: Math.max(rawLast.high, price),
+              low: Math.min(rawLast.low, price),
+              close: price,
+            } as any);
+          }
+        } catch {}
+      }
+    };
 
     const pollLiveTick = async () => {
       if (cancelled || inFlight || dataKeyRef.current !== expectedKey) return;
@@ -1454,55 +1495,51 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const res = await fetch(`${getApiBase()}/api/stocks/${encodeURIComponent(symbol)}/live-tick`, {
           cache: "no-store",
         });
-        if (!res.ok || cancelled || dataKeyRef.current !== expectedKey) return;
-        const d = await res.json();
-        const price = Number(d?.price);
-        if (!price || Number.isNaN(price) || cancelled || dataKeyRef.current !== expectedKey) return;
-
-        setLiveTick((prev) => {
-          const prevP = prev?.price ?? allCandles[allCandles.length - 1]?.close ?? price;
-          const flash = price > prevP ? "up" : price < prevP ? "down" : prev?.flash ?? null;
-          return {
-            price,
-            open: Number(d.open || price),
-            high: Number(d.high || price),
-            low: Number(d.low || price),
-            volume: Number(d.volume || 0),
-            change: Number(d.change || 0),
-            changePct: Number(d.change_pct || 0),
-            flash,
-          };
-        });
-
-        const mainS = mainSeriesRef.current;
-        const rawLast = displayCandles[displayCandles.length - 1] || allCandles[allCandles.length - 1];
-        if (mainS && rawLast) {
-          try {
-            if (chartStyle === "area" || chartStyle === "line" || chartStyle === "baseline") {
-              mainS.update({ time: rawLast.time, value: price } as any);
-            } else {
-              mainS.update({
-                time: rawLast.time,
-                open: rawLast.open,
-                high: Math.max(rawLast.high, price),
-                low: Math.min(rawLast.low, price),
-                close: price,
-              } as any);
-            }
-          } catch {}
+        if (res.ok) {
+          applyIncomingTick(await res.json());
         }
       } catch {
-        // Ignore transient network blips silently during live polling
       } finally {
         inFlight = false;
       }
     };
 
-    pollLiveTick();
-    const id = setInterval(pollLiveTick, 1500);
+    const startFallbackPolling = () => {
+      if (fallbackTimer || cancelled) return;
+      pollLiveTick();
+      fallbackTimer = setInterval(pollLiveTick, 750);
+    };
+
+    if (typeof EventSource !== "undefined") {
+      try {
+        es = new EventSource(`${getApiBase()}/api/stocks/${encodeURIComponent(symbol)}/live-stream`);
+        es.onmessage = (ev) => {
+          try {
+            applyIncomingTick(JSON.parse(ev.data));
+          } catch {}
+        };
+        es.onerror = () => {
+          try {
+            es?.close();
+          } catch {}
+          es = null;
+          startFallbackPolling();
+        };
+      } catch {
+        startFallbackPolling();
+      }
+    } else {
+      startFallbackPolling();
+    }
+
     return () => {
       cancelled = true;
-      clearInterval(id);
+      if (es) {
+        try {
+          es.close();
+        } catch {}
+      }
+      if (fallbackTimer) clearInterval(fallbackTimer);
     };
   }, [hydrated, replayActive, liveFeedOn, symbol, interval, allCandles, displayCandles, chartStyle]);
 
@@ -1942,7 +1979,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   ? { background: "rgba(8,153,129,0.12)", color: "#089981" }
                   : { background: "var(--bg-elevated)", color: "var(--text-muted)" }
               }
-              title={liveFeedOn ? "Live 1.5s Price Streaming Active (Click to pause)" : "Live Streaming Paused (Click to resume)"}
+              title={liveFeedOn ? "Live Streaming Active (~0.5s SSE · Click to pause)" : "Live Streaming Paused (Click to resume)"}
             >
               <span className={`w-2 h-2 rounded-full ${liveFeedOn ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
               <span>{liveFeedOn ? "LIVE" : "PAUSED"}</span>

@@ -1,7 +1,9 @@
+import asyncio
 import json
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.cache import cache
@@ -97,6 +99,35 @@ def get_ohlcv_candles(
 @router.get("/stocks/{symbol}/live-tick")
 def get_live_tick(symbol: str):
     return get_live_price_tick(symbol)
+
+
+@router.get("/stocks/{symbol}/live-stream")
+async def stream_live_ticks(symbol: str, request: Request, max_events: int = Query(default=240, ge=1, le=2000)):
+    """Server-Sent Events live price stream pushing sub-second updates (~450ms cadence) cleanly."""
+
+    async def event_generator():
+        last_sent_price = None
+        last_heartbeat = 0
+        for idx in range(max_events):
+            if await request.is_disconnected():
+                break
+            tick = await asyncio.to_thread(get_live_price_tick, symbol)
+            p = tick.get("price")
+            if idx == 0 or p != last_sent_price or (idx - last_heartbeat >= 10):
+                last_sent_price = p
+                last_heartbeat = idx
+                yield f"data: {json.dumps(tick)}\n\n"
+            await asyncio.sleep(0.45)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/stocks/{symbol}")

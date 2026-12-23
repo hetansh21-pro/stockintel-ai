@@ -15,7 +15,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         self._hits: dict[str, deque[float]] = defaultdict(deque)
 
     async def dispatch(self, request: Request, call_next):
-        if request.url.path in ("/api/health", "/docs", "/openapi.json"):
+        if (
+            request.url.path in ("/api/health", "/docs", "/openapi.json")
+            or request.url.path.endswith("/live-tick")
+            or request.url.path.endswith("/live-stream")
+        ):
             return await call_next(request)
 
         settings = get_settings()
