@@ -205,6 +205,20 @@ function formatIstBucketDateStr(istSec: number): string {
   return d.toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16);
 }
 
+function isNseMarketOpenNow(): boolean {
+  try {
+    const now = new Date();
+    const istStr = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata", hour12: false });
+    const dt = new Date(istStr);
+    const day = dt.getDay();
+    if (day === 0 || day === 6) return false;
+    const mins = dt.getHours() * 60 + dt.getMinutes();
+    return mins >= 555 && mins < 930;
+  } catch {
+    return false;
+  }
+}
+
 function compareCandleTime(a: Time, b: Time): number {
   if (typeof a === "number" && typeof b === "number") return a - b;
   const na = Number(a);
@@ -410,6 +424,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [clockStr, setClockStr] = useState("");
   const [candleCountdown, setCandleCountdown] = useState("");
   const [chartEpoch, setChartEpoch] = useState(0);
+  const [isMarketOpen, setIsMarketOpen] = useState<boolean>(false);
   const [liveFeedOn, setLiveFeedOn] = useState(true);
   const [liveTick, setLiveTick] = useState<{
     price: number;
@@ -1089,8 +1104,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         }) + " UTC+5:30"
       );
 
+      const marketOpenNow = isNseMarketOpenNow();
+      setIsMarketOpen((prev) => (prev === marketOpenNow ? prev : marketOpenNow));
+
       const m = (interval || "").trim().toLowerCase().match(/^(\d+)(m|h)$/);
-      if (m) {
+      if (m && marketOpenNow) {
         const bucketMin = Number(m[1]) * (m[2] === "h" ? 60 : 1);
         const nowIstSec = Math.floor(now.getTime() / 1000) + 19800;
         const dayStart = Math.floor(nowIstSec / 86400) * 86400;
@@ -1905,6 +1923,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     if (
       !hydrated ||
       replayActive ||
+      !isMarketOpen ||
       !liveFeedOn ||
       !symbol ||
       !hasLoadedCandles ||
@@ -2196,7 +2215,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       if (fallbackTimer) clearInterval(fallbackTimer);
       if (reconcileTimer) clearTimeout(reconcileTimer);
     };
-  }, [hydrated, replayActive, liveFeedOn, symbol, interval, chartStyle, hasLoadedCandles]);
+  }, [hydrated, replayActive, isMarketOpen, liveFeedOn, symbol, interval, chartStyle, hasLoadedCandles]);
 
   // Evaluate Stop-Loss / Target hits during Replay
   const evaluateCandleOnOpenTrades = useCallback(
@@ -2627,17 +2646,33 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           {!replayActive && (
             <button
               type="button"
-              onClick={() => setLiveFeedOn((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-bold cursor-pointer transition"
+              onClick={() => {
+                if (isMarketOpen) setLiveFeedOn((v) => !v);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-bold transition ${
+                isMarketOpen ? "cursor-pointer" : "cursor-default"
+              }`}
               style={
-                liveFeedOn
+                !isMarketOpen
+                  ? { background: "var(--bg-elevated)", color: "var(--text-muted)" }
+                  : liveFeedOn
                   ? { background: "rgba(8,153,129,0.12)", color: "#089981" }
                   : { background: "var(--bg-elevated)", color: "var(--text-muted)" }
               }
-              title={liveFeedOn ? "Live Streaming Active (~0.5s SSE · Click to pause)" : "Live Streaming Paused (Click to resume)"}
+              title={
+                !isMarketOpen
+                  ? "Market Closed (NSE Hours: 09:15–15:30 IST · Live updates paused)"
+                  : liveFeedOn
+                  ? "Live Streaming Active (~0.5s SSE · Click to pause)"
+                  : "Live Streaming Paused (Click to resume)"
+              }
             >
-              <span className={`w-2 h-2 rounded-full ${liveFeedOn ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-              <span>{liveFeedOn ? "LIVE" : "PAUSED"}</span>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  isMarketOpen && liveFeedOn ? "bg-emerald-500 animate-pulse" : "bg-slate-400"
+                }`}
+              />
+              <span>{!isMarketOpen ? "CLOSED" : liveFeedOn ? "LIVE" : "PAUSED"}</span>
             </button>
           )}
 
@@ -3519,13 +3554,29 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               <span
                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold"
                 style={
-                  liveFeedOn && !replayActive
+                  isMarketOpen && liveFeedOn && !replayActive
                     ? { background: "rgba(8,153,129,0.12)", color: "#089981" }
                     : { background: "rgba(148,163,184,0.14)", color: "var(--text-muted)" }
                 }
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${loading ? "bg-amber-400 animate-pulse" : liveFeedOn ? "bg-emerald-500" : "bg-slate-400"}`} />
-                <span>{liveFeedOn && !replayActive ? "Real-Time" : replayActive ? "Replay" : "Paused"}</span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    loading
+                      ? "bg-amber-400 animate-pulse"
+                      : isMarketOpen && liveFeedOn && !replayActive
+                      ? "bg-emerald-500"
+                      : "bg-slate-400"
+                  }`}
+                />
+                <span>
+                  {replayActive
+                    ? "Replay"
+                    : !isMarketOpen
+                    ? "Market Closed"
+                    : liveFeedOn
+                    ? "Real-Time"
+                    : "Paused"}
+                </span>
               </span>
               {candleCountdown && !replayActive && (
                 <span
@@ -3780,6 +3831,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               activeSymbolName={symbolName}
               activeLiveTick={liveTick}
               activeDayBar={currentCandle}
+              isMarketOpen={isMarketOpen}
               technicalSummary={{
                 rsi: latestRsi,
                 macdBullish: latestMacd !== null && latestMacdSig !== null ? latestMacd >= latestMacdSig : null,

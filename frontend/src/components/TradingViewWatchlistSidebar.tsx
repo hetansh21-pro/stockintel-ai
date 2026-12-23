@@ -78,6 +78,7 @@ interface SidebarProps {
   };
   onSelectSymbol: (symbol: string, name?: string) => void;
   onClose?: () => void;
+  isMarketOpen?: boolean;
 }
 
 const STORAGE_KEY = "stockintel_tv_watchlists_v1";
@@ -172,6 +173,7 @@ export function TradingViewWatchlistSidebar({
   technicalSummary,
   onSelectSymbol,
   onClose,
+  isMarketOpen,
 }: SidebarProps) {
   const [lists, setLists] = useState<WatchlistCollection[]>(DEFAULT_WATCHLISTS);
   const [activeListId, setActiveListId] = useState<string>("wl-red");
@@ -278,13 +280,19 @@ export function TradingViewWatchlistSidebar({
       }
     };
 
+    const marketOpen = isMarketOpen ?? isNseMarketOpenNow();
     fetchBatch();
+    if (!marketOpen) {
+      return () => {
+        cancelled = true;
+      };
+    }
     const id = setInterval(fetchBatch, 2500);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [hydrated, activeSymbolsCsv]);
+  }, [hydrated, activeSymbolsCsv, isMarketOpen]);
 
   // Live stock search inside + Add Symbol popup
   useEffect(() => {
