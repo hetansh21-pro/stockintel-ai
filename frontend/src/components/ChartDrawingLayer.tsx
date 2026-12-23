@@ -150,10 +150,25 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
 
   useEffect(() => {
     let rafId = 0;
+    let lastViewportSig = "";
+    const getViewportSig = () => {
+      const ch = chartRef.current;
+      const ms = mainSeriesRef.current;
+      const el = chartContainerRef.current;
+      if (!ch || !ms || !el) return "";
+      const rng = ch.timeScale().getVisibleLogicalRange();
+      const y0 = ms.coordinateToPrice(0);
+      const y1 = ms.coordinateToPrice(Math.max(1, el.clientHeight - 1));
+      return `${el.clientWidth}|${el.clientHeight}|${rng ? `${rng.from.toFixed(2)}:${rng.to.toFixed(2)}` : ""}|${y0 !== null ? Number(y0).toFixed(3) : ""}|${y1 !== null ? Number(y1).toFixed(3) : ""}`;
+    };
+
     const scheduleHitSync = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
+        const sig = getViewportSig();
+        if (sig === lastViewportSig) return;
+        lastViewportSig = sig;
         setTick((t) => (t + 1) % 100000);
       });
     };
@@ -190,7 +205,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         }
       }
     };
-  }, [subscribeSync, chartEpoch, mainSeriesRef]);
+  }, [subscribeSync, chartEpoch, mainSeriesRef, chartRef, chartContainerRef]);
 
   const coordFromPointer = useCallback(
     (clientX: number, clientY: number, applyMagnet = true): DrawPoint | null => {

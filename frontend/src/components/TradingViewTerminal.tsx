@@ -995,8 +995,10 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         if (Array.isArray(parsed)) localLoaded = parsed;
       }
       if (localLoaded.length === 0) {
-        // One-time migration: merge any legacy per-timeframe drawings for this symbol
+        // Safe migration: only import legacy drawings that already carry timestamps (cross-TF safe)
+        // or belong to the currently active interval so untimestamped drawings never drift onto wrong bars.
         const legacyPrefix = `${DRAWINGS_STORAGE_PREFIX}:${symbol}:`;
+        const curLegacyKey = `${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`;
         const seen = new Set<string>();
         const merged: ChartDrawing[] = [];
         for (let i = 0; i < localStorage.length; i++) {
@@ -1006,10 +1008,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             const arr = JSON.parse(localStorage.getItem(k) || "[]");
             if (Array.isArray(arr)) {
               for (const item of arr) {
-                if (item && item.id && !seen.has(item.id)) {
-                  seen.add(item.id);
-                  merged.push(item);
-                }
+                const hasTs = typeof item?.p1?.ts === "number" && Number.isFinite(item.p1.ts);
+                if (!item || !item.id || seen.has(item.id)) continue;
+                if (!hasTs && k !== curLegacyKey) continue;
+                seen.add(item.id);
+                merged.push(item);
               }
             }
           } catch {}
@@ -1033,7 +1036,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       .then((data) => {
         if (cancelled || !data || !Array.isArray(data.drawings)) return;
         if (data.drawings.length > 0) {
-          setDrawings(data.drawings);
+          const sameAsLocal =
+            data.drawings.length === localLoaded.length &&
+            JSON.stringify(data.drawings) === JSON.stringify(localLoaded);
+          if (!sameAsLocal) {
+            setDrawings(data.drawings);
+          }
         }
       })
       .catch(() => {});
@@ -2047,6 +2055,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const nowIstDate = new Date((nowIstSec - 19800) * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
         const nowDayStart = Math.floor(nowIstSec / 86400) * 86400;
         const minsInDay = Math.floor((nowIstSec - nowDayStart) / 60);
+        const isAfterClose = minsInDay >= 930;
         const inTodaySession =
           String(prevTail.date || "").startsWith(nowIstDate) && minsInDay >= 555 && minsInDay < 930;
         const effectiveIstSec = inTodaySession
@@ -2054,7 +2063,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           : Number(d.market_time_ist);
         const targetBucket = snapIstBucketStart(effectiveIstSec, interval);
         const curBucket = Number(prevTail.time);
-        if (targetBucket > curBucket) {
+        if (targetBucket > curBucket && !isAfterClose) {
           rolled = true;
           updatedBar = {
             time: targetBucket as Time,

@@ -679,9 +679,11 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
             mkt_ist = int(live_q.get("market_time_ist") or 0)
             if live_p > 0 and mkt_ist > 0 and step_min_live > 0:
                 live_bucket = _snap_ist_bucket_start(mkt_ist, step_min_live)
+                mkt_dt = datetime.fromtimestamp(mkt_ist - 19800, tz=IST)
+                mkt_mins = mkt_dt.hour * 60 + mkt_dt.minute
                 tail_bar = candles[-1]
                 tail_t = int(tail_bar["time"])
-                if live_bucket > tail_t:
+                if live_bucket > tail_t and mkt_mins < 930:
                     candles.append({
                         "time": live_bucket,
                         "date": datetime.fromtimestamp(live_bucket - 19800, tz=IST).strftime("%Y-%m-%d %H:%M"),
@@ -691,7 +693,8 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
                         "close": live_p,
                         "volume": 0.0,
                     })
-                elif live_bucket == tail_t:
+                elif live_bucket == tail_t or (live_bucket > tail_t and mkt_mins >= 930):
+                    # Update forming bar during session, or fold official closing price into final bar after 15:30 IST
                     tail_bar["high"] = max(float(tail_bar["high"]), live_p)
                     tail_bar["low"] = min(float(tail_bar["low"]), live_p)
                     tail_bar["close"] = live_p
