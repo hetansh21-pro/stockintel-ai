@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -262,9 +263,21 @@ def _recompute_and_store_score(db: Session, ipo: IPOMaster) -> Dict[str, Any]:
 # -------------------- PUBLIC READ ENDPOINTS --------------------
 
 
+@router.post("/sync-nse")
+def trigger_nse_ipo_sync(db: Session = Depends(get_db)):
+    from app.services.nse_ipo_sync import sync_live_nse_ipos
+
+    return sync_live_nse_ipos(db, force=False)
+
+
 @router.get("/overview")
 def get_ipo_overview(db: Session = Depends(get_db)):
     all_ipos = db.query(IPOMaster).all()
+    if len(all_ipos) == 0 and "PYTEST_CURRENT_TEST" not in os.environ:
+        from app.services.nse_ipo_sync import sync_live_nse_ipos
+
+        sync_live_nse_ipos(db, force=False)
+        all_ipos = db.query(IPOMaster).all()
     today = datetime.now(timezone.utc).date()
     week_end = today + timedelta(days=7)
 

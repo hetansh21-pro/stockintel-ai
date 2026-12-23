@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Grid3X3,
   LayoutList,
+  RefreshCw,
   Search,
   ShieldCheck,
   Upload,
@@ -132,6 +133,24 @@ export function IpoHub() {
   const [showImport, setShowImport] = useState(false);
   const [csvText, setCsvText] = useState(CSV_TEMPLATE + "\n");
   const [importMsg, setImportMsg] = useState("");
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSyncNse = async () => {
+    setSyncing(true);
+    setError("");
+    try {
+      await apiFetch("/api/ipo/sync-nse", { method: "POST" });
+      await loadOverview();
+      if (tab === "upcoming" || tab === "open" || tab === "closed") await loadList(tab);
+      else if (tab === "analysis") await loadList("all");
+      else if (tab === "allotment") setAllotmentPayload(await apiFetch("/api/ipo/allotments"));
+      else if (tab === "listed") setListedPayload(await apiFetch("/api/ipo/listed"));
+    } catch (e: any) {
+      setError(e?.message || "Failed to sync live NSE IPO data.");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const loadOverview = useCallback(async () => {
     try {
@@ -437,17 +456,30 @@ export function IpoHub() {
             NSE &amp; BSE Mainboard / SME IPO tracker, RHP fundamentals, subscription history, allotment links &amp; scoring engine.
           </p>
         </div>
-        {isPrivileged && (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowImport(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-90"
+            onClick={handleSyncNse}
+            disabled={syncing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-90 disabled:opacity-60"
             style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+            title="Fetch live open, upcoming and recent past IPOs from NSE India"
           >
-            <Upload className="w-3.5 h-3.5 text-blue-500" />
-            <span>Import Verified CSV</span>
+            <RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${syncing ? "animate-spin" : ""}`} />
+            <span>{syncing ? "Syncing NSE..." : "Sync Live NSE"}</span>
           </button>
-        )}
+          {isPrivileged && (
+            <button
+              type="button"
+              onClick={() => setShowImport(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer hover:opacity-90"
+              style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+            >
+              <Upload className="w-3.5 h-3.5 text-blue-500" />
+              <span>Import Verified CSV</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Internal Section Tabs */}

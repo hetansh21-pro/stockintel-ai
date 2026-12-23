@@ -84,8 +84,14 @@ def _warm_caches():
     try:
         from app.api.stocks import dashboard_overview
         from app.providers.news_provider import fetch_live_news
+        from app.services.nse_ipo_sync import sync_live_nse_ipos
         dashboard_overview(try_live=True)
         fetch_live_news(limit=24)
+        db = SessionLocal()
+        try:
+            sync_live_nse_ipos(db, force=False)
+        finally:
+            db.close()
     except Exception:
         pass
 
