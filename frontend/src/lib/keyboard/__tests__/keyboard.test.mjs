@@ -30,7 +30,9 @@ test("parseTimeframeInput maps standard and custom intervals", () => {
   assert.equal(parseTimeframeInput("999").ok, false);
   assert.equal(parseTimeframeInput("xyz").ok, false);
   assert.equal(isTimeframeStartKey("5"), true);
-  assert.equal(isTimeframeStartKey("d"), true);
+  assert.equal(isTimeframeStartKey("d"), false);
+  assert.equal(isTimeframeStartKey("M"), false);
+  assert.equal(isTimeframeStartKey("W"), false);
   assert.equal(isTimeframeStartKey("R"), false);
 });
 

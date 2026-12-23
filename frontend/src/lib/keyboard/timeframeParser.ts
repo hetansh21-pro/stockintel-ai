@@ -97,5 +97,5 @@ export function parseTimeframeInput(rawInput: string): ParsedTimeframeResult {
 }
 
 export function isTimeframeStartKey(key: string): boolean {
-  return /^[0-9]$/.test(key) || key.toUpperCase() === "D" || key.toUpperCase() === "W" || key.toUpperCase() === "M";
+  return /^[0-9]$/.test(key);
 }

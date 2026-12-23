@@ -89,11 +89,11 @@ export const SHORTCUT_DEFINITIONS: ShortcutDefinition[] = [
   {
     id: "tf.entry",
     label: "Change Timeframe",
-    description: "Type interval (1, 3, 5, 15, 30, 45, 60, 120, 240, D, W, M) + Enter",
+    description: "Type a number (1, 3, 5, 15, 30, 45, 60, 120, 240, 1d, 1w, 1mo) + Enter",
     category: "Timeframes",
-    combo: "0–9 / D / W / M",
-    displayWin: "0–9, D, W, M",
-    displayMac: "0–9, D, W, M",
+    combo: "0–9",
+    displayWin: "Type 0–9",
+    displayMac: "Type 0–9",
     aliases: ["interval", "resolution", "minutes", "daily", "weekly"],
   },
 
