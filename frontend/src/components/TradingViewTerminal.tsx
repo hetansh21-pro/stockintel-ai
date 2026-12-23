@@ -28,6 +28,7 @@ import {
   Briefcase,
   Camera,
   CandlestickChart,
+  Check,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -52,6 +53,7 @@ import {
   Redo2,
   RotateCcw,
   Ruler,
+  Save,
   Scissors,
   Search,
   SkipBack,
@@ -253,6 +255,31 @@ const CASH_STORAGE_KEY = "stockintel_replay_cash_v1";
 const CHART_STATE_KEY = "stockintel_chart_state_v1";
 const CUSTOM_TFS_STORAGE_KEY = "stockintel_custom_tfs_v1";
 const DRAWINGS_STORAGE_PREFIX = "stockintel_chart_drawings_v1";
+const SAVED_ANALYSES_KEY = "stockintel_saved_analyses_v1";
+
+interface SavedChartAnalysis {
+  id: string;
+  name: string;
+  symbol: string;
+  symbolName: string;
+  interval: string;
+  chartStyle: ChartStyle;
+  indicators: {
+    showEma9: boolean;
+    showEma20: boolean;
+    showSma50: boolean;
+    showSma200: boolean;
+    showBb: boolean;
+    showVwap: boolean;
+    showSupertrend: boolean;
+    showPivots: boolean;
+    showVolume: boolean;
+    showRsi: boolean;
+    showMacd: boolean;
+  };
+  drawings: ChartDrawing[];
+  savedAt: string;
+}
 
 function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -288,6 +315,10 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [customTfs, setCustomTfs] = useState<string[]>([]);
   const [showIndMenu, setShowIndMenu] = useState(false);
   const [showStyleMenu, setShowStyleMenu] = useState(false);
+  const [showSaveMenu, setShowSaveMenu] = useState(false);
+  const [savedFlag, setSavedFlag] = useState(false);
+  const [savedAnalyses, setSavedAnalyses] = useState<SavedChartAnalysis[]>([]);
+  const [analysisNameDraft, setAnalysisNameDraft] = useState("");
   const [rightPanel, setRightPanel] = useState<"watchlist" | "trade" | null>(null);
   const tradeDrawerOpen = rightPanel === "trade";
   const setTradeDrawerOpen = useCallback((val: boolean | ((prev: boolean) => boolean)) => {
@@ -379,6 +410,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const tfMenuDrag = useDraggablePosition(null, undefined, rootRef);
   const styleMenuDrag = useDraggablePosition(null, undefined, rootRef);
   const indMenuDrag = useDraggablePosition(null, undefined, rootRef);
+  const saveMenuDrag = useDraggablePosition(null, undefined, rootRef);
   const chartRef = useRef<IChartApi | null>(null);
   const mainSeriesRef = useRef<ISeriesApi<SeriesType, Time> | null>(null);
   const markersApiRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
@@ -490,6 +522,34 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     ) {
       setChartStyle(saved.chartStyle);
     }
+    if (saved?.indicators && typeof saved.indicators === "object") {
+      const ind = saved.indicators;
+      if (typeof ind.showEma9 === "boolean") setShowEma9(ind.showEma9);
+      if (typeof ind.showEma20 === "boolean") setShowEma20(ind.showEma20);
+      if (typeof ind.showSma50 === "boolean") setShowSma50(ind.showSma50);
+      if (typeof ind.showSma200 === "boolean") setShowSma200(ind.showSma200);
+      if (typeof ind.showBb === "boolean") setShowBb(ind.showBb);
+      if (typeof ind.showVwap === "boolean") setShowVwap(ind.showVwap);
+      if (typeof ind.showSupertrend === "boolean") setShowSupertrend(ind.showSupertrend);
+      if (typeof ind.showPivots === "boolean") setShowPivots(ind.showPivots);
+      if (typeof ind.showVolume === "boolean") setShowVolume(ind.showVolume);
+      if (typeof ind.showRsi === "boolean") setShowRsi(ind.showRsi);
+      if (typeof ind.showMacd === "boolean") setShowMacd(ind.showMacd);
+    }
+    if (saved?.toolPrefs && typeof saved.toolPrefs === "object") {
+      const tp = saved.toolPrefs;
+      if (typeof tp.hideDrawings === "boolean") setHideDrawings(tp.hideDrawings);
+      if (typeof tp.lockAllDrawings === "boolean") setLockAllDrawings(tp.lockAllDrawings);
+      if (typeof tp.magnetEnabled === "boolean") setMagnetEnabled(tp.magnetEnabled);
+      if (typeof tp.stayInDrawMode === "boolean") setStayInDrawMode(tp.stayInDrawMode);
+    }
+    try {
+      const rawLayouts = localStorage.getItem(SAVED_ANALYSES_KEY);
+      if (rawLayouts) {
+        const parsedLayouts = JSON.parse(rawLayouts);
+        if (Array.isArray(parsedLayouts)) setSavedAnalyses(parsedLayouts);
+      }
+    } catch {}
     setHydrated(true);
   }, [initialSymbol]);
 
@@ -627,7 +687,141 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     } catch {}
   }, [rightPanel]);
 
-  // Keyboard shortcuts (Esc, Delete, Ctrl+Z, Ctrl+Y, Alt+T/H/V/F)
+  const saveCurrentAnalysis = useCallback(
+    (customName?: string) => {
+      const snapshotIndicators = {
+        showEma9,
+        showEma20,
+        showSma50,
+        showSma200,
+        showBb,
+        showVwap,
+        showSupertrend,
+        showPivots,
+        showVolume,
+        showRsi,
+        showMacd,
+      };
+      const snapshotPrefs = {
+        hideDrawings,
+        lockAllDrawings,
+        magnetEnabled,
+        stayInDrawMode,
+      };
+      try {
+        localStorage.setItem(
+          CHART_STATE_KEY,
+          JSON.stringify({
+            symbol,
+            symbolName,
+            interval,
+            chartStyle,
+            indicators: snapshotIndicators,
+            toolPrefs: snapshotPrefs,
+          })
+        );
+        localStorage.setItem(`${DRAWINGS_STORAGE_PREFIX}:${symbol}:${interval}`, JSON.stringify(drawings));
+      } catch {}
+
+      const token = getAuthToken();
+      if (token) {
+        fetch(`${getApiBase()}/api/charts/drawings`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ symbol, timeframe: interval, drawings }),
+        }).catch(() => {});
+      }
+
+      if (customName && customName.trim()) {
+        const entry: SavedChartAnalysis = {
+          id: `an-${Date.now()}`,
+          name: customName.trim(),
+          symbol,
+          symbolName,
+          interval,
+          chartStyle,
+          indicators: snapshotIndicators,
+          drawings: JSON.parse(JSON.stringify(drawings)),
+          savedAt: new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: true }),
+        };
+        setSavedAnalyses((prev) => {
+          const next = [entry, ...prev.filter((x) => x.name !== entry.name)].slice(0, 20);
+          try {
+            localStorage.setItem(SAVED_ANALYSES_KEY, JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+        setAnalysisNameDraft("");
+      }
+
+      setSavedFlag(true);
+      setTimeout(() => setSavedFlag(false), 2000);
+    },
+    [
+      symbol,
+      symbolName,
+      interval,
+      chartStyle,
+      drawings,
+      showEma9,
+      showEma20,
+      showSma50,
+      showSma200,
+      showBb,
+      showVwap,
+      showSupertrend,
+      showPivots,
+      showVolume,
+      showRsi,
+      showMacd,
+      hideDrawings,
+      lockAllDrawings,
+      magnetEnabled,
+      stayInDrawMode,
+    ]
+  );
+
+  const loadSavedAnalysis = useCallback((entry: SavedChartAnalysis) => {
+    setSymbol(entry.symbol);
+    setSymbolName(entry.symbolName || entry.symbol);
+    setIntervalKey(entry.interval);
+    setChartStyle(entry.chartStyle);
+    const ind = entry.indicators;
+    setShowEma9(ind.showEma9);
+    setShowEma20(ind.showEma20);
+    setShowSma50(ind.showSma50);
+    setShowSma200(ind.showSma200);
+    setShowBb(ind.showBb);
+    setShowVwap(ind.showVwap);
+    setShowSupertrend(ind.showSupertrend);
+    setShowPivots(ind.showPivots);
+    setShowVolume(ind.showVolume);
+    setShowRsi(ind.showRsi);
+    setShowMacd(ind.showMacd);
+    try {
+      localStorage.setItem(
+        `${DRAWINGS_STORAGE_PREFIX}:${entry.symbol}:${entry.interval}`,
+        JSON.stringify(entry.drawings || [])
+      );
+    } catch {}
+    setDrawings(entry.drawings || []);
+    setShowSaveMenu(false);
+  }, []);
+
+  const deleteSavedAnalysis = useCallback((id: string) => {
+    setSavedAnalyses((prev) => {
+      const next = prev.filter((x) => x.id !== id);
+      try {
+        localStorage.setItem(SAVED_ANALYSES_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  // Keyboard shortcuts (Esc, Delete, Ctrl+Z, Ctrl+Y, Ctrl+S, Alt+T/H/V/F)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
@@ -639,7 +833,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         setShowTfMenu(false);
         setShowStyleMenu(false);
         setShowIndMenu(false);
+        setShowSaveMenu(false);
         setSymbolSearchOpen(false);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        saveCurrentAnalysis();
       } else if ((e.key === "Delete" || e.key === "Backspace") && selectedDrawingId) {
         e.preventDefault();
         handleDeleteDrawing(selectedDrawingId);
@@ -674,11 +872,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedDrawingId, handleDeleteDrawing, undoDrawings, redoDrawings]);
+  }, [selectedDrawingId, handleDeleteDrawing, undoDrawings, redoDrawings, saveCurrentAnalysis]);
 
   // Tap / click anywhere outside an open menu/flyout/panel closes it immediately (works over canvas & mobile!)
   useEffect(() => {
-    const anyOpen = Boolean(openToolGroup || showTfMenu || showStyleMenu || showIndMenu);
+    const anyOpen = Boolean(openToolGroup || showTfMenu || showStyleMenu || showIndMenu || showSaveMenu);
     if (!anyOpen) return;
 
     const handleGlobalPointerDown = (e: PointerEvent) => {
@@ -688,24 +886,70 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       if (keepZone !== "tf") setShowTfMenu(false);
       if (keepZone !== "style") setShowStyleMenu(false);
       if (keepZone !== "ind") setShowIndMenu(false);
+      if (keepZone !== "save") setShowSaveMenu(false);
     };
 
     window.addEventListener("pointerdown", handleGlobalPointerDown, true);
     return () => window.removeEventListener("pointerdown", handleGlobalPointerDown, true);
-  }, [openToolGroup, showTfMenu, showStyleMenu, showIndMenu]);
+  }, [openToolGroup, showTfMenu, showStyleMenu, showIndMenu, showSaveMenu]);
 
   useEffect(() => {
     if (!hydrated || !symbol) return;
     try {
       localStorage.setItem(
         CHART_STATE_KEY,
-        JSON.stringify({ symbol, symbolName, interval, chartStyle })
+        JSON.stringify({
+          symbol,
+          symbolName,
+          interval,
+          chartStyle,
+          indicators: {
+            showEma9,
+            showEma20,
+            showSma50,
+            showSma200,
+            showBb,
+            showVwap,
+            showSupertrend,
+            showPivots,
+            showVolume,
+            showRsi,
+            showMacd,
+          },
+          toolPrefs: {
+            hideDrawings,
+            lockAllDrawings,
+            magnetEnabled,
+            stayInDrawMode,
+          },
+        })
       );
       if (typeof window !== "undefined" && window.location.pathname === "/charts") {
         window.history.replaceState(null, "", `/charts?symbol=${encodeURIComponent(symbol)}`);
       }
     } catch {}
-  }, [hydrated, symbol, symbolName, interval, chartStyle]);
+  }, [
+    hydrated,
+    symbol,
+    symbolName,
+    interval,
+    chartStyle,
+    showEma9,
+    showEma20,
+    showSma50,
+    showSma200,
+    showBb,
+    showVwap,
+    showSupertrend,
+    showPivots,
+    showVolume,
+    showRsi,
+    showMacd,
+    hideDrawings,
+    lockAllDrawings,
+    magnetEnabled,
+    stayInDrawMode,
+  ]);
 
   // Restore & persist drawings per symbol + timeframe (localStorage + authenticated cloud sync)
   useEffect(() => {
@@ -2205,6 +2449,33 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             Auto Fit
           </button>
 
+          {/* Save Chart Analysis & Drawings Button + Saved Layouts Menu */}
+          <div data-popover-keep="save" className="inline-flex items-center rounded border overflow-hidden" style={{ borderColor: savedFlag ? "#089981" : "var(--border-subtle)" }}>
+            <button
+              type="button"
+              onClick={() => saveCurrentAnalysis()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold cursor-pointer transition hover:opacity-85"
+              style={
+                savedFlag
+                  ? { background: "rgba(8,153,129,0.14)", color: "#089981" }
+                  : { background: "var(--bg-elevated)", color: "var(--text-primary)" }
+              }
+              title="Save all Indicators, Drawings & Analysis (Ctrl+S)"
+            >
+              {savedFlag ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5 text-blue-500" />}
+              <span>{savedFlag ? "Saved" : "Save"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowSaveMenu((o) => !o); setShowTfMenu(false); setShowStyleMenu(false); setShowIndMenu(false); setSymbolSearchOpen(false); }}
+              className="px-1 py-1 border-l hover:opacity-85 cursor-pointer"
+              style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
+              title="Save Named Analysis & Load Previous Charts"
+            >
+              <ChevronDown className="w-3 h-3" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={takeChartScreenshot}
@@ -2560,6 +2831,103 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               <input type="checkbox" checked={stateVal} onChange={(e) => setter(e.target.checked)} className="accent-blue-600" />
             </label>
           ))}
+        </div>
+      )}
+
+      {showSaveMenu && (
+        <div
+          data-floating-box="true"
+          data-popover-keep="save"
+          className={`fixed z-50 w-72 sm:w-80 rounded-xl border p-3 shadow-2xl space-y-3 text-xs ${
+            saveMenuDrag.pos ? "" : "top-12 right-6"
+          }`}
+          style={{
+            ...(saveMenuDrag.pos ? { left: saveMenuDrag.pos.x, top: saveMenuDrag.pos.y } : {}),
+            background: "var(--bg-card)",
+            borderColor: "var(--border-strong)",
+          }}
+        >
+          <div
+            onPointerDown={(e) => saveMenuDrag.startDrag(e)}
+            className="flex items-center justify-between font-bold pb-1.5 border-b cursor-grab active:cursor-grabbing touch-none"
+            style={{ borderColor: "var(--border-subtle)" }}
+            title="Drag to move window"
+          >
+            <span className="flex items-center gap-1">
+              <GripVertical className="w-3.5 h-3.5 opacity-60" />
+              <span>Save &amp; Restore Chart Analysis</span>
+            </span>
+            <button type="button" onClick={() => setShowSaveMenu(false)} className="text-indigo-500 cursor-pointer">
+              Close
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[10.5px] font-semibold" style={{ color: "var(--text-muted)" }}>
+              Save Snapshot ({symbol} · {formatTimeframeLabel(interval)} · {drawings.length} drawings)
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                value={analysisNameDraft}
+                onChange={(e) => setAnalysisNameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && analysisNameDraft.trim()) {
+                    saveCurrentAnalysis(analysisNameDraft);
+                  }
+                }}
+                placeholder={`Name (e.g. ${symbol} Setup)`}
+                className="flex-1 px-2 py-1 rounded border bg-transparent text-xs focus:outline-none"
+                style={{ borderColor: "var(--border-strong)" }}
+              />
+              <button
+                type="button"
+                onClick={() => saveCurrentAnalysis(analysisNameDraft.trim() || `${symbol} ${formatTimeframeLabel(interval)}`)}
+                className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold cursor-pointer hover:opacity-90"
+              >
+                Save As
+              </button>
+            </div>
+          </div>
+
+          <div className="border-t pt-2 space-y-1.5" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Saved Analyses ({savedAnalyses.length})
+            </div>
+            {savedAnalyses.length === 0 ? (
+              <div className="py-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Your indicators, drawings, symbol &amp; style are always auto-saved. Use &ldquo;Save As&rdquo; above to keep multiple named setups.
+              </div>
+            ) : (
+              <div className="max-h-48 overflow-y-auto space-y-1">
+                {savedAnalyses.map((an) => (
+                  <div
+                    key={an.id}
+                    className="p-2 rounded-lg border flex items-center justify-between gap-2 hover:bg-black/5 dark:hover:bg-white/5"
+                    style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => loadSavedAnalysis(an)}
+                      className="flex-1 text-left cursor-pointer min-w-0"
+                    >
+                      <div className="font-bold truncate">{an.name}</div>
+                      <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+                        {an.symbol} · {formatTimeframeLabel(an.interval)} · {an.drawings?.length || 0} drawings
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteSavedAnalysis(an.id)}
+                      className="p-1 text-rose-500 opacity-75 hover:opacity-100 cursor-pointer"
+                      title="Delete Saved Analysis"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
