@@ -374,6 +374,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     });
   }, []);
   const [showObjectTree, setShowObjectTree] = useState(false);
+  const [mobileDrawOpen, setMobileDrawOpen] = useState(false);
   const [openToolGroup, setOpenToolGroup] = useState<string | null>(null);
   const [flyoutTop, setFlyoutTop] = useState<number>(8);
   const [favoriteTools, setFavoriteTools] = useState<Exclude<DrawTool, "cursor">[]>(DEFAULT_FAVORITE_TOOLS);
@@ -3697,9 +3698,24 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       {/* 2. MAIN WORKSPACE ROW: TRADINGVIEW LEFT DRAWING RAIL + FLYOUT + FULL-BLEED CANVAS + OBJECT TREE + TRADE DRAWER */}
       <div className="flex-1 min-h-0 flex overflow-hidden relative">
-        {/* TradingView-Matched Left Drawing Toolbar */}
+        {/* Mobile tap-outside backdrop for drawing drawer */}
+        {mobileDrawOpen && (
+          <div
+            className="fixed inset-0 z-20 bg-black/30 md:hidden"
+            onClick={() => {
+              setMobileDrawOpen(false);
+              setOpenToolGroup(null);
+            }}
+          />
+        )}
+
+        {/* TradingView-Matched Left Drawing Toolbar (Pinned on md+ desktop, slide-over on mobile) */}
         <div
-          className="w-[46px] shrink-0 border-r py-2 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar z-20"
+          className={
+            mobileDrawOpen
+              ? "fixed left-0 top-11 bottom-20 w-[48px] border-r py-2 flex flex-col items-center gap-0.5 overflow-y-auto no-scrollbar z-30 shadow-2xl md:static md:w-[46px] md:shadow-none md:z-20"
+              : "hidden md:flex w-[46px] shrink-0 border-r py-2 flex-col items-center gap-0.5 overflow-y-auto no-scrollbar z-20"
+          }
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
         >
           {/* Crosshair / Select */}
@@ -4353,7 +4369,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
         {/* TradingView Right Watchlist + Instrument Details Panel */}
         {rightPanel === "watchlist" && (
-          <div className="fixed right-[42px] top-11 bottom-8 z-30 lg:static lg:flex h-auto lg:h-full shadow-2xl lg:shadow-none">
+          <div className="fixed right-0 md:right-[42px] top-11 bottom-16 md:bottom-8 z-30 lg:static lg:flex h-auto lg:h-full shadow-2xl lg:shadow-none">
             <TradingViewWatchlistSidebar
               activeSymbol={symbol}
               activeSymbolName={symbolName}
@@ -4580,9 +4596,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           </aside>
         )}
 
-        {/* Slim Far-Right TradingView Utility Icon Rail */}
+        {/* Slim Far-Right TradingView Utility Icon Rail (Desktop md+ only; mobile uses bottom quick bar) */}
         <div
-          className="w-[42px] shrink-0 border-l py-2 flex flex-col items-center gap-1.5 z-30"
+          className="hidden md:flex w-[42px] shrink-0 border-l py-2 flex-col items-center gap-1.5 z-30"
           style={{ borderColor: "var(--border-subtle)", background: "var(--bg-surface)" }}
         >
           <button
@@ -4683,6 +4699,123 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           {dataSource && <span className="hidden sm:inline">{dataSource}</span>}
           <span>{clockStr}</span>
         </div>
+      </div>
+
+      {/* 4. MOBILE CHART QUICK-ACCESS BAR (< md) — Full-width chart with 1-thumb tools */}
+      <div
+        className="md:hidden grid grid-cols-6 shrink-0 border-t px-1 py-1 gap-1"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        aria-label="Mobile Chart Tools"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setMobileDrawOpen((o) => !o);
+            setShowIndMenu(false);
+            setRightPanel(null);
+            setShowObjectTree(false);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          style={
+            mobileDrawOpen || drawTool !== "cursor"
+              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+              : { color: "var(--text-secondary)" }
+          }
+        >
+          <TvToolIcon tool={drawTool === "cursor" ? "trendline" : drawTool} className="w-4 h-4" />
+          <span>Draw</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowIndMenu((o) => !o);
+            setMobileDrawOpen(false);
+            setRightPanel(null);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          style={
+            showIndMenu
+              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+              : { color: "var(--text-secondary)" }
+          }
+        >
+          <span className="text-xs font-serif italic font-bold leading-4">fx</span>
+          <span>Indicators</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRightPanel((p) => (p === "watchlist" ? null : "watchlist"));
+            setMobileDrawOpen(false);
+            setShowIndMenu(false);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          style={
+            rightPanel === "watchlist"
+              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+              : { color: "var(--text-secondary)" }
+          }
+        >
+          <List className="w-4 h-4" />
+          <span>Watchlist</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setRightPanel((p) => (p === "trade" ? null : "trade"));
+            setMobileDrawOpen(false);
+            setShowIndMenu(false);
+          }}
+          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          style={
+            rightPanel === "trade"
+              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+              : { color: "var(--text-secondary)" }
+          }
+        >
+          <Briefcase className="w-4 h-4" />
+          {activeOpenTrade && <span className="absolute top-1 right-3 w-1.5 h-1.5 rounded-full bg-emerald-500" />}
+          <span>Trade</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShowObjectTree((o) => !o);
+            setMobileDrawOpen(false);
+            setShowIndMenu(false);
+          }}
+          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          style={
+            showObjectTree
+              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+              : { color: "var(--text-secondary)" }
+          }
+        >
+          <Layers className="w-4 h-4" />
+          {drawings.length > 0 && (
+            <span className="absolute top-0.5 right-2.5 px-1 rounded-full bg-blue-600 text-white text-[8px] font-bold leading-tight">
+              {drawings.length}
+            </span>
+          )}
+          <span>Layers</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            resetChartView();
+            setMobileDrawOpen(false);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          <RotateCcw className="w-4 h-4" />
+          <span>Reset</span>
+        </button>
       </div>
 
       {/* Go to Date Modal (Alt+G) */}
