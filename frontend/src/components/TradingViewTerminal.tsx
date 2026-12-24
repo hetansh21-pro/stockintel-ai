@@ -499,6 +499,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const displayCandlesRef = useRef<OhlcvCandle[]>([]);
   const liveWorkingBarRef = useRef<OhlcvCandle | null>(null);
   const liveWorkingKeyRef = useRef<string>("");
+  const preservedReplayRangeRef = useRef<{ from: number; to: number } | null>(null);
   selectingCutRef.current = selectingCut;
   showVolumeRef.current = showVolume;
   allCandlesRef.current = allCandles;
@@ -2046,6 +2047,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       if (!selectingCutRef.current || !param?.time) return;
       const idx = allCandlesRef.current.findIndex((c) => c.time === param.time);
       if (idx >= 5) {
+        // Capture exact current viewport so cutting ONLY hides future candles without jumping the chart!
+        try {
+          const rng = chart.timeScale().getVisibleLogicalRange();
+          if (rng) preservedReplayRangeRef.current = { from: rng.from, to: rng.to };
+        } catch {}
         setReplayStartIdx(idx);
         setReplayIdx(idx);
         setReplayActive(true);
@@ -2792,6 +2798,37 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     },
     [symbol]
   );
+
+  // Restore exact chart location after cutting so only future candles disappear
+  useEffect(() => {
+    if (!replayActive || !preservedReplayRangeRef.current) return;
+    const saved = preservedReplayRangeRef.current;
+    preservedReplayRangeRef.current = null;
+    const raf = requestAnimationFrame(() => {
+      try {
+        chartRef.current?.timeScale().setVisibleLogicalRange(saved);
+        notifyOverlaySync();
+      } catch {}
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [replayActive, replayStartIdx, notifyOverlaySync]);
+
+  const scrollReplayCandleIntoView = useCallback((targetIdx: number) => {
+    const ts = chartRef.current?.timeScale();
+    if (!ts) return;
+    try {
+      const rng = ts.getVisibleLogicalRange();
+      const span = rng ? Math.max(20, rng.to - rng.from) : 80;
+      const rightPad = Math.max(6, Math.round(span * 0.12));
+      if (!rng || targetIdx > rng.to - 2 || targetIdx < rng.from + 2) {
+        ts.setVisibleLogicalRange({
+          from: targetIdx - (span - rightPad),
+          to: targetIdx + rightPad,
+        });
+      }
+      notifyOverlaySync();
+    } catch {}
+  }, [notifyOverlaySync]);
 
   const stepForward = useCallback(() => {
     setReplayIdx((prev) => {
@@ -4474,11 +4511,17 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   min={10}
                   max={allCandles.length - 1}
                   value={replayIdx}
-                  onChange={(e) => { setIsPlaying(false); setReplayIdx(Number(e.target.value)); }}
+                  onChange={(e) => {
+                    const nextIdx = Number(e.target.value);
+                    setIsPlaying(false);
+                    setReplayIdx(nextIdx);
+                    requestAnimationFrame(() => scrollReplayCandleIntoView(nextIdx));
+                  }}
                   className="flex-1 min-w-[60px] md:w-32 accent-blue-600 cursor-pointer"
                 />
-                <span className="hidden sm:inline text-[10px] font-mono-num whitespace-nowrap shrink-0" style={{ color: "var(--text-muted)" }}>
+                <span className="text-[10px] font-mono-num whitespace-nowrap shrink-0" style={{ color: "var(--text-muted)" }}>
                   {replayIdx + 1}/{allCandles.length}
+                  {currentCandle?.date ? ` · ${currentCandle.date.slice(5, 16)}` : ""}
                 </span>
                 <button
                   type="button"
