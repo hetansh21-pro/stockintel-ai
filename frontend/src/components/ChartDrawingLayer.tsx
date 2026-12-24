@@ -268,13 +268,15 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     } catch {
       // ignore if chart unmounted
     }
-    // Coalesce high-frequency mobile touch moves into 1 smooth update per animation frame
+    // Direct Canvas2D zero-latency mobile & desktop drag engine
     let rafId = 0;
     let lastClientX = 0;
     let lastClientY = 0;
+    let hasMoved = false;
 
     const flushDrag = () => {
       rafId = 0;
+      if (!hasMoved) return;
       const cur = activeDragRef.current;
       if (!cur) return;
       const pt = coordFromPointer(lastClientX, lastClientY, cur.target.kind === "anchor");
@@ -325,44 +327,79 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
           points: base.points ? base.points.map(shift) : undefined,
         };
       }
-      setActiveDrag((prev) => (prev ? { ...prev, drawing: next } : null));
+      // Update ref SYNCHRONOUSLY so pointerup/touchend always commits the exact final finger location
+      const updatedDrag: ActiveDrag = { ...cur, drawing: next };
+      activeDragRef.current = updatedDrag;
+      // Push straight into native Canvas2D primitive for 0-lag finger tracking
+      if (primitiveRef.current) {
+        const nextItems = drawings
+          .filter((d) => d.visible !== false)
+          .map((d) => (d.id === next.id ? next : d));
+        latestPrimitiveStateRef.current = {
+          ...latestPrimitiveStateRef.current,
+          items: nextItems,
+        };
+        primitiveRef.current.setState(latestPrimitiveStateRef.current);
+      }
+      setActiveDrag(updatedDrag);
     };
 
-    const handleWindowMove = (e: PointerEvent) => {
-      if (e.cancelable) e.preventDefault();
-      lastClientX = e.clientX;
-      lastClientY = e.clientY;
+    const schedulePoint = (clientX: number, clientY: number) => {
+      lastClientX = clientX;
+      lastClientY = clientY;
+      hasMoved = true;
       if (!rafId) {
         rafId = window.requestAnimationFrame(flushDrag);
       }
     };
 
-    const handleWindowUp = () => {
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.cancelable) e.preventDefault();
+      schedulePoint(e.clientX, e.clientY);
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!t) return;
+      if (e.cancelable) e.preventDefault();
+      schedulePoint(t.clientX, t.clientY);
+    };
+
+    const handleFinish = () => {
       if (rafId) {
         window.cancelAnimationFrame(rafId);
         rafId = 0;
+      }
+      if (hasMoved) {
         flushDrag();
       }
       const cur = activeDragRef.current;
-      if (cur) onUpdateDrawing(cur.drawing);
+      activeDragRef.current = null;
+      if (cur && hasMoved) onUpdateDrawing(cur.drawing);
       setActiveDrag(null);
     };
 
-    window.addEventListener("pointermove", handleWindowMove, { passive: false });
-    window.addEventListener("pointerup", handleWindowUp);
-    window.addEventListener("pointercancel", handleWindowUp);
+    window.addEventListener("pointermove", handlePointerMove, { passive: false, capture: true });
+    window.addEventListener("touchmove", handleTouchMove, { passive: false, capture: true });
+    window.addEventListener("pointerup", handleFinish, { capture: true });
+    window.addEventListener("touchend", handleFinish, { capture: true });
+    window.addEventListener("pointercancel", handleFinish, { capture: true });
+    window.addEventListener("touchcancel", handleFinish, { capture: true });
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("pointermove", handleWindowMove);
-      window.removeEventListener("pointerup", handleWindowUp);
-      window.removeEventListener("pointercancel", handleWindowUp);
+      window.removeEventListener("pointermove", handlePointerMove, { capture: true });
+      window.removeEventListener("touchmove", handleTouchMove, { capture: true });
+      window.removeEventListener("pointerup", handleFinish, { capture: true });
+      window.removeEventListener("touchend", handleFinish, { capture: true });
+      window.removeEventListener("pointercancel", handleFinish, { capture: true });
+      window.removeEventListener("touchcancel", handleFinish, { capture: true });
       try {
         chartInst?.applyOptions({ handleScroll: true, handleScale: true });
       } catch {
         // ignore if chart unmounted
       }
     };
-  }, [activeDrag !== null, coordFromPointer, onUpdateDrawing, chartRef]);
+  }, [activeDrag !== null, coordFromPointer, onUpdateDrawing, chartRef, drawings, candles]);
 
   const finishCreatedDrawing = useCallback(
     (newD: ChartDrawing) => {
@@ -573,19 +610,17 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     e.preventDefault();
     onSelectDrawing(drawing.id);
     if (lockAllDrawings || drawing.locked) return;
-    try {
-      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    } catch {
-      // ignore if capture unsupported
-    }
     const pt = coordFromPointer(e.clientX, e.clientY, false);
     if (!pt) return;
-    setActiveDrag({
+    const dragObj: ActiveDrag = {
       drawing,
       target,
       startPointer: pt,
       base: JSON.parse(JSON.stringify(drawing)),
-    });
+    };
+    // Set ref synchronously so very first mobile touchmove never races React state
+    activeDragRef.current = dragObj;
+    setActiveDrag(dragObj);
   };
 
   const chart = chartRef.current;
@@ -718,7 +753,10 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         style={{ pointerEvents: "all", touchAction: "none" }}
         className="cursor-grab active:cursor-grabbing touch-none"
         onPointerDown={(e) => startMoveOrResize(e, drawing, { kind: "anchor", anchorKey })}
-        onTouchStart={(e) => e.stopPropagation()}
+        onTouchStart={(e) => {
+          e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
+        }}
       >
         {/* Large 44px invisible finger hit zone for effortless mobile grabbing */}
         <circle cx={cx} cy={cy} r={22} fill="transparent" stroke="transparent" />
@@ -1110,7 +1148,10 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
                     style={{ pointerEvents: "all", touchAction: "none" }}
                     className={`touch-none ${rhItem.cursor}`}
                     onPointerDown={(e) => startMoveOrResize(e, d, { kind: "rect_handle", handle: rhItem.id })}
-                    onTouchStart={(e) => e.stopPropagation()}
+                    onTouchStart={(e) => {
+          e.stopPropagation();
+          if (e.cancelable) e.preventDefault();
+        }}
                   >
                     <circle cx={rhItem.x} cy={rhItem.y} r={22} fill="transparent" stroke="transparent" />
                     {rhItem.visible && (
