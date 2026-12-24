@@ -344,7 +344,13 @@ function getAuthToken(): string | null {
 }
 
 export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: string }) {
-  const { theme, setTheme } = useApp();
+  const { theme, setTheme, token } = useApp();
+  const [virtualAccounts, setVirtualAccounts] = useState<any[]>([]);
+  const [activeVirtualAccId, setActiveVirtualAccId] = useState<number | null>(null);
+  const activeVirtualAcc = useMemo(
+    () => virtualAccounts.find((a) => a.id === activeVirtualAccId) || null,
+    [virtualAccounts, activeVirtualAccId]
+  );
   const isDark = theme === "dark";
 
   const [hydrated, setHydrated] = useState(false);
@@ -2928,15 +2934,49 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
   };
 
+  // Load user's server-side Virtual Trading Accounts so every created account appears on the chart
+  useEffect(() => {
+    if (!token) {
+      setVirtualAccounts([]);
+      setActiveVirtualAccId(null);
+      return;
+    }
+    let alive = true;
+    apiFetch<{ accounts: any[] }>("/api/virtual-accounts", {}, token)
+      .then((res) => {
+        if (!alive) return;
+        const list = Array.isArray(res?.accounts) ? res.accounts : [];
+        setVirtualAccounts(list);
+        if (list.length > 0) {
+          let savedId: number | null = null;
+          try {
+            const raw = localStorage.getItem("stockintel_active_va_id");
+            if (raw) savedId = Number(raw);
+          } catch {}
+          const found = list.find((a) => a.id === savedId);
+          setActiveVirtualAccId(found ? found.id : list[0].id);
+        } else {
+          setActiveVirtualAccId(null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [token]);
+
   // Paper Trade Orders
   const openPaperTrade = (side: "LONG" | "SHORT") => {
     if (!currentCandle) return;
     const qty = Math.max(1, Math.floor(Number(qtyInput) || 0));
     const entry = currentCandle.close;
     const cost = +(qty * entry).toFixed(2);
-    if (cost > paperCash) {
+    const availableToCheck = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
+    if (cost > availableToCheck) {
       setTradeDrawerOpen(true);
-      setPracticeMsg(`Insufficient balance (${formatINR(paperCash)}) for ${qty} qty (${formatINR(cost)}).`);
+      setPracticeMsg(
+        `Insufficient balance (${formatINR(availableToCheck)}${activeVirtualAcc ? ` in ${activeVirtualAcc.name}` : ""}) for ${qty} qty (${formatINR(cost)}).`
+      );
       return;
     }
     const existingOpen = trades.find((t) => t.symbol === symbol && t.status === "OPEN");
@@ -2947,6 +2987,38 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
     const sl = slInput.trim() ? Number(slInput) : undefined;
     const tp = tpInput.trim() ? Number(tpInput) : undefined;
+    if (token && activeVirtualAcc) {
+      apiFetch<{ account: any }>(
+        `/api/virtual-accounts/${activeVirtualAcc.id}/orders`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            symbol,
+            exchange: "NSE",
+            side: side === "LONG" ? "BUY" : "SELL",
+            order_type: "MARKET",
+            quantity: qty,
+            price: entry,
+            stop_loss: sl && sl > 0 ? sl : undefined,
+            target: tp && tp > 0 ? tp : undefined,
+            is_replay: replayActive,
+          }),
+        },
+        token
+      )
+        .then((res) => {
+          if (res?.account) {
+            setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+            setPaperCash(Number(res.account.available_balance));
+            setPracticeMsg(
+              `Invested in "${res.account.name}" · ${side === "LONG" ? "BUY" : "SELL"} ${qty} ${symbol} @ ${formatINR(entry)} · Avail: ${formatINR(res.account.available_balance, 0)}`
+            );
+          }
+        })
+        .catch((e: any) => {
+          setPracticeMsg(e?.message || `Failed to save order in ${activeVirtualAcc.name}`);
+        });
+    }
     const newTrade: PaperTrade = {
       id: `${Date.now()}`,
       symbol,
@@ -4633,10 +4705,52 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               </div>
             </div>
 
+            {/* Virtual Trading Account Switcher (synced with /trading-account) */}
+            <div className="rounded-xl border p-2.5 space-y-1.5 text-xs" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                  Virtual Account
+                </span>
+                <Link href="/trading-account" className="text-[10px] font-bold text-blue-500 hover:underline whitespace-nowrap">
+                  {virtualAccounts.length > 0 ? "+ Add Money / Manage" : "+ Create Account"}
+                </Link>
+              </div>
+              {virtualAccounts.length > 0 ? (
+                <select
+                  value={activeVirtualAccId ?? ""}
+                  onChange={(e) => {
+                    const nextId = Number(e.target.value);
+                    setActiveVirtualAccId(nextId);
+                    try {
+                      localStorage.setItem("stockintel_active_va_id", String(nextId));
+                    } catch {}
+                    const picked = virtualAccounts.find((a) => a.id === nextId);
+                    if (picked) setPaperCash(Number(picked.available_balance));
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold bg-transparent focus:outline-none"
+                  style={{ borderColor: "var(--border-strong)" }}
+                >
+                  {virtualAccounts.map((a) => (
+                    <option key={a.id} value={a.id} style={{ background: "var(--bg-surface)", color: "var(--text-primary)" }}>
+                      {a.name} · {formatINR(a.available_balance, 0)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  {token ? "No saved account yet — create one to track your ledger & top-ups." : "Sign in to link your Virtual Trading Accounts."}
+                </div>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
               <div className="rounded-lg p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Virtual Capital</div>
-                <div className="font-bold mt-0.5 text-sm">{formatINR(paperCash, 0)}</div>
+                <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  {activeVirtualAcc ? `Avail · ${activeVirtualAcc.name}` : "Virtual Capital"}
+                </div>
+                <div className="font-bold mt-0.5 text-sm">
+                  {formatINR(activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash, 0)}
+                </div>
               </div>
               <div className="rounded-lg p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Realized ({winRate}% Win)</div>
