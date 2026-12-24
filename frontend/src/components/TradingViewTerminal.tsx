@@ -2192,6 +2192,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       return;
     }
 
+    // Restore exact viewport SYNCHRONOUSLY after cutting Replay so the chart never flashes or jumps a single frame
+    if (preservedReplayRangeRef.current) {
+      const savedRange = preservedReplayRangeRef.current;
+      preservedReplayRangeRef.current = null;
+      try {
+        chartRef.current?.timeScale().setVisibleLogicalRange(savedRange);
+      } catch {}
+    }
+
     volS.setData(
       showVolume
         ? displayCandles.map((c) => ({
@@ -2799,28 +2808,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     [symbol]
   );
 
-  // Restore exact chart location after cutting so only future candles disappear
-  useEffect(() => {
-    if (!replayActive || !preservedReplayRangeRef.current) return;
-    const saved = preservedReplayRangeRef.current;
-    preservedReplayRangeRef.current = null;
-    const raf = requestAnimationFrame(() => {
-      try {
-        chartRef.current?.timeScale().setVisibleLogicalRange(saved);
-        notifyOverlaySync();
-      } catch {}
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [replayActive, replayStartIdx, notifyOverlaySync]);
-
   const scrollReplayCandleIntoView = useCallback((targetIdx: number) => {
     const ts = chartRef.current?.timeScale();
     if (!ts) return;
     try {
       const rng = ts.getVisibleLogicalRange();
-      const span = rng ? Math.max(20, rng.to - rng.from) : 80;
-      const rightPad = Math.max(6, Math.round(span * 0.12));
-      if (!rng || targetIdx > rng.to - 2 || targetIdx < rng.from + 2) {
+      const span = rng ? Math.max(12, rng.to - rng.from) : 80;
+      const rightPad = Math.max(4, Math.min(20, Math.round(span * 0.14)));
+      const leftPad = Math.max(2, Math.min(10, Math.round(span * 0.08)));
+      // Keep active replay candle inside [from + leftPad, to - rightPad] even when zoomed in tightly
+      if (!rng || targetIdx > rng.to - rightPad || targetIdx < rng.from + leftPad) {
         ts.setVisibleLogicalRange({
           from: targetIdx - (span - rightPad),
           to: targetIdx + rightPad,
@@ -2829,6 +2826,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       notifyOverlaySync();
     } catch {}
   }, [notifyOverlaySync]);
+
+  // Smoothly follow replay candle on slider drag, Play, +1/-1, and +10/-10 whenever it leaves the visible area
+  useEffect(() => {
+    if (!replayActive || preservedReplayRangeRef.current) return;
+    scrollReplayCandleIntoView(replayIdx);
+  }, [replayActive, replayIdx, scrollReplayCandleIntoView]);
 
   const stepForward = useCallback(() => {
     setReplayIdx((prev) => {
