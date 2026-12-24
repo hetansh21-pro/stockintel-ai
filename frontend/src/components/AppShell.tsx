@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
+import { startBackgroundPrefetch } from "@/lib/backgroundPrefetch";
 import { LANGUAGE_OPTIONS, pick4, tr } from "@/lib/i18n";
 import { AuthModal } from "./AuthModal";
 import { CompanyLogo } from "./CompanyLogo";
@@ -97,6 +98,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener("stockintel:open-nav", onOpenNav);
     return () => window.removeEventListener("stockintel:open-nav", onOpenNav);
   }, []);
+
+  useEffect(() => {
+    startBackgroundPrefetch(tryLive);
+  }, [tryLive]);
 
   useEffect(() => {
     if (mainScrollRef.current) {
