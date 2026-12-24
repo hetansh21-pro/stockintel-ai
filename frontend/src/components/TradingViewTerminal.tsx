@@ -2826,17 +2826,24 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     const ts = ch?.timeScale();
     if (!ch || !ts) return;
     try {
-      // Keep right price axis auto-scaled so candles never vanish above/below the screen
       ch.priceScale("right").applyOptions({ autoScale: true });
       const rng = ts.getVisibleLogicalRange();
-      const span = rng ? Math.max(12, rng.to - rng.from) : 80;
-      const rightPad = Math.max(6, Math.min(24, Math.round(span * 0.18)));
-      const leftPad = Math.max(2, Math.min(10, Math.round(span * 0.08)));
-      // Keep active replay candle comfortably visible — no empty blank screen when cutting far back
-      if (!rng || targetIdx > rng.to - rightPad || targetIdx < rng.from + leftPad || rng.to - targetIdx > span * 0.55) {
+      if (!rng) return;
+      const span = Math.max(12, rng.to - rng.from);
+      const rightEdgePad = Math.max(4, Math.min(12, Math.round(span * 0.08)));
+      const leftEdgePad = Math.max(2, Math.min(8, Math.round(span * 0.05)));
+      // Only shift smoothly by the exact delta needed (never jump 15-20 bars forward during Play!)
+      if (targetIdx > rng.to - rightEdgePad) {
+        const delta = targetIdx - (rng.to - rightEdgePad);
         ts.setVisibleLogicalRange({
-          from: targetIdx - (span - rightPad),
-          to: targetIdx + rightPad,
+          from: rng.from + delta,
+          to: rng.to + delta,
+        });
+      } else if (targetIdx < rng.from + leftEdgePad) {
+        const delta = (rng.from + leftEdgePad) - targetIdx;
+        ts.setVisibleLogicalRange({
+          from: rng.from - delta,
+          to: rng.to - delta,
         });
       }
       notifyOverlaySync();
