@@ -120,6 +120,58 @@ export function DirectChartTradingOverlay({
   const [quickQty, setQuickQty] = useState<string>(String(Math.max(1, defaultQty || 10)));
   const [toolbarCollapsed, setToolbarCollapsed] = useState(false);
 
+  // Draggable floating quick trade bar position (saved to localStorage)
+  const [barPos, setBarPos] = useState<{ x: number; y: number } | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = localStorage.getItem("stockintel_direct_trade_bar_pos");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.x === "number" && typeof parsed?.y === "number") {
+          return parsed;
+        }
+      }
+    } catch {}
+    return null;
+  });
+  const barRef = useRef<HTMLDivElement | null>(null);
+
+  const startBarDrag = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = barRef.current;
+    const container = containerRef.current;
+    if (!el || !container) return;
+    const barRect = el.getBoundingClientRect();
+    const contRect = container.getBoundingClientRect();
+    const offsetX = e.clientX - barRect.left;
+    const offsetY = e.clientY - barRect.top;
+
+    const onMove = (ev: PointerEvent) => {
+      const maxX = Math.max(8, contRect.width - barRect.width - 8);
+      const maxY = Math.max(8, contRect.height - barRect.height - 8);
+      const nextX = Math.min(Math.max(8, ev.clientX - contRect.left - offsetX), maxX);
+      const nextY = Math.min(Math.max(8, ev.clientY - contRect.top - offsetY), maxY);
+      setBarPos({ x: Math.round(nextX), y: Math.round(nextY) });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      setBarPos((curr) => {
+        if (curr) {
+          try {
+            localStorage.setItem("stockintel_direct_trade_bar_pos", JSON.stringify(curr));
+          } catch {}
+        }
+        return curr;
+      });
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
+
   // Synced Y pixel coordinates for entry, SL, TP, and pending orders
   const [coords, setCoords] = useState<{
     entryY: number | null;
@@ -408,11 +460,26 @@ export function DirectChartTradingOverlay({
 
   return (
     <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden select-none">
-      {/* 1. Compact Floating Direct BUY / SELL Quick Toolbar (desktop only — mobile uses sticky bottom bar) */}
+      {/* 1. Draggable Floating Direct BUY / SELL Quick Toolbar (desktop only — mobile uses sticky bottom bar) */}
       <div
-        className="pointer-events-auto hidden md:flex items-center gap-1.5 absolute top-2.5 left-3 px-2 py-1.5 rounded-xl border shadow-lg backdrop-blur-md text-xs"
-        style={{ background: panelBg, borderColor: panelBorder }}
+        ref={barRef}
+        className={`pointer-events-auto hidden md:flex items-center gap-1.5 absolute px-2 py-1.5 rounded-xl border shadow-lg backdrop-blur-md text-xs ${
+          barPos ? "" : "top-2.5 right-20"
+        }`}
+        style={{
+          background: panelBg,
+          borderColor: panelBorder,
+          ...(barPos ? { left: barPos.x, top: barPos.y } : {}),
+        }}
       >
+        <div
+          onPointerDown={startBarDrag}
+          title="Drag to move anywhere on chart"
+          className="cursor-grab active:cursor-grabbing p-0.5 rounded hover:bg-white/10 touch-none flex items-center"
+          style={{ color: "var(--text-muted)" }}
+        >
+          <GripVertical className="w-3.5 h-3.5" />
+        </div>
         {!toolbarCollapsed ? (
           <>
             <button

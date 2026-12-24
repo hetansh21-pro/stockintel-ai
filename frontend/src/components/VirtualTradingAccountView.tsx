@@ -1393,10 +1393,10 @@ export function VirtualTradingAccountView() {
             </div>
 
             <Link
-              href={`/charts?symbol=${encodeURIComponent(selectedTrade.symbol)}`}
+              href={`/charts?symbol=${encodeURIComponent(selectedTrade.symbol)}&showTrade=1`}
               className="block w-full text-center py-2.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700"
             >
-              View {selectedTrade.symbol} on Chart →
+              View {selectedTrade.symbol} Trade on Chart →
             </Link>
           </div>
         </div>

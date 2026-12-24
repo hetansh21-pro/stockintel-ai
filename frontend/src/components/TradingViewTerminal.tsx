@@ -350,7 +350,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [activeVirtualAccId, setActiveVirtualAccId] = useState<number | null>(null);
   const [virtualPendingOrders, setVirtualPendingOrders] = useState<ChartPendingOrder[]>([]);
   const [virtualOpenPositions, setVirtualOpenPositions] = useState<any[]>([]);
-  const [showTradeOverlays, setShowTradeOverlays] = useState<boolean>(true);
+  const [showTradeOverlays, setShowTradeOverlays] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get("showTrade") === "1") return true;
+      } catch {}
+    }
+    return false;
+  });
   const activeVirtualAcc = useMemo(
     () => virtualAccounts.find((a) => a.id === activeVirtualAccId) || null,
     [virtualAccounts, activeVirtualAccId]
@@ -2417,33 +2425,39 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
 
     if (markersApiRef.current) {
-      const visibleTimes = new Set(visibleCandles.map((c) => c.time));
-      const mList: any[] = [];
-      for (const tr of symTrades) {
-        if (visibleTimes.has(tr.entryTime)) {
-          mList.push({
-            time: tr.entryTime,
-            position: tr.side === "LONG" ? "belowBar" : "aboveBar",
-            color: tr.side === "LONG" ? "#089981" : "#f23645",
-            shape: tr.side === "LONG" ? "arrowUp" : "arrowDown",
-            text: `${tr.side} ${tr.qty}`,
-          });
+      if (!showTradeOverlays && !symTrades.some((t) => t.status === "OPEN")) {
+        markersApiRef.current.setMarkers([]);
+      } else {
+        const visibleTimes = new Set(visibleCandles.map((c) => c.time));
+        const mList: any[] = [];
+        for (const tr of symTrades) {
+          // If overlays are off, only show active OPEN position entry (hide closed trade history markers)
+          if (!showTradeOverlays && tr.status !== "OPEN") continue;
+          if (visibleTimes.has(tr.entryTime)) {
+            mList.push({
+              time: tr.entryTime,
+              position: tr.side === "LONG" ? "belowBar" : "aboveBar",
+              color: tr.side === "LONG" ? "#089981" : "#f23645",
+              shape: tr.side === "LONG" ? "arrowUp" : "arrowDown",
+              text: `${tr.side} ${tr.qty}`,
+            });
+          }
+          if (tr.exitTime && visibleTimes.has(tr.exitTime)) {
+            mList.push({
+              time: tr.exitTime,
+              position: tr.side === "LONG" ? "aboveBar" : "belowBar",
+              color: (tr.pnl || 0) >= 0 ? "#089981" : "#f23645",
+              shape: "circle",
+              text: `${tr.exitReason || "EXIT"}`,
+            });
+          }
         }
-        if (tr.exitTime && visibleTimes.has(tr.exitTime)) {
-          mList.push({
-            time: tr.exitTime,
-            position: tr.side === "LONG" ? "aboveBar" : "belowBar",
-            color: (tr.pnl || 0) >= 0 ? "#089981" : "#f23645",
-            shape: "circle",
-            text: `${tr.exitReason || "EXIT"}`,
-          });
-        }
+        mList.sort((a, b) => {
+          if (typeof a.time === "number" && typeof b.time === "number") return a.time - b.time;
+          return String(a.time).localeCompare(String(b.time));
+        });
+        markersApiRef.current.setMarkers(mList);
       }
-      mList.sort((a, b) => {
-        if (typeof a.time === "number" && typeof b.time === "number") return a.time - b.time;
-        return String(a.time).localeCompare(String(b.time));
-      });
-      markersApiRef.current.setMarkers(mList);
     }
 
     if (shouldFitRef.current) {
@@ -3159,7 +3173,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         setVirtualOpenPositions([]);
         return;
       }
-      apiFetch<{ account?: any; orders?: any[]; positions?: any[] }>(
+      apiFetch<{ account?: any; orders?: any[]; positions?: any[]; trades?: any[] }>(
         `/api/virtual-accounts/${targetId}`,
         {},
         token
@@ -3169,12 +3183,45 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
             setPaperCash(Number(res.account.available_balance));
           }
-          setVirtualPendingOrders(
-            Array.isArray(res?.orders)
-              ? res.orders.filter((o: any) => o.status === "PENDING")
-              : []
-          );
-          setVirtualOpenPositions(Array.isArray(res?.positions) ? res.positions : []);
+          const serverPending = Array.isArray(res?.orders)
+            ? res.orders.filter((o: any) => o.status === "PENDING")
+            : [];
+          const serverOpen = Array.isArray(res?.positions) ? res.positions : [];
+          const serverClosedTrades = Array.isArray(res?.trades) ? res.trades : [];
+          setVirtualPendingOrders(serverPending);
+          setVirtualOpenPositions(serverOpen);
+
+          // Two-way sync: if a position was closed from My Trading Account tab, close it on the chart too!
+          setTrades((prev) => {
+            let changed = false;
+            const next = prev.map((tr) => {
+              if (tr.status !== "OPEN") return tr;
+              const stillOpen = serverOpen.some(
+                (p: any) =>
+                  String(p.symbol).toUpperCase() === String(tr.symbol).toUpperCase() &&
+                  String(p.side).toUpperCase() === String(tr.side).toUpperCase()
+              );
+              if (stillOpen) return tr;
+              changed = true;
+              const matched = serverClosedTrades.find(
+                (ct: any) =>
+                  String(ct.symbol).toUpperCase() === String(tr.symbol).toUpperCase() &&
+                  String(ct.side).toUpperCase() === String(tr.side).toUpperCase()
+              );
+              const exitP = matched ? Number(matched.exit_price) : tr.entryPrice;
+              const netPnl = matched ? Number(matched.net_pnl) : 0;
+              const margin = tr.entryPrice * tr.qty;
+              return {
+                ...tr,
+                status: "CLOSED" as const,
+                exitPrice: exitP,
+                exitReason: "Closed in Account",
+                pnl: netPnl,
+                returnPct: margin > 0 ? +((netPnl / margin) * 100).toFixed(2) : 0,
+              };
+            });
+            return changed ? next : prev;
+          });
         })
         .catch(() => {});
     },
@@ -3184,6 +3231,18 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   useEffect(() => {
     refreshVirtualAccountState(activeVirtualAccId);
   }, [activeVirtualAccId, token, refreshVirtualAccountState]);
+
+  // Also re-sync when returning to this browser tab (e.g. after closing a position in My Trading Account)
+  useEffect(() => {
+    if (!token || !activeVirtualAccId) return;
+    const onFocus = () => refreshVirtualAccountState(activeVirtualAccId);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [token, activeVirtualAccId, refreshVirtualAccountState]);
 
   const handleDirectChartOrder = (payload: {
     side: "BUY" | "SELL";
@@ -4676,9 +4735,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               )}
             </div>
 
-            {/* Instant TradingView SELL / BUY Pills */}
+            {/* Instant TradingView SELL / BUY Pills (shown only when overlay bar is hidden to avoid duplicate overlap) */}
             {currentCandle && (
-              <div className="flex items-center gap-1.5 pointer-events-auto">
+              <div className="flex md:hidden items-center gap-1.5 pointer-events-auto">
                 <button
                   type="button"
                   onClick={() => openPaperTrade("SHORT")}
