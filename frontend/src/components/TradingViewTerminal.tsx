@@ -299,7 +299,8 @@ const REPLAY_SPEEDS = [
   { label: "1x", ms: 800 },
   { label: "2x", ms: 400 },
   { label: "5x", ms: 160 },
-  { label: "10x", ms: 75 },
+  { label: "10x", ms: 80 },
+  { label: "20x", ms: 40 },
 ];
 
 const TRADES_STORAGE_KEY = "stockintel_replay_trades_v1";
@@ -2953,7 +2954,21 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const closedTrades = trades.filter((t) => t.status === "CLOSED");
   const totalRealizedPnl = +closedTrades.reduce((acc, t) => acc + (t.pnl || 0), 0).toFixed(2);
   const wins = closedTrades.filter((t) => (t.pnl || 0) > 0).length;
+  const losses = closedTrades.filter((t) => (t.pnl || 0) < 0).length;
   const winRate = closedTrades.length > 0 ? Math.round((wins / closedTrades.length) * 100) : 0;
+  const grossProfit = +closedTrades.filter((t) => (t.pnl || 0) > 0).reduce((a, t) => a + (t.pnl || 0), 0).toFixed(2);
+  const grossLoss = +Math.abs(closedTrades.filter((t) => (t.pnl || 0) < 0).reduce((a, t) => a + (t.pnl || 0), 0)).toFixed(2);
+  const profitFactor = grossLoss > 0 ? +(grossProfit / grossLoss).toFixed(2) : grossProfit > 0 ? Infinity : 0;
+  let peakEq = 0;
+  let runEq = 0;
+  let maxDrawdown = 0;
+  for (const t of [...closedTrades].reverse()) {
+    runEq += t.pnl || 0;
+    if (runEq > peakEq) peakEq = runEq;
+    const dd = peakEq - runEq;
+    if (dd > maxDrawdown) maxDrawdown = dd;
+  }
+  maxDrawdown = +maxDrawdown.toFixed(2);
 
   const readoutChange =
     activeReadout && activeReadout.open > 0
@@ -4392,12 +4407,42 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   </button>
                   <button
                     type="button"
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setReplayIdx((prev) => Math.max(replayStartIdx, prev - 10));
+                    }}
+                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer hover:opacity-80"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                    title="Fast Backward 10 candles"
+                  >
+                    -10
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => { setIsPlaying(false); stepForward(); }}
                     className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-xs font-semibold cursor-pointer"
                     style={{ borderColor: "var(--border-strong)" }}
                   >
                     <StepForward className="w-3 h-3" />
                     <span>+1</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setReplayIdx((prev) => {
+                        const target = Math.min(allCandles.length - 1, prev + 10);
+                        for (let i = prev + 1; i <= target; i++) {
+                          if (allCandles[i]) evaluateCandleOnOpenTrades(allCandles[i]);
+                        }
+                        return target;
+                      });
+                    }}
+                    className="px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer hover:opacity-80"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                    title="Fast Forward 10 candles"
+                  >
+                    +10
                   </button>
                 </div>
                 <button
@@ -4532,6 +4577,35 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 </div>
               </div>
             </div>
+
+            {closedTrades.length > 0 && (
+              <div className="rounded-lg border p-2.5 grid grid-cols-3 gap-2 text-[11px] font-mono-num" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div>
+                  <div className="font-sans text-[10px]" style={{ color: "var(--text-muted)" }}>Trades (W/L)</div>
+                  <div className="font-bold">{closedTrades.length} ({wins}/{losses})</div>
+                </div>
+                <div>
+                  <div className="font-sans text-[10px]" style={{ color: "var(--text-muted)" }}>Profit Factor</div>
+                  <div className="font-bold">{Number.isFinite(profitFactor) ? profitFactor.toFixed(2) : "∞"}</div>
+                </div>
+                <div>
+                  <div className="font-sans text-[10px]" style={{ color: "var(--text-muted)" }}>Max DD</div>
+                  <div className="font-bold text-rose-500">₹{maxDrawdown.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</div>
+                </div>
+                <div>
+                  <div className="font-sans text-[10px]" style={{ color: "var(--text-muted)" }}>Gross Profit</div>
+                  <div className="font-bold text-emerald-500">+₹{grossProfit.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</div>
+                </div>
+                <div>
+                  <div className="font-sans text-[10px]" style={{ color: "var(--text-muted)" }}>Gross Loss</div>
+                  <div className="font-bold text-rose-500">-₹{grossLoss.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</div>
+                </div>
+                <div>
+                  <div className="font-sans text-[10px]" style={{ color: "var(--text-muted)" }}>Mode</div>
+                  <div className="font-sans font-bold text-blue-500">Simulated</div>
+                </div>
+              </div>
+            )}
 
             {activeOpenTrade ? (
               <div className="rounded-md border p-3 space-y-2 text-xs" style={{ borderColor: "#2962ff", background: "rgba(41,98,255,0.06)" }}>
