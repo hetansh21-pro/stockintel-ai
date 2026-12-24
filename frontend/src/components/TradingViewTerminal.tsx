@@ -4518,7 +4518,6 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                     const nextIdx = Number(e.target.value);
                     setIsPlaying(false);
                     setReplayIdx(nextIdx);
-                    requestAnimationFrame(() => scrollReplayCandleIntoView(nextIdx));
                   }}
                   className="flex-1 min-w-[60px] md:w-32 accent-blue-600 cursor-pointer"
                 />
