@@ -3061,7 +3061,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             type="button"
             data-popover-keep="ind"
             onClick={() => { setShowIndMenu((o) => !o); setShowTfMenu(false); setShowStyleMenu(false); setSymbolSearchOpen(false); }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
+            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold hover:opacity-85 cursor-pointer whitespace-nowrap"
             style={{ color: "var(--text-primary)" }}
           >
             <Activity className="w-3.5 h-3.5 text-indigo-500" />
@@ -3069,9 +3069,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             <ChevronDown className="w-3 h-3" />
           </button>
 
-          <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
+          <div className="hidden md:block h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
 
-          {/* Replay Triggers */}
+          {/* Replay Triggers (Desktop top bar; mobile uses bottom quick bar) */}
           {!replayActive ? (
             <button
               type="button"
@@ -3080,7 +3080,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 setSelectingCut((s) => !s);
                 setDrawTool("cursor");
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition whitespace-nowrap disabled:opacity-40"
+              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition whitespace-nowrap disabled:opacity-40"
               style={
                 selectingCut
                   ? { background: "#2962ff", color: "#ffffff" }
@@ -3098,7 +3098,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 setReplayActive(false);
                 setReplayIdx(allCandles.length - 1);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-rose-600 text-white cursor-pointer whitespace-nowrap"
+              className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-rose-600 text-white cursor-pointer whitespace-nowrap"
             >
               <SkipForward className="w-3.5 h-3.5" />
               <span>Exit Replay</span>
@@ -4283,86 +4283,101 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </div>
           )}
 
-          {/* Floating Draggable Replay Control Dock (never resizes or shakes the chart!) */}
+          {/* Floating Draggable Replay Control Dock (compact rounded-2xl bar on mobile, pill on md+ desktop) */}
           {replayActive && allCandles.length > 0 && (
             <div
               data-floating-box="true"
-              className={`absolute z-30 rounded-full border px-3 py-1.5 shadow-xl flex flex-wrap items-center gap-2 max-w-[95%] ${
-                replayDockDrag.pos ? "" : "bottom-3 left-1/2 -translate-x-1/2"
+              className={`absolute z-30 rounded-2xl md:rounded-full border px-2.5 py-2 md:px-3 md:py-1.5 shadow-xl flex flex-col gap-1.5 md:flex-row md:flex-nowrap md:items-center md:gap-2 ${
+                replayDockDrag.pos
+                  ? "max-w-[calc(100%-16px)]"
+                  : "bottom-2 left-2 right-2 md:bottom-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:max-w-[95%]"
               }`}
               style={{
                 ...(replayDockDrag.pos ? { left: replayDockDrag.pos.x, top: replayDockDrag.pos.y } : {}),
-                background: isDark ? "rgba(19,23,34,0.95)" : "rgba(255,255,255,0.96)",
-                borderColor: "#2962ff",
+                background: isDark ? "rgba(19,23,34,0.96)" : "rgba(255,255,255,0.97)",
+                borderColor: "rgba(41,98,255,0.65)",
               }}
             >
-              <button
-                type="button"
-                onPointerDown={(e) => replayDockDrag.startDrag(e)}
-                className="p-0.5 cursor-grab active:cursor-grabbing opacity-65 hover:opacity-100 touch-none"
-                title="Drag to move Replay Bar anywhere"
-              >
-                <GripVertical className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[11px] font-bold text-blue-600 uppercase tracking-wider px-1">Replay</span>
-              <button type="button" onClick={() => { setIsPlaying(false); setReplayIdx(replayStartIdx); }} className="p-1 hover:opacity-75 cursor-pointer" title="Reset Start">
-                <SkipBack className="w-3.5 h-3.5" />
-              </button>
-              <button type="button" onClick={stepBack} className="p-1 hover:opacity-75 cursor-pointer" title="Step Back">
-                <StepBack className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsPlaying((p) => !p)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-white cursor-pointer"
-                style={{ background: isPlaying ? "#f59e0b" : "#089981" }}
-              >
-                {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                <span>{isPlaying ? "Pause" : "Play"}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => { setIsPlaying(false); stepForward(); }}
-                className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-xs font-semibold cursor-pointer"
-                style={{ borderColor: "var(--border-strong)" }}
-              >
-                <StepForward className="w-3 h-3" />
-                <span>+1</span>
-              </button>
-
-              <div className="flex items-center gap-0.5">
-                {REPLAY_SPEEDS.map((sp) => (
+              <div className="flex items-center justify-between gap-1.5 md:gap-2">
+                <div className="flex items-center gap-1">
                   <button
-                    key={sp.label}
                     type="button"
-                    onClick={() => setSpeedMs(sp.ms)}
-                    className="px-1.5 py-0.5 rounded text-[11px] font-semibold cursor-pointer"
-                    style={speedMs === sp.ms ? { background: "#2962ff", color: "#fff" } : { color: "var(--text-muted)" }}
+                    onPointerDown={(e) => replayDockDrag.startDrag(e)}
+                    className="p-0.5 cursor-grab active:cursor-grabbing opacity-65 hover:opacity-100 touch-none"
+                    title="Drag to move Replay Bar anywhere"
                   >
-                    {sp.label}
+                    <GripVertical className="w-3.5 h-3.5" />
                   </button>
-                ))}
+                  <span className="text-[10px] font-bold text-blue-500 uppercase tracking-wider px-0.5">Replay</span>
+                  <button type="button" onClick={() => { setIsPlaying(false); setReplayIdx(replayStartIdx); }} className="p-1 hover:opacity-75 cursor-pointer" title="Reset Start">
+                    <SkipBack className="w-3.5 h-3.5" />
+                  </button>
+                  <button type="button" onClick={stepBack} className="p-1 hover:opacity-75 cursor-pointer" title="Step Back">
+                    <StepBack className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsPlaying((p) => !p)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-white cursor-pointer"
+                    style={{ background: isPlaying ? "#f59e0b" : "#089981" }}
+                  >
+                    {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    <span>{isPlaying ? "Pause" : "Play"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsPlaying(false); stepForward(); }}
+                    className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full border text-xs font-semibold cursor-pointer"
+                    style={{ borderColor: "var(--border-strong)" }}
+                  >
+                    <StepForward className="w-3 h-3" />
+                    <span>+1</span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setIsPlaying(false); setReplayActive(false); setReplayIdx(allCandles.length - 1); }}
+                  className="p-1 text-rose-500 hover:opacity-80 cursor-pointer shrink-0 md:hidden"
+                  title="Exit Replay"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <input
-                type="range"
-                min={10}
-                max={allCandles.length - 1}
-                value={replayIdx}
-                onChange={(e) => { setIsPlaying(false); setReplayIdx(Number(e.target.value)); }}
-                className="w-24 sm:w-36 accent-blue-600 cursor-pointer"
-              />
-              <span className="text-[11px] font-mono-num whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
-                {replayIdx + 1}/{allCandles.length} · {currentCandle?.date}
-              </span>
-              <button
-                type="button"
-                onClick={() => { setIsPlaying(false); setReplayActive(false); setReplayIdx(allCandles.length - 1); }}
-                className="p-1 text-rose-500 hover:opacity-80 cursor-pointer"
-                title="Exit Replay"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-0.5 shrink-0">
+                  {REPLAY_SPEEDS.map((sp) => (
+                    <button
+                      key={sp.label}
+                      type="button"
+                      onClick={() => setSpeedMs(sp.ms)}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer"
+                      style={speedMs === sp.ms ? { background: "#2962ff", color: "#fff" } : { color: "var(--text-muted)" }}
+                    >
+                      {sp.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={10}
+                  max={allCandles.length - 1}
+                  value={replayIdx}
+                  onChange={(e) => { setIsPlaying(false); setReplayIdx(Number(e.target.value)); }}
+                  className="flex-1 min-w-[60px] md:w-32 accent-blue-600 cursor-pointer"
+                />
+                <span className="hidden sm:inline text-[10px] font-mono-num whitespace-nowrap shrink-0" style={{ color: "var(--text-muted)" }}>
+                  {replayIdx + 1}/{allCandles.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setIsPlaying(false); setReplayActive(false); setReplayIdx(allCandles.length - 1); }}
+                  className="hidden md:inline-flex p-1 text-rose-500 hover:opacity-80 cursor-pointer shrink-0"
+                  title="Exit Replay"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -4701,9 +4716,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         </div>
       </div>
 
-      {/* 4. MOBILE CHART QUICK-ACCESS BAR (< md) — Full-width chart with 1-thumb tools */}
+      {/* 4. MOBILE CHART QUICK-ACCESS BAR (< md) — All section buttons in ONE clean 1-click bar */}
       <div
-        className="md:hidden grid grid-cols-6 shrink-0 border-t px-1 py-1 gap-1"
+        className="md:hidden grid grid-cols-7 shrink-0 border-t px-0.5 py-1 gap-0.5"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         aria-label="Mobile Chart Tools"
       >
@@ -4715,7 +4730,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setRightPanel(null);
             setShowObjectTree(false);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
           style={
             mobileDrawOpen || drawTool !== "cursor"
               ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
@@ -4732,8 +4747,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setShowIndMenu((o) => !o);
             setMobileDrawOpen(false);
             setRightPanel(null);
+            setShowObjectTree(false);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
           style={
             showIndMenu
               ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
@@ -4741,7 +4757,39 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           }
         >
           <span className="text-xs font-serif italic font-bold leading-4">fx</span>
-          <span>Indicators</span>
+          <span>fx</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={allCandles.length < 15}
+          onClick={() => {
+            setMobileDrawOpen(false);
+            setShowIndMenu(false);
+            setRightPanel(null);
+            setShowObjectTree(false);
+            if (replayActive) {
+              setIsPlaying(false);
+              setReplayActive(false);
+              setReplayIdx(allCandles.length - 1);
+            } else {
+              const start = Math.max(20, Math.floor(allCandles.length * 0.65));
+              setReplayStartIdx(start);
+              setReplayIdx(start);
+              setReplayActive(true);
+              setSelectingCut(false);
+              setIsPlaying(false);
+            }
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer disabled:opacity-40"
+          style={
+            replayActive || selectingCut
+              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+              : { color: "var(--text-secondary)" }
+          }
+        >
+          <Scissors className="w-4 h-4" />
+          <span>{replayActive ? "Exit" : "Replay"}</span>
         </button>
 
         <button
@@ -4750,8 +4798,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setRightPanel((p) => (p === "watchlist" ? null : "watchlist"));
             setMobileDrawOpen(false);
             setShowIndMenu(false);
+            setShowObjectTree(false);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
           style={
             rightPanel === "watchlist"
               ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
@@ -4759,7 +4808,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           }
         >
           <List className="w-4 h-4" />
-          <span>Watchlist</span>
+          <span>Watch</span>
         </button>
 
         <button
@@ -4768,8 +4817,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setRightPanel((p) => (p === "trade" ? null : "trade"));
             setMobileDrawOpen(false);
             setShowIndMenu(false);
+            setShowObjectTree(false);
           }}
-          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
           style={
             rightPanel === "trade"
               ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
@@ -4777,7 +4827,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           }
         >
           <Briefcase className="w-4 h-4" />
-          {activeOpenTrade && <span className="absolute top-1 right-3 w-1.5 h-1.5 rounded-full bg-emerald-500" />}
+          {activeOpenTrade && <span className="absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-emerald-500" />}
           <span>Trade</span>
         </button>
 
@@ -4787,8 +4837,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             setShowObjectTree((o) => !o);
             setMobileDrawOpen(false);
             setShowIndMenu(false);
+            setRightPanel(null);
           }}
-          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
           style={
             showObjectTree
               ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
@@ -4797,7 +4848,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         >
           <Layers className="w-4 h-4" />
           {drawings.length > 0 && (
-            <span className="absolute top-0.5 right-2.5 px-1 rounded-full bg-blue-600 text-white text-[8px] font-bold leading-tight">
+            <span className="absolute top-0.5 right-1.5 px-1 rounded-full bg-blue-600 text-white text-[8px] font-bold leading-tight">
               {drawings.length}
             </span>
           )}
@@ -4809,8 +4860,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           onClick={() => {
             resetChartView();
             setMobileDrawOpen(false);
+            setShowIndMenu(false);
+            setRightPanel(null);
+            setShowObjectTree(false);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold cursor-pointer"
+          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
           style={{ color: "var(--text-secondary)" }}
         >
           <RotateCcw className="w-4 h-4" />
