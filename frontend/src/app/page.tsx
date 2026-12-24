@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Bookmark,
   Briefcase,
+  Calendar,
   CandlestickChart,
   GitCompareArrows,
   Newspaper,
@@ -491,6 +492,14 @@ export default function DashboardPage() {
         >
           <CandlestickChart className="h-4 w-4 shrink-0" />
           <span>{pick4(lang, "Charts & Replay", "Candle & Replay", "चार्ट व रिप्ले", "ચાર્ટ અને રિપ્લે")}</span>
+        </Link>
+        <Link
+          href="/ipo"
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-md border px-4 text-sm font-medium transition hover:opacity-85"
+          style={{ background: "var(--bg-card)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
+        >
+          <Calendar className="h-4 w-4 shrink-0 text-blue-500" />
+          <span>{pick4(lang, "IPO Terminal", "IPO", "आईपीओ", "આઈપીઓ")}</span>
         </Link>
         <Link
           href="/screener"
