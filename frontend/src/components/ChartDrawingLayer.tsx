@@ -655,11 +655,11 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         key={`${drawing.id}-${anchorKey}`}
         cx={cx}
         cy={cy}
-        r={9}
+        r={18}
         fill="transparent"
         stroke="transparent"
-        className="cursor-grab active:cursor-grabbing"
-        style={{ pointerEvents: "all" }}
+        className="cursor-grab active:cursor-grabbing touch-none"
+        style={{ pointerEvents: "all", touchAction: "none" }}
         onPointerDown={(e) => startMoveOrResize(e, drawing, { kind: "anchor", anchorKey })}
       />
     );
@@ -673,8 +673,9 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         onPointerMove={handleSvgPointerMove}
         onPointerUp={handleSvgPointerUp}
         className={`absolute inset-0 w-full h-full z-10 ${
-          drawTool === "cursor" ? "pointer-events-none" : "pointer-events-auto cursor-crosshair"
+          drawTool === "cursor" ? "pointer-events-none" : "pointer-events-auto cursor-crosshair touch-none"
         }`}
+        style={drawTool === "cursor" ? undefined : { touchAction: "none" }}
       >
         {activeItems.map((d: any) => {
           const isPreview = Boolean(d.isPreview);

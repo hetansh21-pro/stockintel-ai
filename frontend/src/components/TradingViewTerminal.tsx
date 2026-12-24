@@ -3013,7 +3013,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                 key={tf.id}
                 type="button"
                 onClick={() => selectTimeframe(tf.id)}
-                className="px-2 py-1 rounded text-xs font-semibold cursor-pointer transition"
+                className="px-2.5 py-1.5 md:px-2 md:py-1 rounded-lg md:rounded text-xs font-semibold cursor-pointer transition whitespace-nowrap"
                 style={
                   interval === tf.id
                     ? { color: "#2962ff", background: "rgba(41,98,255,0.12)" }
@@ -4290,6 +4290,38 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </div>
           )}
 
+          {/* Mobile Active Drawing Mode Pill (< md) — easy 1-tap Undo / Done */}
+          {drawTool !== "cursor" && (
+            <div
+              className="md:hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-xl text-[11px] font-semibold"
+              style={{
+                background: isDark ? "rgba(19,23,34,0.95)" : "rgba(255,255,255,0.96)",
+                borderColor: "#2962ff",
+              }}
+            >
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
+              <span className="text-blue-500 capitalize whitespace-nowrap">{drawTool.replace(/_/g, " ")}</span>
+              <span style={{ color: "var(--text-muted)" }}>· tap chart</span>
+              {undoStack.length > 0 && (
+                <button
+                  type="button"
+                  onClick={undoDrawings}
+                  className="px-2 py-0.5 rounded-full border text-[10px] font-bold cursor-pointer"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  Undo
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDrawTool("cursor")}
+                className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          )}
+
           {/* Floating Draggable Replay Control Dock (compact rounded-2xl bar on mobile, pill on md+ desktop) */}
           {replayActive && allCandles.length > 0 && (
             <div
@@ -4389,33 +4421,57 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           )}
         </div>
 
-        {/* TradingView Right Watchlist + Instrument Details Panel */}
+        {/* TradingView Watchlist (Bottom sheet on mobile < md, side panel on md+) */}
         {rightPanel === "watchlist" && (
-          <div className="fixed right-0 md:right-[42px] top-11 bottom-16 md:bottom-8 z-30 lg:static lg:flex h-auto lg:h-full shadow-2xl lg:shadow-none">
-            <TradingViewWatchlistSidebar
-              activeSymbol={symbol}
-              activeSymbolName={symbolName}
-              activeLiveTick={liveTick}
-              activeDayBar={currentCandle}
-              isMarketOpen={isMarketOpen}
-              technicalSummary={{
-                rsi: latestRsi,
-                macdBullish: latestMacd !== null && latestMacdSig !== null ? latestMacd >= latestMacdSig : null,
-                pattern: indicators.pattern.name,
-                ema20: latestEma20,
-              }}
-              onSelectSymbol={(sym, name) => selectChartSymbol(sym, name)}
-              onClose={() => setRightPanel(null)}
+          <>
+            <div
+              className="fixed inset-0 z-30 bg-black/45 md:hidden"
+              onClick={() => setRightPanel(null)}
             />
-          </div>
+            <div className="fixed inset-x-0 bottom-0 h-[68vh] rounded-t-3xl overflow-hidden z-40 shadow-2xl border-t md:border-t-0 md:rounded-none md:inset-x-auto md:right-[42px] md:top-11 md:bottom-8 md:h-auto lg:static lg:flex lg:h-full lg:shadow-none flex flex-col" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="md:hidden flex justify-center pt-2 pb-1 shrink-0" onClick={() => setRightPanel(null)}>
+                <div className="w-10 h-1 rounded-full bg-slate-500/40" />
+              </div>
+              <div className="flex-1 min-h-0 flex [&>*]:w-full md:[&>*]:w-auto [&>*]:h-full">
+                <TradingViewWatchlistSidebar
+                  activeSymbol={symbol}
+                  activeSymbolName={symbolName}
+                  activeLiveTick={liveTick}
+                  activeDayBar={currentCandle}
+                  isMarketOpen={isMarketOpen}
+                  technicalSummary={{
+                    rsi: latestRsi,
+                    macdBullish: latestMacd !== null && latestMacdSig !== null ? latestMacd >= latestMacdSig : null,
+                    pattern: indicators.pattern.name,
+                    ema20: latestEma20,
+                  }}
+                  onSelectSymbol={(sym, name) => {
+                    selectChartSymbol(sym, name);
+                    if (typeof window !== "undefined" && window.innerWidth < 768) {
+                      setRightPanel(null);
+                    }
+                  }}
+                  onClose={() => setRightPanel(null)}
+                />
+              </div>
+            </div>
+          </>
         )}
 
-        {/* Collapsible Right Paper Trade & Practice Drawer */}
+        {/* Paper Trade & Practice Drawer (Bottom sheet on mobile < md, right sidebar on md+) */}
         {tradeDrawerOpen && (
-          <aside
-            className="w-80 sm:w-96 shrink-0 border-l overflow-y-auto p-3.5 space-y-4"
-            style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
-          >
+          <>
+            <div
+              className="fixed inset-0 z-30 bg-black/45 md:hidden"
+              onClick={() => setTradeDrawerOpen(false)}
+            />
+            <aside
+              className="fixed inset-x-0 bottom-0 max-h-[75vh] rounded-t-3xl border-t z-40 shadow-2xl overflow-y-auto p-4 pt-2 space-y-4 md:static md:w-80 lg:w-96 md:max-h-none md:rounded-none md:border-t-0 md:border-l md:shadow-none md:p-3.5 shrink-0"
+              style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+            >
+              <div className="md:hidden flex justify-center pb-1" onClick={() => setTradeDrawerOpen(false)}>
+                <div className="w-10 h-1 rounded-full bg-slate-500/40" />
+              </div>
             <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: "var(--border-subtle)" }}>
               <div className="flex items-center gap-1.5 font-bold text-sm">
                 <Briefcase className="w-4 h-4 text-blue-600" />
@@ -4616,6 +4672,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               </div>
             )}
           </aside>
+          </>
         )}
 
         {/* Slim Far-Right TradingView Utility Icon Rail (Desktop md+ only; mobile uses bottom quick bar) */}
