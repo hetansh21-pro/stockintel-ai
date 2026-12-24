@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Sun,
   User,
+  Wallet,
   X,
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
@@ -41,6 +42,7 @@ const MAIN_NAV = [
 ];
 
 const WORKSPACE_NAV = [
+  { href: "/trading-account", en: "My Trading Account", hi: "My Trading Account", hindi: "मेरा ट्रेडिंग खाता", gu: "મારું ટ્રેડિંગ ખાતું", icon: Wallet },
   { href: "/portfolio", en: "Portfolio", hi: "Portfolio", hindi: "पोर्टफोलियो", gu: "પોર્ટફોલિયો", icon: Briefcase },
   { href: "/watchlist", en: "Watchlist", hi: "Watchlist", hindi: "वॉचलिस्ट", gu: "વોચલિસ્ટ", icon: Bookmark },
   { href: "/reports", en: "Reports", hi: "Reports", hindi: "रिपोर्ट्स", gu: "રિપોર્ટ્સ", icon: FileText },

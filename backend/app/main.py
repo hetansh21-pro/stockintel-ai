@@ -8,12 +8,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api import auth, charts, ipo, portfolio, stocks
+from app.api import auth, charts, ipo, portfolio, stocks, virtual_account
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
 from app.core.rate_limit import RateLimitMiddleware
 from app.core.security import hash_password
 from app.models.db_models import AlertEvent, PortfolioHolding, User, WatchlistItem
+from app.models import virtual_account_models  # noqa: F401
 
 logging.basicConfig(
     level=logging.INFO,
@@ -139,6 +140,7 @@ app.include_router(stocks.router)
 app.include_router(portfolio.router)
 app.include_router(charts.router)
 app.include_router(ipo.router)
+app.include_router(virtual_account.router)
 
 
 @app.get("/")
