@@ -4633,25 +4633,25 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                     Auto 1:2 Short
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
                     disabled={!currentCandle}
                     onClick={() => openPaperTrade("LONG")}
-                    className="py-2 rounded text-xs font-bold text-white hover:opacity-90 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
-                    style={{ background: "#2962ff" }}
+                    className="py-3 rounded-xl text-sm font-bold text-white hover:opacity-95 active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-sm"
+                    style={{ background: "#089981" }}
                   >
-                    <TrendingUp className="w-3.5 h-3.5" />
+                    <TrendingUp className="w-4 h-4" />
                     <span>BUY</span>
                   </button>
                   <button
                     type="button"
                     disabled={!currentCandle}
                     onClick={() => openPaperTrade("SHORT")}
-                    className="py-2 rounded text-xs font-bold text-white hover:opacity-90 cursor-pointer flex items-center justify-center gap-1 disabled:opacity-40"
+                    className="py-3 rounded-xl text-sm font-bold text-white hover:opacity-95 active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-40 shadow-sm"
                     style={{ background: "#f23645" }}
                   >
-                    <TrendingDown className="w-3.5 h-3.5" />
+                    <TrendingDown className="w-4 h-4" />
                     <span>SELL</span>
                   </button>
                 </div>

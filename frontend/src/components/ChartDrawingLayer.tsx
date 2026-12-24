@@ -669,17 +669,19 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     const locked = lockAllDrawings || drawing.locked;
     if (!isSel || locked) return null;
     return (
-      <circle
+      <g
         key={`${drawing.id}-${anchorKey}`}
-        cx={cx}
-        cy={cy}
-        r={18}
-        fill="transparent"
-        stroke="transparent"
-        className="cursor-grab active:cursor-grabbing touch-none"
         style={{ pointerEvents: "all", touchAction: "none" }}
+        className="cursor-grab active:cursor-grabbing touch-none"
         onPointerDown={(e) => startMoveOrResize(e, drawing, { kind: "anchor", anchorKey })}
-      />
+        onTouchStart={(e) => e.stopPropagation()}
+      >
+        {/* Large 44px invisible finger hit zone for effortless mobile grabbing */}
+        <circle cx={cx} cy={cy} r={22} fill="transparent" stroke="transparent" />
+        {/* Crisp visible drag handle ring */}
+        <circle cx={cx} cy={cy} r={10} fill="rgba(41,98,255,0.18)" stroke="none" />
+        <circle cx={cx} cy={cy} r={5.5} fill="#ffffff" stroke="#2962ff" strokeWidth={2.5} />
+      </g>
     );
   };
 
@@ -701,8 +703,8 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
           const isSel = selectedId === d.id;
           const locked = lockAllDrawings || Boolean(d.locked);
           const lw = d.lineWidth || 2;
-          const hitStyle: React.CSSProperties = { pointerEvents: "all" };
-          const areaHitStyle: React.CSSProperties = { pointerEvents: isSel ? "all" : "none" };
+          const hitStyle: React.CSSProperties = { pointerEvents: "all", touchAction: "none" };
+          const areaHitStyle: React.CSSProperties = { pointerEvents: isSel ? "all" : "none", touchAction: "none" };
 
           const px1 = toPixel(d.p1);
           if (!px1) return null;
@@ -721,7 +723,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
                   x2={xEnd}
                   y2={px1.y}
                   stroke="transparent"
-                  strokeWidth={14}
+                  strokeWidth={28}
                   className={locked ? "cursor-pointer" : d.tool === "crossline" ? "cursor-move" : "cursor-ns-resize"}
                   style={hitStyle}
                   onPointerDown={(e) => startMoveOrResize(e, d, { kind: "anchor", anchorKey: "p1" })}
@@ -733,7 +735,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
                     x2={px1.x}
                     y2={containerH}
                     stroke="transparent"
-                    strokeWidth={14}
+                    strokeWidth={28}
                     className={locked ? "cursor-pointer" : "cursor-move"}
                     style={hitStyle}
                     onPointerDown={(e) => startMoveOrResize(e, d, { kind: "anchor", anchorKey: "p1" })}
@@ -741,15 +743,15 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
                 )}
                 <rect
                   x={Math.max(8, containerW - 140)}
-                  y={px1.y - 10}
-                  width={76}
-                  height={20}
+                  y={px1.y - 16}
+                  width={90}
+                  height={32}
                   fill="transparent"
                   style={hitStyle}
                   className={locked ? "cursor-pointer" : "cursor-ns-resize"}
                   onPointerDown={(e) => startMoveOrResize(e, d, { kind: "anchor", anchorKey: "p1" })}
                 />
-                {d.tool !== "hline" && renderHandleHit(d, "p1", px1.x, px1.y)}
+                {renderHandleHit(d, "p1", d.tool === "hline" ? Math.max(40, containerW - 95) : px1.x, px1.y)}
               </g>
             );
           }
