@@ -258,15 +258,11 @@ export function IpoDetailView({ slug }: { slug: string }) {
             ? "bg-rose-500/15 text-rose-500 border-rose-500/30"
             : "bg-slate-500/15 text-slate-400 border-slate-500/30";
   const toneText =
-    autoGmp.signalTone === "emerald"
+    autoGmp.estGmpRs > 0
       ? "text-emerald-500"
-      : autoGmp.signalTone === "blue"
-        ? "text-blue-500"
-        : autoGmp.signalTone === "amber"
-          ? "text-amber-500"
-          : autoGmp.signalTone === "rose"
-            ? "text-rose-500"
-            : "text-slate-400";
+      : autoGmp.estGmpRs < 0
+        ? "text-rose-500"
+        : "text-slate-400";
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const timelineSteps = [

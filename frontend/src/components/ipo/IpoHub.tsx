@@ -349,90 +349,105 @@ export function IpoHub() {
       );
     }
 
-    const gmpToneColor = (tone: string) =>
-      tone === "emerald"
-        ? "text-emerald-500"
-        : tone === "blue"
-          ? "text-blue-500"
-          : tone === "amber"
-            ? "text-amber-500"
-            : tone === "rose"
-              ? "text-rose-500"
-              : "text-slate-400";
+    const getInitials = (name: string) => {
+      const words = (name || "")
+        .replace(/\b(Limited|Ltd\.?|Private|Pvt\.?|India|Holdings|Technologies)\b/gi, "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+      if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+      return (name || "IP").slice(0, 2).toUpperCase();
+    };
+
+    // Consistent financial sign coloring: positive = green, negative = red, zero = neutral
+    const gmpNumColor = (val: number) =>
+      val > 0 ? "text-emerald-500" : val < 0 ? "text-rose-500" : "text-slate-400";
+    const gmpPillCls = (val: number) =>
+      val > 0
+        ? "bg-emerald-500/12 text-emerald-500 border-emerald-500/25"
+        : val < 0
+          ? "bg-rose-500/12 text-rose-500 border-rose-500/25"
+          : "bg-slate-500/10 text-slate-400 border-slate-500/20";
 
     if (viewMode === "grid") {
       return (
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {items.map((ipo) => {
               const gmp = computeAutoGmpEstimate(ipo);
               return (
                 <div
                   key={ipo.id}
-                  className="rounded-xl border p-3.5 flex flex-col gap-2.5"
+                  className="rounded-2xl border p-4 flex flex-col gap-3 transition hover:border-blue-500/40"
                   style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-sm font-bold hover:text-blue-500 truncate block">
-                        {ipo.company_name}
-                      </Link>
-                      <div className="text-[11px] flex items-center gap-1.5 mt-0.5" style={{ color: "var(--text-muted)" }}>
-                        <span>{ipo.ipo_type}</span>
-                        <span>·</span>
-                        <span>{ipo.exchange}</span>
-                        {ipo.latest_subscription?.total_x != null && (
-                          <>
-                            <span>·</span>
-                            <span className="font-mono-num font-semibold text-blue-400">
-                              {fmtSub(ipo.latest_subscription.total_x)}
-                            </span>
-                          </>
-                        )}
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                        {getInitials(ipo.company_name)}
+                      </div>
+                      <div className="min-w-0">
+                        <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-sm font-bold hover:text-blue-500 truncate block">
+                          {ipo.company_name}
+                        </Link>
+                        <div className="text-[10px] flex items-center gap-1.5 mt-0.5" style={{ color: "var(--text-muted)" }}>
+                          <span className="font-semibold">{ipo.ipo_type}</span>
+                          <span>·</span>
+                          <span>{ipo.exchange}</span>
+                          {ipo.latest_subscription?.total_x != null && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono-num font-semibold text-blue-500">
+                                {fmtSub(ipo.latest_subscription.total_x)}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <StatusBadge status={ipo.status} />
                   </div>
                   <div className="grid grid-cols-2 gap-2.5 text-[11px]">
-                    <div>
-                      <div style={{ color: "var(--text-muted)" }}>Price Band</div>
-                      <div className="font-mono-num font-semibold">{fmtPriceBand(ipo.price_band)}</div>
+                    <div className="rounded-xl p-2.5 border" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                      <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Price &amp; Lot</div>
+                      <div className="font-mono-num font-bold mt-0.5">{fmtPriceBand(ipo.price_band)}</div>
                       <div className="text-[10px] font-mono-num" style={{ color: "var(--text-muted)" }}>
                         Lot {ipo.price_band.lot_size ?? "—"} · {ipo.price_band.min_investment ? `₹${ipo.price_band.min_investment.toLocaleString("en-IN")}` : "—"}
                       </div>
                     </div>
-                    <div>
-                      <div style={{ color: "var(--text-muted)" }}>Est. GMP*</div>
+                    <div className="rounded-xl p-2.5 border" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                      <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. GMP*</div>
                       {gmp.hasIssuePrice ? (
                         <>
-                          <div className={`font-mono-num font-bold ${gmpToneColor(gmp.signalTone)}`}>
+                          <div className={`font-mono-num font-bold mt-0.5 ${gmpNumColor(gmp.estGmpRs)}`}>
                             {gmp.estGmpRs >= 0 ? "+" : ""}₹{gmp.estGmpRs.toFixed(1)} ({gmp.estGainPct >= 0 ? "+" : ""}{gmp.estGainPct.toFixed(1)}%)
                           </div>
-                          <div className="text-[10px] font-mono-num" style={{ color: "var(--text-muted)" }}>
+                          <div className={`text-[10px] font-mono-num font-semibold ${gmpNumColor(gmp.profitPerLot)}`}>
                             1-Lot: {gmp.profitPerLot >= 0 ? "+" : ""}₹{gmp.profitPerLot.toLocaleString("en-IN")}
                           </div>
                         </>
                       ) : (
-                        <div style={{ color: "var(--text-muted)" }}>—</div>
+                        <div className="mt-0.5" style={{ color: "var(--text-muted)" }}>—</div>
                       )}
                     </div>
                     <div>
-                      <div style={{ color: "var(--text-muted)" }}>Issue Size</div>
+                      <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Issue Size</div>
                       <div className="font-mono-num font-semibold">{fmtCr(ipo.issue_details.issue_size_cr)}</div>
                     </div>
                     <div>
-                      <div style={{ color: "var(--text-muted)" }}>Open – Close</div>
+                      <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Open – Close</div>
                       <div className="font-mono-num">{fmtShortDate(ipo.dates.open_date)} – {fmtShortDate(ipo.dates.close_date)}</div>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+                  <div className="flex items-center justify-between pt-2.5 border-t" style={{ borderColor: "var(--border-subtle)" }}>
                     <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-xs font-semibold text-blue-500 hover:underline">
-                      View Research →
+                      View Details →
                     </Link>
                     <button
                       type="button"
                       onClick={() => toggleWatchlist(ipo.id)}
-                      className="p-1 rounded hover:opacity-80 cursor-pointer"
+                      className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                       title={watchlistIds.has(ipo.id) ? "Remove from watchlist" : "Add to watchlist"}
                     >
                       {watchlistIds.has(ipo.id) ? (
@@ -447,25 +462,114 @@ export function IpoHub() {
             })}
           </div>
           <div className="text-[10px] px-1" style={{ color: "var(--text-muted)" }}>
-            *Est. GMP is auto-calculated by our heuristic model from NSE subscription, Fresh/OFS mix &amp; issue size (unofficial estimate — not a scraped market GMP quote).
+            *Est. GMP &amp; 1-Lot P/L are auto-calculated by our heuristic model from NSE subscription, Fresh/OFS mix &amp; issue size (unofficial estimate — not a scraped market quote).
           </div>
         </div>
       );
     }
 
     return (
-      <div className="space-y-2">
+      <div className="space-y-2.5">
+        {/* Dedicated Mobile Card View (< md) — no awkward sideways scrolling */}
+        <div className="md:hidden space-y-2.5">
+          {items.map((ipo) => {
+            const gmp = computeAutoGmpEstimate(ipo);
+            const sub = ipo.latest_subscription;
+            return (
+              <div
+                key={ipo.id}
+                className="rounded-2xl border p-3.5 space-y-3"
+                style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                      {getInitials(ipo.company_name)}
+                    </div>
+                    <div className="min-w-0">
+                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-[13px] font-bold hover:text-blue-500 truncate block">
+                        {ipo.company_name}
+                      </Link>
+                      <div className="flex items-center gap-1.5 mt-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                        <span className="font-semibold">{ipo.ipo_type}</span>
+                        <span>·</span>
+                        <span>{ipo.exchange}</span>
+                        <span>·</span>
+                        <StatusBadge status={ipo.status} />
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleWatchlist(ipo.id)}
+                    className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                  >
+                    {watchlistIds.has(ipo.id) ? (
+                      <BookmarkCheck className="w-4 h-4 text-emerald-500" />
+                    ) : (
+                      <Bookmark className="w-4 h-4" style={{ color: "var(--text-muted)" }} />
+                    )}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-[11px]">
+                  <div className="rounded-xl p-2 border" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                    <div className="text-[9px] uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>Price Band</div>
+                    <div className="font-mono-num font-bold mt-0.5 text-[11px]">{fmtPriceBand(ipo.price_band)}</div>
+                  </div>
+                  <div className="rounded-xl p-2 border" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                    <div className="text-[9px] uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+                      {mode === "open" ? "Sub Total" : "Issue Size"}
+                    </div>
+                    <div className="font-mono-num font-bold mt-0.5 text-[11px]">
+                      {mode === "open" ? fmtSub(sub?.[subCategory]) : fmtCr(ipo.issue_details.issue_size_cr)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl p-2 border" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                    <div className="text-[9px] uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>Est. GMP*</div>
+                    {gmp.hasIssuePrice ? (
+                      <div className={`font-mono-num font-bold mt-0.5 text-[11px] ${gmpNumColor(gmp.estGmpRs)}`}>
+                        {gmp.estGmpRs >= 0 ? "+" : ""}₹{gmp.estGmpRs.toFixed(1)}
+                      </div>
+                    ) : (
+                      <div className="mt-0.5" style={{ color: "var(--text-muted)" }}>—</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t text-[11px]" style={{ borderColor: "var(--border-subtle)" }}>
+                  <div className="font-mono-num" style={{ color: "var(--text-muted)" }}>
+                    {fmtShortDate(ipo.dates.open_date)} – {fmtShortDate(ipo.dates.close_date)}
+                    {ipo.price_band.lot_size ? ` · Lot ${ipo.price_band.lot_size}` : ""}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {gmp.hasIssuePrice && (
+                      <span className={`px-2 py-0.5 rounded-full border font-mono-num font-bold text-[10px] ${gmpPillCls(gmp.profitPerLot)}`}>
+                        {gmp.profitPerLot >= 0 ? "+" : ""}₹{gmp.profitPerLot.toLocaleString("en-IN")}
+                      </span>
+                    )}
+                    <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="text-blue-500 font-semibold whitespace-nowrap">
+                      Details →
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Styled Table (md+) */}
         <div
-          className="rounded-xl border overflow-x-auto"
+          className="hidden md:block rounded-2xl border overflow-x-auto"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
           <table className="w-full text-xs text-left border-collapse">
             <thead>
               <tr
                 className="border-b text-[11px] uppercase tracking-wider"
-                style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "rgba(255,255,255,0.02)" }}
+                style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}
               >
-                <th className="py-3 px-4 sticky left-0 z-10 font-semibold" style={{ background: "var(--bg-surface)" }}>Company</th>
+                <th className="py-3 px-4 sticky left-0 z-10 font-semibold" style={{ background: "var(--bg-elevated)" }}>Company</th>
                 <th className="py-3 px-3 font-semibold">Price &amp; Lot</th>
                 <th className="py-3 px-3 font-semibold text-right">Issue Size</th>
                 <th className="py-3 px-3 font-semibold">Dates</th>
@@ -487,30 +591,37 @@ export function IpoHub() {
                 return (
                   <tr
                     key={ipo.id}
-                    className="transition-colors hover:bg-white/[0.03]"
+                    className="transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]"
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
-                    <td className="py-3 px-4 sticky left-0 z-10" style={{ background: "var(--bg-surface)" }}>
-                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="font-bold text-[13px] hover:text-blue-500 transition-colors block whitespace-nowrap">
-                        {ipo.company_name}
-                      </Link>
-                      <div className="flex items-center gap-1.5 mt-1 text-[10px]" style={{ color: "var(--text-muted)" }}>
-                        <span className="px-1.5 py-0.5 rounded bg-white/5 font-medium">{ipo.ipo_type}</span>
-                        <span>{ipo.exchange}</span>
-                        <span>·</span>
-                        <StatusBadge status={ipo.status} />
+                    <td className="py-3.5 px-4 sticky left-0 z-10" style={{ background: "var(--bg-surface)" }}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                          {getInitials(ipo.company_name)}
+                        </div>
+                        <div className="min-w-0">
+                          <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="font-bold text-[13px] hover:text-blue-500 transition-colors block whitespace-nowrap">
+                            {ipo.company_name}
+                          </Link>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                            <span className="px-1.5 py-0.5 rounded font-semibold" style={{ background: "var(--bg-elevated)" }}>{ipo.ipo_type}</span>
+                            <span>{ipo.exchange}</span>
+                            <span>·</span>
+                            <StatusBadge status={ipo.status} />
+                          </div>
+                        </div>
                       </div>
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="font-mono-num font-semibold text-[12px]">{fmtPriceBand(ipo.price_band)}</div>
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <div className="font-mono-num font-bold text-[12px]">{fmtPriceBand(ipo.price_band)}</div>
                       <div className="font-mono-num text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
                         Lot {ipo.price_band.lot_size ?? "—"} · {ipo.price_band.min_investment ? `₹${ipo.price_band.min_investment.toLocaleString("en-IN")}` : "—"}
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-mono-num font-semibold text-right whitespace-nowrap">
+                    <td className="py-3.5 px-3 font-mono-num font-semibold text-right whitespace-nowrap">
                       {fmtCr(ipo.issue_details.issue_size_cr)}
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <div className="font-mono-num font-medium">
                         {fmtShortDate(ipo.dates.open_date)} – {fmtShortDate(ipo.dates.close_date)}
                       </div>
@@ -519,7 +630,7 @@ export function IpoHub() {
                       </div>
                     </td>
                     {mode === "open" ? (
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
                         <div className="font-mono-num font-bold text-[13px]">{fmtSub(sub?.[subCategory])}</div>
                         <div className="font-mono-num text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
                           {hasSplit
@@ -528,17 +639,17 @@ export function IpoHub() {
                         </div>
                       </td>
                     ) : (
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         <div className="font-mono-num">Allot: {fmtShortDate(ipo.dates.allotment_date)}</div>
                         <div className="font-mono-num text-[10px] mt-0.5" style={{ color: "var(--text-muted)" }}>
                           List: {fmtShortDate(ipo.dates.listing_date)}
                         </div>
                       </td>
                     )}
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                    <td className="py-3.5 px-3 text-right whitespace-nowrap">
                       {gmp.hasIssuePrice ? (
                         <>
-                          <div className={`font-mono-num font-bold text-[13px] ${gmpToneColor(gmp.signalTone)}`}>
+                          <div className={`font-mono-num font-bold text-[13px] ${gmpNumColor(gmp.estGmpRs)}`}>
                             {gmp.estGmpRs >= 0 ? "+" : ""}₹{gmp.estGmpRs.toFixed(1)}{" "}
                             <span className="text-[11px] font-semibold">
                               ({gmp.estGainPct >= 0 ? "+" : ""}{gmp.estGainPct.toFixed(1)}%)
@@ -552,16 +663,10 @@ export function IpoHub() {
                         <span style={{ color: "var(--text-muted)" }}>—</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                    <td className="py-3.5 px-3 text-right whitespace-nowrap">
                       {gmp.hasIssuePrice ? (
                         <span
-                          className={`inline-block px-2 py-1 rounded-md font-mono-num font-bold text-[11px] ${
-                            gmp.profitPerLot > 0
-                              ? "bg-emerald-500/12 text-emerald-500"
-                              : gmp.profitPerLot < 0
-                                ? "bg-rose-500/12 text-rose-500"
-                                : "bg-white/5 text-slate-400"
-                          }`}
+                          className={`inline-block px-2.5 py-1 rounded-full border font-mono-num font-bold text-[11px] ${gmpPillCls(gmp.profitPerLot)}`}
                         >
                           {gmp.profitPerLot >= 0 ? "+" : ""}₹{gmp.profitPerLot.toLocaleString("en-IN")}
                         </span>
@@ -569,11 +674,11 @@ export function IpoHub() {
                         <span style={{ color: "var(--text-muted)" }}>—</span>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-center">
+                    <td className="py-3.5 px-4 text-center">
                       <button
                         type="button"
                         onClick={() => toggleWatchlist(ipo.id)}
-                        className="p-1.5 rounded-lg cursor-pointer hover:bg-white/10 transition-colors"
+                        className="p-1.5 rounded-lg cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                         title={watchlistIds.has(ipo.id) ? "Remove from watchlist" : "Add to watchlist"}
                       >
                         {watchlistIds.has(ipo.id) ? (
@@ -590,7 +695,7 @@ export function IpoHub() {
           </table>
         </div>
         <div className="text-[10px] px-1" style={{ color: "var(--text-muted)" }}>
-          *Est. GMP &amp; 1-Lot P/L are auto-calculated by our heuristic model from official NSE subscription demand, Fresh/OFS mix &amp; issue size (unofficial estimate — not a scraped market GMP quote). Click any IPO for the full formula breakdown.
+          *Est. GMP &amp; 1-Lot P/L are auto-calculated by our heuristic model from official NSE subscription demand, Fresh/OFS mix &amp; issue size (unofficial estimate — not a scraped market GMP quote). Green = positive estimate, Red = negative.
         </div>
       </div>
     );
