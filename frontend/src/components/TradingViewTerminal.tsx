@@ -58,6 +58,7 @@ import {
   Save,
   Scissors,
   Search,
+  Settings,
   SkipBack,
   SkipForward,
   Slash,
@@ -105,6 +106,11 @@ import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
 import { TradingViewWatchlistSidebar } from "@/components/TradingViewWatchlistSidebar";
+import {
+  ChartSettingsSheet,
+  DrawingToolsSheet,
+  IndicatorBottomSheet,
+} from "@/components/charts/mobile/MobileChartSheets";
 import { commandRegistry } from "@/lib/keyboard/CommandRegistry";
 import { keyboardShortcutManager } from "@/lib/keyboard/KeyboardShortcutManager";
 import { formatShortcutForPlatform } from "@/lib/keyboard/shortcuts";
@@ -375,6 +381,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   }, []);
   const [showObjectTree, setShowObjectTree] = useState(false);
   const [mobileDrawOpen, setMobileDrawOpen] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<"indicators" | "drawings" | "settings" | null>(null);
   const [openToolGroup, setOpenToolGroup] = useState<string | null>(null);
   const [flyoutTop, setFlyoutTop] = useState<number>(8);
   const [favoriteTools, setFavoriteTools] = useState<Exclude<DrawTool, "cursor">[]>(DEFAULT_FAVORITE_TOOLS);
@@ -4716,161 +4723,187 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         </div>
       </div>
 
-      {/* 4. MOBILE CHART QUICK-ACCESS BAR (< md) — All section buttons in ONE clean 1-click bar */}
+      {/* 4. GROWW-INSPIRED MOBILE CHART QUICK BAR (< md) — Bottom Sheets + Sticky Paper SELL/BUY */}
       <div
-        className="md:hidden grid grid-cols-7 shrink-0 border-t px-0.5 py-1 gap-0.5"
+        className="md:hidden shrink-0 border-t px-2 py-1.5 flex items-center gap-1.5"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         aria-label="Mobile Chart Tools"
       >
-        <button
-          type="button"
-          onClick={() => {
-            setMobileDrawOpen((o) => !o);
-            setShowIndMenu(false);
-            setRightPanel(null);
-            setShowObjectTree(false);
-          }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
-          style={
-            mobileDrawOpen || drawTool !== "cursor"
-              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          <TvToolIcon tool={drawTool === "cursor" ? "trendline" : drawTool} className="w-4 h-4" />
-          <span>Draw</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setShowIndMenu((o) => !o);
-            setMobileDrawOpen(false);
-            setRightPanel(null);
-            setShowObjectTree(false);
-          }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
-          style={
-            showIndMenu
-              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          <span className="text-xs font-serif italic font-bold leading-4">fx</span>
-          <span>fx</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={allCandles.length < 15}
-          onClick={() => {
-            setMobileDrawOpen(false);
-            setShowIndMenu(false);
-            setRightPanel(null);
-            setShowObjectTree(false);
-            if (replayActive) {
-              setIsPlaying(false);
-              setReplayActive(false);
-              setReplayIdx(allCandles.length - 1);
-            } else {
-              const start = Math.max(20, Math.floor(allCandles.length * 0.65));
-              setReplayStartIdx(start);
-              setReplayIdx(start);
-              setReplayActive(true);
-              setSelectingCut(false);
-              setIsPlaying(false);
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheet((s) => (s === "drawings" ? null : "drawings"));
+              setRightPanel(null);
+              setShowObjectTree(false);
+            }}
+            className="flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[9px] font-semibold cursor-pointer"
+            style={
+              mobileSheet === "drawings" || drawTool !== "cursor"
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
             }
-          }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer disabled:opacity-40"
-          style={
-            replayActive || selectingCut
-              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          <Scissors className="w-4 h-4" />
-          <span>{replayActive ? "Exit" : "Replay"}</span>
-        </button>
+          >
+            <TvToolIcon tool={drawTool === "cursor" ? "trendline" : drawTool} className="w-4 h-4" />
+            <span>Draw</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setRightPanel((p) => (p === "watchlist" ? null : "watchlist"));
-            setMobileDrawOpen(false);
-            setShowIndMenu(false);
-            setShowObjectTree(false);
-          }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
-          style={
-            rightPanel === "watchlist"
-              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          <List className="w-4 h-4" />
-          <span>Watch</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheet((s) => (s === "indicators" ? null : "indicators"));
+              setRightPanel(null);
+              setShowObjectTree(false);
+            }}
+            className="flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[9px] font-semibold cursor-pointer"
+            style={
+              mobileSheet === "indicators"
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <span className="text-xs font-serif italic font-bold leading-4">fx</span>
+            <span>fx</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setRightPanel((p) => (p === "trade" ? null : "trade"));
-            setMobileDrawOpen(false);
-            setShowIndMenu(false);
-            setShowObjectTree(false);
-          }}
-          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
-          style={
-            rightPanel === "trade"
-              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          <Briefcase className="w-4 h-4" />
-          {activeOpenTrade && <span className="absolute top-1 right-2 w-1.5 h-1.5 rounded-full bg-emerald-500" />}
-          <span>Trade</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRightPanel((p) => (p === "watchlist" ? null : "watchlist"));
+              setMobileSheet(null);
+              setShowObjectTree(false);
+            }}
+            className="flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[9px] font-semibold cursor-pointer"
+            style={
+              rightPanel === "watchlist"
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <List className="w-4 h-4" />
+            <span>Watch</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowObjectTree((o) => !o);
-            setMobileDrawOpen(false);
-            setShowIndMenu(false);
-            setRightPanel(null);
-          }}
-          className="relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
-          style={
-            showObjectTree
-              ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
-              : { color: "var(--text-secondary)" }
-          }
-        >
-          <Layers className="w-4 h-4" />
-          {drawings.length > 0 && (
-            <span className="absolute top-0.5 right-1.5 px-1 rounded-full bg-blue-600 text-white text-[8px] font-bold leading-tight">
-              {drawings.length}
-            </span>
-          )}
-          <span>Layers</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheet((s) => (s === "settings" ? null : "settings"));
+              setRightPanel(null);
+              setShowObjectTree(false);
+            }}
+            className="flex flex-col items-center justify-center px-2 py-1 rounded-xl text-[9px] font-semibold cursor-pointer"
+            style={
+              mobileSheet === "settings" || replayActive
+                ? { background: "rgba(41,98,255,0.14)", color: "#2962ff" }
+                : { color: "var(--text-secondary)" }
+            }
+          >
+            <Settings className="w-4 h-4" />
+            <span>More</span>
+          </button>
+        </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            resetChartView();
-            setMobileDrawOpen(false);
-            setShowIndMenu(false);
-            setRightPanel(null);
-            setShowObjectTree(false);
-          }}
-          className="flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[9px] font-semibold cursor-pointer"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>Reset</span>
-        </button>
+        {/* Sticky Paper Trade SELL / BUY (opens review drawer — never executes on 1 accidental tap) */}
+        <div className="flex-1 grid grid-cols-2 gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheet(null);
+              setShowObjectTree(false);
+              setRightPanel("trade");
+            }}
+            className="h-9 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white text-xs font-bold tracking-wide cursor-pointer transition shadow-sm"
+            title="Open Paper Trade panel (no real broker order)"
+          >
+            SELL
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheet(null);
+              setShowObjectTree(false);
+              setRightPanel("trade");
+            }}
+            className="h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-bold tracking-wide cursor-pointer transition shadow-sm"
+            title="Open Paper Trade panel (no real broker order)"
+          >
+            BUY
+          </button>
+        </div>
       </div>
+
+      {/* Dedicated Mobile Bottom Sheets (Indicators, Drawing Tools, Chart Settings) */}
+      <IndicatorBottomSheet
+        open={mobileSheet === "indicators"}
+        onClose={() => setMobileSheet(null)}
+        indicators={[
+          { id: "ema9", label: "EMA 9", category: "Trend", desc: "Fast exponential moving average", active: showEma9, toggle: () => setShowEma9((v) => !v) },
+          { id: "ema20", label: "EMA 20", category: "Trend", desc: "Short-term trend EMA", active: showEma20, toggle: () => setShowEma20((v) => !v) },
+          { id: "sma50", label: "SMA 50", category: "Trend", desc: "Medium-term simple moving average", active: showSma50, toggle: () => setShowSma50((v) => !v) },
+          { id: "sma200", label: "SMA 200", category: "Trend", desc: "Long-term institutional trend line", active: showSma200, toggle: () => setShowSma200((v) => !v) },
+          { id: "supertrend", label: "Supertrend", category: "Trend", desc: "ATR-based dynamic trend indicator", active: showSupertrend, toggle: () => setShowSupertrend((v) => !v) },
+          { id: "pivots", label: "Pivot Points", category: "Trend", desc: "Standard support & resistance levels", active: showPivots, toggle: () => setShowPivots((v) => !v) },
+          { id: "rsi", label: "RSI (14)", category: "Momentum", desc: "Relative strength oscillator panel", active: showRsi, toggle: () => setShowRsi((v) => !v) },
+          { id: "macd", label: "MACD", category: "Momentum", desc: "Moving average convergence divergence", active: showMacd, toggle: () => setShowMacd((v) => !v) },
+          { id: "bb", label: "Bollinger Bands", category: "Volatility", desc: "20-period volatility bands", active: showBb, toggle: () => setShowBb((v) => !v) },
+          { id: "volume", label: "Volume", category: "Volume", desc: "Trading volume histogram", active: showVolume, toggle: () => setShowVolume((v) => !v) },
+          { id: "vwap", label: "VWAP", category: "Volume", desc: "Volume weighted average price", active: showVwap, toggle: () => setShowVwap((v) => !v) },
+        ]}
+      />
+
+      <DrawingToolsSheet
+        open={mobileSheet === "drawings"}
+        onClose={() => setMobileSheet(null)}
+        activeTool={drawTool}
+        onSelectTool={(t) => {
+          setDrawTool(t);
+          setSelectingCut(false);
+        }}
+        drawingsCount={drawings.length}
+        canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0}
+        onUndo={undoDrawings}
+        onRedo={redoDrawings}
+        locked={lockAllDrawings}
+        onToggleLock={() => setLockAllDrawings((v) => !v)}
+        hidden={hideDrawings}
+        onToggleHide={() => setHideDrawings((v) => !v)}
+        onClearAll={() => {
+          setUndoStack((s) => [...s, drawings]);
+          setDrawings([]);
+          setSelectedDrawingId(null);
+        }}
+      />
+
+      <ChartSettingsSheet
+        open={mobileSheet === "settings"}
+        onClose={() => setMobileSheet(null)}
+        chartStyle={chartStyle}
+        onChangeStyle={(s) => setChartStyle(s)}
+        isLogScale={priceScaleMode === PriceScaleMode.Logarithmic}
+        isPercentScale={priceScaleMode === PriceScaleMode.Percentage}
+        onToggleLog={toggleLogScale}
+        onTogglePercent={togglePercentScale}
+        showVolume={showVolume}
+        onToggleVolume={() => setShowVolume((v) => !v)}
+        onResetView={() => resetChartView()}
+        replayActive={replayActive}
+        canReplay={allCandles.length >= 15}
+        onStartReplay={() => {
+          if (replayActive) {
+            setIsPlaying(false);
+            setReplayActive(false);
+            setReplayIdx(allCandles.length - 1);
+          } else {
+            const start = Math.max(20, Math.floor(allCandles.length * 0.65));
+            setReplayStartIdx(start);
+            setReplayIdx(start);
+            setReplayActive(true);
+            setSelectingCut(false);
+            setIsPlaying(false);
+          }
+        }}
+      />
 
       {/* Go to Date Modal (Alt+G) */}
       {showGoToDate && (
