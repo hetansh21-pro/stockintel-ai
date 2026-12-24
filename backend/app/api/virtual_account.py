@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -20,6 +20,16 @@ from app.models.virtual_account_models import (
     VirtualTrade,
     VirtualTradingAccount,
 )
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _to_ist_date(dt: Optional[datetime]):
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST).date()
 
 router = APIRouter(prefix="/api/virtual-accounts", tags=["Virtual Trading Account"])
 
@@ -199,6 +209,147 @@ class UpdatePositionPayload(BaseModel):
 
 class ClosePositionPayload(BaseModel):
     exit_price: float = Field(..., gt=0.0)
+    quantity: Optional[int] = Field(default=None, ge=1, le=100000)
+
+
+def _sync_used_capital(db: Session, acc: VirtualTradingAccount) -> float:
+    open_rows = (
+        db.query(VirtualPosition)
+        .filter(VirtualPosition.account_id == acc.id, VirtualPosition.status == "OPEN")
+        .all()
+    )
+    used = round(sum(float(p.invested_capital or 0.0) for p in open_rows), 2)
+    acc.used_capital = used
+    return used
+
+
+def _close_position_qty(
+    db: Session,
+    acc: VirtualTradingAccount,
+    pos: VirtualPosition,
+    close_qty: int,
+    exit_p: float,
+    *,
+    reason: str = "Closed",
+) -> Tuple[VirtualTrade, Dict[str, float]]:
+    """
+    Close `close_qty` shares of an OPEN position using weighted-average cost accounting.
+    Correctly splits entry charges pro-rata, computes exact gross/net P&L, updates
+    available_balance (crediting proceeds - exit_charges for LONG, or margin + gross_pnl - exit_charges
+    for SHORT), marks full closes CLOSED (zeroing invested_capital) or reduces partial closes.
+    """
+    close_qty = int(close_qty)
+    exit_p = round(float(exit_p), 2)
+    is_full = close_qty >= pos.quantity
+    if is_full:
+        close_qty = pos.quantity
+
+    alloc_invested = round(pos.invested_capital, 2) if is_full else round(pos.avg_entry_price * close_qty, 2)
+    alloc_entry_charges = (
+        round(pos.charges, 2) if is_full else round(pos.charges * (close_qty / pos.quantity), 2)
+    )
+    exit_val = round(exit_p * close_qty, 2)
+    close_side = "SELL" if pos.side == "LONG" else "BUY"
+    exit_charges_info = _calc_charges(exit_val, close_side, acc.brokerage_pct, acc.max_brokerage_rs)
+    exit_charges = exit_charges_info["total"]
+    total_leg_charges = round(alloc_entry_charges + exit_charges, 2)
+
+    if pos.side == "LONG":
+        gross_pnl = round(exit_val - alloc_invested, 2)
+        cash_credit = round(exit_val - exit_charges, 2)
+    else:
+        gross_pnl = round(alloc_invested - exit_val, 2)
+        cash_credit = round(alloc_invested + gross_pnl - exit_charges, 2)
+
+    net_pnl = round(gross_pnl - total_leg_charges, 2)
+
+    prev = acc.available_balance
+    acc.available_balance = round(prev + cash_credit, 2)
+    acc.used_capital = round(max(0.0, acc.used_capital - alloc_invested), 2)
+    acc.realized_pnl = round(acc.realized_pnl + net_pnl, 2)
+    acc.total_charges = round(acc.total_charges + exit_charges, 2)
+
+    now = datetime.now(timezone.utc)
+    if is_full:
+        pos.status = "CLOSED"
+        pos.quantity = close_qty
+        pos.exit_price = exit_p
+        pos.realized_pnl = round((pos.realized_pnl or 0.0) + net_pnl, 2)
+        pos.charges = total_leg_charges
+        pos.closed_at = now
+    else:
+        pos.quantity = pos.quantity - close_qty
+        pos.invested_capital = round(max(0.0, pos.invested_capital - alloc_invested), 2)
+        pos.charges = round(max(0.0, pos.charges - alloc_entry_charges), 2)
+        pos.realized_pnl = round((pos.realized_pnl or 0.0) + net_pnl, 2)
+
+    trade = VirtualTrade(
+        account_id=acc.id,
+        symbol=pos.symbol,
+        exchange=pos.exchange,
+        side=pos.side,
+        quantity=close_qty,
+        entry_price=round(pos.avg_entry_price, 2),
+        exit_price=exit_p,
+        stop_loss=pos.stop_loss,
+        target=pos.target,
+        gross_pnl=gross_pnl,
+        charges=total_leg_charges,
+        net_pnl=net_pnl,
+        is_replay=pos.is_replay,
+        entry_at=pos.opened_at,
+        exit_at=now,
+    )
+    db.add(trade)
+    db.flush()
+
+    _add_ledger(
+        db,
+        acc,
+        tx_type="REALISED_PROFIT" if net_pnl >= 0 else "REALISED_LOSS",
+        amount=cash_credit,
+        prev_balance=prev,
+        new_balance=acc.available_balance,
+        ref_symbol=pos.symbol,
+        ref_id=f"TRD-{trade.id}",
+        description=(
+            f"{reason} {pos.side} {close_qty} {pos.symbol} @ ₹{exit_p:.2f} "
+            f"(Entry ₹{pos.avg_entry_price:.2f}, Gross ₹{gross_pnl:+.2f}, Charges ₹{total_leg_charges:.2f}, Net ₹{net_pnl:+.2f})."
+        ),
+    )
+    return trade, {
+        "exit_charges": exit_charges,
+        "entry_charges": alloc_entry_charges,
+        "total_charges": total_leg_charges,
+        "cash_credit": cash_credit,
+        "gross_pnl": gross_pnl,
+        "net_pnl": net_pnl,
+        "remaining_qty": 0 if is_full else pos.quantity,
+    }
+
+
+def _fetch_live_prices_safe(symbols: List[str]) -> Dict[str, float]:
+    clean = list({(s or "").strip().upper() for s in symbols if (s or "").strip()})
+    if not clean:
+        return {}
+    try:
+        from app.providers.price_chart_provider import get_batch_live_ticks
+
+        raw = get_batch_live_ticks(clean) or {}
+        out: Dict[str, float] = {}
+        for k, v in raw.items():
+            if isinstance(v, dict):
+                p = v.get("price") or v.get("ltp") or v.get("last_price")
+                if p is not None:
+                    try:
+                        pf = float(p)
+                        if pf > 0:
+                            out[k.strip().upper()] = round(pf, 2)
+                    except (TypeError, ValueError):
+                        pass
+        return out
+    except Exception:
+        return {}
 
 
 class UpdateSettingsPayload(BaseModel):
@@ -270,13 +421,13 @@ def get_account_dashboard(account_id: int, user: User = Depends(get_current_user
         .limit(100)
         .all()
     )
-    trades = (
+    all_trades = (
         db.query(VirtualTrade)
         .filter(VirtualTrade.account_id == acc.id)
         .order_by(VirtualTrade.exit_at.desc())
-        .limit(200)
         .all()
     )
+    trades = all_trades[:200]
     ledger = (
         db.query(VirtualAccountLedger)
         .filter(VirtualAccountLedger.account_id == acc.id)
@@ -284,11 +435,30 @@ def get_account_dashboard(account_id: int, user: User = Depends(get_current_user
         .limit(200)
         .all()
     )
-    return {
-        "virtual_notice": "Virtual Practice Account — No real money, deposits, withdrawals, or broker orders.",
-        "account": _serialize_account(acc),
-        "performance": _compute_performance(trades),
-        "positions": [
+
+    live_prices = _fetch_live_prices_safe([p.symbol for p in open_positions])
+    today_ist = datetime.now(IST).date()
+
+    serialized_positions: List[Dict[str, Any]] = []
+    overall_unrealized = 0.0
+    today_unrealized = 0.0
+    has_live_prices = False
+    for p in open_positions:
+        sym_key = p.symbol.strip().upper()
+        live_p = live_prices.get(sym_key)
+        price_live = live_p is not None and live_p > 0
+        if price_live:
+            has_live_prices = True
+        cur_price = round(live_p, 2) if price_live else round(p.avg_entry_price, 2)
+        cur_value = round(cur_price * p.quantity, 2)
+        if p.side == "LONG":
+            unr = round((cur_price - p.avg_entry_price) * p.quantity, 2)
+        else:
+            unr = round((p.avg_entry_price - cur_price) * p.quantity, 2)
+        overall_unrealized += unr
+        if _to_ist_date(p.opened_at) == today_ist:
+            today_unrealized += unr
+        serialized_positions.append(
             {
                 "id": p.id,
                 "symbol": p.symbol,
@@ -297,14 +467,88 @@ def get_account_dashboard(account_id: int, user: User = Depends(get_current_user
                 "quantity": p.quantity,
                 "avg_entry_price": round(p.avg_entry_price, 2),
                 "invested_capital": round(p.invested_capital, 2),
+                "current_price": cur_price,
+                "current_value": cur_value,
+                "unrealized_pnl": unr,
+                "price_live": price_live,
+                "entry_charges": round(p.charges, 2),
                 "stop_loss": p.stop_loss,
                 "target": p.target,
                 "status": p.status,
                 "is_replay": p.is_replay,
                 "opened_at": p.opened_at.isoformat() if p.opened_at else None,
             }
-            for p in open_positions
-        ],
+        )
+
+    # Compute exact P&L across ALL completed trades (never affected by deposits/withdrawals)
+    overall_realized = round(sum(float(t.net_pnl or 0.0) for t in all_trades), 2)
+    today_realized = round(
+        sum(float(t.net_pnl or 0.0) for t in all_trades if _to_ist_date(t.exit_at) == today_ist),
+        2,
+    )
+    overall_unrealized = round(overall_unrealized, 2)
+    today_unrealized = round(today_unrealized, 2)
+    today_pnl = round(today_realized + today_unrealized, 2)
+    overall_pnl = round(overall_realized + overall_unrealized, 2)
+
+    # Keep used_capital strictly synced with actual OPEN positions
+    actual_used = round(sum(float(p.invested_capital or 0.0) for p in open_positions), 2)
+    if abs(acc.used_capital - actual_used) > 0.01:
+        acc.used_capital = actual_used
+        db.commit()
+
+    def _serialize_trade(t: VirtualTrade) -> Dict[str, Any]:
+        is_long = t.side == "LONG"
+        buy_p = round(t.entry_price if is_long else t.exit_price, 2)
+        sell_p = round(t.exit_price if is_long else t.entry_price, 2)
+        buy_v = round(buy_p * t.quantity, 2)
+        sell_v = round(sell_p * t.quantity, 2)
+        if t.net_pnl > 0:
+            status_label = "Completed — Profit"
+        elif t.net_pnl < 0:
+            status_label = "Completed — Loss"
+        else:
+            status_label = "Completed — Break-even"
+        return {
+            "id": t.id,
+            "symbol": t.symbol,
+            "exchange": t.exchange,
+            "side": t.side,
+            "quantity": t.quantity,
+            "entry_price": round(t.entry_price, 2),
+            "exit_price": round(t.exit_price, 2),
+            "buy_price": buy_p,
+            "sell_price": sell_p,
+            "buy_value": buy_v,
+            "sell_value": sell_v,
+            "stop_loss": t.stop_loss,
+            "target": t.target,
+            "gross_pnl": round(t.gross_pnl, 2),
+            "charges": round(t.charges, 2),
+            "net_pnl": round(t.net_pnl, 2),
+            "status_label": status_label,
+            "is_replay": t.is_replay,
+            "entry_at": t.entry_at.isoformat() if t.entry_at else None,
+            "exit_at": t.exit_at.isoformat() if t.exit_at else None,
+        }
+
+    return {
+        "virtual_notice": "Virtual Practice Account — No real money, deposits, withdrawals, or broker orders.",
+        "account": _serialize_account(acc),
+        "summary": {
+            "available_money": round(acc.available_balance, 2),
+            "today_realized_pnl": today_realized,
+            "today_unrealized_pnl": today_unrealized,
+            "today_pnl": today_pnl,
+            "overall_realized_pnl": overall_realized,
+            "overall_unrealized_pnl": overall_unrealized,
+            "overall_pnl": overall_pnl,
+            "open_positions_count": len(serialized_positions),
+            "has_live_prices": has_live_prices,
+            "timezone": "Asia/Kolkata",
+        },
+        "performance": _compute_performance(all_trades),
+        "positions": serialized_positions,
         "orders": [
             {
                 "id": o.id,
@@ -325,26 +569,7 @@ def get_account_dashboard(account_id: int, user: User = Depends(get_current_user
             }
             for o in orders
         ],
-        "trades": [
-            {
-                "id": t.id,
-                "symbol": t.symbol,
-                "exchange": t.exchange,
-                "side": t.side,
-                "quantity": t.quantity,
-                "entry_price": round(t.entry_price, 2),
-                "exit_price": round(t.exit_price, 2),
-                "stop_loss": t.stop_loss,
-                "target": t.target,
-                "gross_pnl": round(t.gross_pnl, 2),
-                "charges": round(t.charges, 2),
-                "net_pnl": round(t.net_pnl, 2),
-                "is_replay": t.is_replay,
-                "entry_at": t.entry_at.isoformat() if t.entry_at else None,
-                "exit_at": t.exit_at.isoformat() if t.exit_at else None,
-            }
-            for t in trades
-        ],
+        "trades": [_serialize_trade(t) for t in trades],
         "ledger": [
             {
                 "id": l.id,
@@ -414,15 +639,59 @@ def withdraw_virtual_money(account_id: int, payload: FundPayload, user: User = D
 def place_virtual_order(account_id: int, payload: PlaceOrderPayload, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     acc = _get_owned_account(db, account_id, user)
     sym = payload.symbol.strip().upper()
-    order_val = round(payload.price * payload.quantity, 2)
-    charges = _calc_charges(order_val, payload.side, acc.brokerage_pct, acc.max_brokerage_rs)
-    total_req = round(order_val + charges["total"], 2)
+    exec_price = round(float(payload.price), 2)
+    req_qty = int(payload.quantity)
 
-    if total_req > acc.available_balance + 1e-6:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Insufficient virtual balance. Required ₹{total_req:,.2f} (incl. ₹{charges['total']:.2f} est. charges), available ₹{acc.available_balance:,.2f}.",
+    # For MARKET orders, check if there is an existing opposite OPEN position to close/reduce first
+    # so SELL closes LONG (and BUY closes SHORT) instead of creating duplicate opposing positions.
+    opposite_side = "SHORT" if payload.side == "BUY" else "LONG"
+    opposite_pos = None
+    if payload.order_type == "MARKET":
+        opposite_pos = (
+            db.query(VirtualPosition)
+            .filter(
+                VirtualPosition.account_id == acc.id,
+                VirtualPosition.symbol == sym,
+                VirtualPosition.side == opposite_side,
+                VirtualPosition.status == "OPEN",
+            )
+            .order_by(VirtualPosition.opened_at.asc())
+            .first()
         )
+
+    close_qty = min(req_qty, opposite_pos.quantity) if opposite_pos else 0
+    open_qty = req_qty - close_qty
+
+    order_val_full = round(exec_price * req_qty, 2)
+    charges_full = _calc_charges(order_val_full, payload.side, acc.brokerage_pct, acc.max_brokerage_rs)
+
+    # Only require upfront available balance for any NEW position quantity being opened
+    if payload.order_type != "MARKET":
+        total_req = round(order_val_full + charges_full["total"], 2)
+        if total_req > acc.available_balance + 1e-6:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient virtual balance. Required ₹{total_req:,.2f} (incl. ₹{charges_full['total']:.2f} est. charges), available ₹{acc.available_balance:,.2f}.",
+            )
+    elif open_qty > 0:
+        open_val_check = round(exec_price * open_qty, 2)
+        open_charges_check = _calc_charges(open_val_check, payload.side, acc.brokerage_pct, acc.max_brokerage_rs)
+        est_credit_from_close = 0.0
+        if opposite_pos and close_qty > 0:
+            close_val_est = round(exec_price * close_qty, 2)
+            close_charges_est = _calc_charges(close_val_est, payload.side, acc.brokerage_pct, acc.max_brokerage_rs)["total"]
+            if opposite_pos.side == "LONG":
+                est_credit_from_close = max(0.0, close_val_est - close_charges_est)
+            else:
+                alloc_inv_est = round(opposite_pos.avg_entry_price * close_qty, 2)
+                gross_est = alloc_inv_est - close_val_est
+                est_credit_from_close = max(0.0, alloc_inv_est + gross_est - close_charges_est)
+        total_req_open = round(open_val_check + open_charges_check["total"], 2)
+        if total_req_open > acc.available_balance + est_credit_from_close + 1e-6:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Insufficient virtual balance. Required ₹{total_req_open:,.2f} (incl. ₹{open_charges_check['total']:.2f} est. charges), available ₹{acc.available_balance + est_credit_from_close:,.2f}.",
+            )
 
     order = VirtualOrder(
         account_id=acc.id,
@@ -430,16 +699,17 @@ def place_virtual_order(account_id: int, payload: PlaceOrderPayload, user: User 
         exchange=payload.exchange.strip().upper(),
         side=payload.side,
         order_type=payload.order_type,
-        quantity=payload.quantity,
-        order_price=round(payload.price, 2),
+        quantity=req_qty,
+        order_price=exec_price,
         stop_loss=payload.stop_loss,
         target=payload.target,
-        charges=charges["total"],
+        charges=charges_full["total"],
         is_replay=payload.is_replay,
     )
 
     prev = acc.available_balance
     if payload.order_type != "MARKET":
+        total_req = round(order_val_full + charges_full["total"], 2)
         order.status = "PENDING"
         order.reserved_amount = total_req
         acc.available_balance = round(prev - total_req, 2)
@@ -455,86 +725,113 @@ def place_virtual_order(account_id: int, payload: PlaceOrderPayload, user: User 
             new_balance=acc.available_balance,
             ref_symbol=sym,
             ref_id=f"ORD-{order.id}",
-            description=f"Reserved funds for {payload.order_type} {payload.side} {payload.quantity} {sym} @ ₹{payload.price:.2f}.",
+            description=f"Reserved funds for {payload.order_type} {payload.side} {req_qty} {sym} @ ₹{exec_price:.2f}.",
         )
         db.commit()
-        return {"order_id": order.id, "status": order.status, "charges": charges, "account": _serialize_account(acc)}
+        return {"order_id": order.id, "status": order.status, "charges": charges_full, "account": _serialize_account(acc)}
 
     # MARKET order executes immediately at supplied price (simulated)
     order.status = "FILLED"
-    order.filled_quantity = payload.quantity
-    order.avg_exec_price = round(payload.price, 2)
+    order.filled_quantity = req_qty
+    order.avg_exec_price = exec_price
     db.add(order)
     db.flush()
 
-    acc.available_balance = round(prev - total_req, 2)
-    acc.used_capital = round(acc.used_capital + order_val, 2)
-    acc.total_charges = round(acc.total_charges + charges["total"], 2)
-
-    pos_side = "LONG" if payload.side == "BUY" else "SHORT"
-    existing = (
-        db.query(VirtualPosition)
-        .filter(
-            VirtualPosition.account_id == acc.id,
-            VirtualPosition.symbol == sym,
-            VirtualPosition.side == pos_side,
-            VirtualPosition.status == "OPEN",
+    closed_trade_info = None
+    if opposite_pos and close_qty > 0:
+        trade_obj, closed_trade_info = _close_position_qty(
+            db,
+            acc,
+            opposite_pos,
+            close_qty,
+            exec_price,
+            reason=f"Sold (via {payload.side})" if opposite_pos.side == "LONG" else f"Covered (via {payload.side})",
         )
-        .first()
-    )
-    if existing:
-        new_qty = existing.quantity + payload.quantity
-        new_inv = round(existing.invested_capital + order_val, 2)
-        existing.quantity = new_qty
-        existing.invested_capital = new_inv
-        existing.avg_entry_price = round(new_inv / new_qty, 2)
-        existing.charges = round(existing.charges + charges["total"], 2)
-        if payload.stop_loss is not None:
-            existing.stop_loss = payload.stop_loss
-        if payload.target is not None:
-            existing.target = payload.target
-    else:
-        db.add(
-            VirtualPosition(
-                account_id=acc.id,
-                symbol=sym,
-                exchange=order.exchange,
-                side=pos_side,
-                quantity=payload.quantity,
-                avg_entry_price=round(payload.price, 2),
-                invested_capital=order_val,
-                stop_loss=payload.stop_loss,
-                target=payload.target,
-                is_replay=payload.is_replay,
-                charges=charges["total"],
+        closed_trade_info["trade_id"] = trade_obj.id
+
+    if open_qty > 0:
+        open_val = round(exec_price * open_qty, 2)
+        open_charges = _calc_charges(open_val, payload.side, acc.brokerage_pct, acc.max_brokerage_rs)
+        open_total_req = round(open_val + open_charges["total"], 2)
+        prev_open = acc.available_balance
+        acc.available_balance = round(prev_open - open_total_req, 2)
+        acc.used_capital = round(acc.used_capital + open_val, 2)
+        acc.total_charges = round(acc.total_charges + open_charges["total"], 2)
+
+        pos_side = "LONG" if payload.side == "BUY" else "SHORT"
+        existing = (
+            db.query(VirtualPosition)
+            .filter(
+                VirtualPosition.account_id == acc.id,
+                VirtualPosition.symbol == sym,
+                VirtualPosition.side == pos_side,
+                VirtualPosition.status == "OPEN",
             )
+            .first()
+        )
+        if existing:
+            new_qty = existing.quantity + open_qty
+            new_inv = round(existing.invested_capital + open_val, 2)
+            existing.quantity = new_qty
+            existing.invested_capital = new_inv
+            existing.avg_entry_price = round(new_inv / new_qty, 2)
+            existing.charges = round(existing.charges + open_charges["total"], 2)
+            if payload.stop_loss is not None:
+                existing.stop_loss = payload.stop_loss
+            if payload.target is not None:
+                existing.target = payload.target
+        else:
+            db.add(
+                VirtualPosition(
+                    account_id=acc.id,
+                    symbol=sym,
+                    exchange=order.exchange,
+                    side=pos_side,
+                    quantity=open_qty,
+                    avg_entry_price=exec_price,
+                    invested_capital=open_val,
+                    stop_loss=payload.stop_loss,
+                    target=payload.target,
+                    is_replay=payload.is_replay,
+                    charges=open_charges["total"],
+                )
+            )
+
+        _add_ledger(
+            db,
+            acc,
+            tx_type="BUY_EXECUTION" if payload.side == "BUY" else "SHORT_OPEN",
+            amount=-open_val,
+            prev_balance=prev_open,
+            new_balance=round(prev_open - open_val, 2),
+            ref_symbol=sym,
+            ref_id=f"ORD-{order.id}",
+            description=f"Simulated {payload.side} {open_qty} {sym} @ ₹{exec_price:.2f}.",
+        )
+        _add_ledger(
+            db,
+            acc,
+            tx_type="CHARGES",
+            amount=-open_charges["total"],
+            prev_balance=round(prev_open - open_val, 2),
+            new_balance=acc.available_balance,
+            ref_symbol=sym,
+            ref_id=f"ORD-{order.id}",
+            description=f"Simulated charges (Brokerage ₹{open_charges['brokerage']}, STT ₹{open_charges['stt']}, GST ₹{open_charges['gst']}).",
         )
 
-    _add_ledger(
-        db,
-        acc,
-        tx_type="BUY_EXECUTION" if payload.side == "BUY" else "SHORT_OPEN",
-        amount=-order_val,
-        prev_balance=prev,
-        new_balance=round(prev - order_val, 2),
-        ref_symbol=sym,
-        ref_id=f"ORD-{order.id}",
-        description=f"Simulated {payload.side} {payload.quantity} {sym} @ ₹{payload.price:.2f}.",
-    )
-    _add_ledger(
-        db,
-        acc,
-        tx_type="CHARGES",
-        amount=-charges["total"],
-        prev_balance=round(prev - order_val, 2),
-        new_balance=acc.available_balance,
-        ref_symbol=sym,
-        ref_id=f"ORD-{order.id}",
-        description=f"Simulated charges (Brokerage ₹{charges['brokerage']}, STT ₹{charges['stt']}, GST ₹{charges['gst']}).",
-    )
+    _sync_used_capital(db, acc)
     db.commit()
     db.refresh(acc)
-    return {"order_id": order.id, "status": order.status, "charges": charges, "account": _serialize_account(acc)}
+    return {
+        "order_id": order.id,
+        "status": order.status,
+        "closed_qty": close_qty,
+        "opened_qty": open_qty,
+        "closed_trade": closed_trade_info,
+        "charges": charges_full,
+        "account": _serialize_account(acc),
+    }
 
 
 @router.patch("/{account_id}/positions/{pos_id}")
@@ -568,64 +865,26 @@ def close_position(
     if not pos or pos.status != "OPEN":
         raise HTTPException(status_code=404, detail="Open position not found.")
 
-    exit_p = round(float(payload.exit_price), 2)
-    exit_val = round(exit_p * pos.quantity, 2)
-    close_side = "SELL" if pos.side == "LONG" else "BUY"
-    exit_charges = _calc_charges(exit_val, close_side, acc.brokerage_pct, acc.max_brokerage_rs)
+    close_qty = payload.quantity if payload.quantity is not None else pos.quantity
+    if close_qty < 1 or close_qty > pos.quantity:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Close quantity must be between 1 and {pos.quantity}.",
+        )
 
-    gross_pnl = (
-        round((exit_p - pos.avg_entry_price) * pos.quantity, 2)
-        if pos.side == "LONG"
-        else round((pos.avg_entry_price - exit_p) * pos.quantity, 2)
-    )
-    total_trade_charges = round(pos.charges + exit_charges["total"], 2)
-    net_pnl = round(gross_pnl - exit_charges["total"], 2)
-
-    prev = acc.available_balance
-    acc.available_balance = round(prev + pos.invested_capital + net_pnl, 2)
-    acc.used_capital = round(max(0.0, acc.used_capital - pos.invested_capital), 2)
-    acc.realized_pnl = round(acc.realized_pnl + net_pnl, 2)
-    acc.total_charges = round(acc.total_charges + exit_charges["total"], 2)
-
-    pos.status = "CLOSED"
-    pos.exit_price = exit_p
-    pos.realized_pnl = net_pnl
-    pos.charges = total_trade_charges
-    pos.closed_at = datetime.now(timezone.utc)
-
-    trade = VirtualTrade(
-        account_id=acc.id,
-        symbol=pos.symbol,
-        exchange=pos.exchange,
-        side=pos.side,
-        quantity=pos.quantity,
-        entry_price=pos.avg_entry_price,
-        exit_price=exit_p,
-        stop_loss=pos.stop_loss,
-        target=pos.target,
-        gross_pnl=gross_pnl,
-        charges=total_trade_charges,
-        net_pnl=net_pnl,
-        is_replay=pos.is_replay,
-        entry_at=pos.opened_at,
-    )
-    db.add(trade)
-    db.flush()
-
-    _add_ledger(
-        db,
-        acc,
-        tx_type="REALISED_PROFIT" if net_pnl >= 0 else "REALISED_LOSS",
-        amount=round(pos.invested_capital + net_pnl, 2),
-        prev_balance=prev,
-        new_balance=acc.available_balance,
-        ref_symbol=pos.symbol,
-        ref_id=f"TRD-{trade.id}",
-        description=f"Closed {pos.side} {pos.quantity} {pos.symbol} @ ₹{exit_p:.2f} (Gross ₹{gross_pnl:+.2f}, Exit charges ₹{exit_charges['total']:.2f}).",
-    )
+    trade, info = _close_position_qty(db, acc, pos, close_qty, payload.exit_price, reason="Closed")
+    _sync_used_capital(db, acc)
     db.commit()
     db.refresh(acc)
-    return {"trade_id": trade.id, "net_pnl": net_pnl, "gross_pnl": gross_pnl, "account": _serialize_account(acc)}
+    return {
+        "trade_id": trade.id,
+        "closed_qty": close_qty,
+        "remaining_qty": info["remaining_qty"],
+        "net_pnl": info["net_pnl"],
+        "gross_pnl": info["gross_pnl"],
+        "charges": info["total_charges"],
+        "account": _serialize_account(acc),
+    }
 
 
 @router.delete("/{account_id}/orders/{order_id}")
