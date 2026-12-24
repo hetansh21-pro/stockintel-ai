@@ -120,6 +120,8 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
 
   const activeDragRef = useRef<ActiveDrag | null>(null);
   activeDragRef.current = activeDrag;
+  // Tracks where a touch-and-drag 2-point drawing began so releasing places p2 automatically
+  const dragDrawStartPxRef = useRef<{ x: number; y: number } | null>(null);
 
   const primitiveRef = useRef<ChartDrawingPrimitive | null>(null);
   const latestPrimitiveStateRef = useRef({
@@ -544,11 +546,13 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
       return;
     }
 
-    // Standard 2-click tools
+    // Standard 2-point tools (supports BOTH press-drag-release AND click-1 → click-2!)
     if (stepPoints.length === 0) {
+      dragDrawStartPxRef.current = { x: e.clientX, y: e.clientY };
       setStepPoints([pt]);
       setHoverPoint(pt);
     } else {
+      dragDrawStartPxRef.current = null;
       finishCreatedDrawing({
         id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         tool,
@@ -585,7 +589,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     }
   };
 
-  const handleSvgPointerUp = () => {
+  const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     if (FREEHAND_TOOLS.has(drawTool) && freehandPts) {
       if (freehandPts.length >= 2) {
         const tool = drawTool as Exclude<DrawTool, "cursor">;
@@ -602,6 +606,41 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         });
       }
       setFreehandPts(null);
+      return;
+    }
+
+    // Press → Drag → Release places p2 automatically where the finger/mouse stops
+    const startPx = dragDrawStartPxRef.current;
+    if (
+      startPx &&
+      drawTool !== "cursor" &&
+      !THREE_CLICK_TOOLS.has(drawTool) &&
+      !MULTI_POINT_TOOLS.has(drawTool) &&
+      stepPoints.length === 1
+    ) {
+      const dist = Math.hypot(e.clientX - startPx.x, e.clientY - startPx.y);
+      dragDrawStartPxRef.current = null;
+      if (dist >= 12) {
+        const pt = coordFromPointer(e.clientX, e.clientY, true) || hoverPoint;
+        if (pt) {
+          const tool = drawTool as Exclude<DrawTool, "cursor">;
+          finishCreatedDrawing({
+            id: `d-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            tool,
+            p1: stepPoints[0],
+            p2: pt,
+            color: getDefaultToolColor(tool),
+            lineWidth: tool === "fib" || tool === "fib_fan" || tool === "fib_time" || tool === "gann_box" ? 1.2 : 2,
+            lineStyle: "solid",
+            opacity: 1,
+            visible: true,
+            fibLevels: tool === "fib" ? [...DEFAULT_FIB_LEVELS] : undefined,
+            text: tool === "callout" ? "Callout" : tool === "price_note" ? `Note ₹${stepPoints[0].price.toFixed(1)}` : undefined,
+          });
+          setStepPoints([]);
+          setHoverPoint(null);
+        }
+      }
     }
   };
 
