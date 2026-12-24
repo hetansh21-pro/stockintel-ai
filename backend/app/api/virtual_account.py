@@ -364,6 +364,12 @@ class ResetAccountPayload(BaseModel):
     new_capital: Optional[float] = Field(default=None, ge=1000.0, le=MAX_TOP_UP_AMOUNT)
 
 
+class UpdatePendingOrderPayload(BaseModel):
+    order_price: float = Field(..., gt=0.0)
+    stop_loss: Optional[float] = Field(default=None, gt=0.0)
+    target: Optional[float] = Field(default=None, gt=0.0)
+
+
 @router.get("")
 def list_accounts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = (
@@ -883,6 +889,68 @@ def close_position(
         "net_pnl": info["net_pnl"],
         "gross_pnl": info["gross_pnl"],
         "charges": info["total_charges"],
+        "account": _serialize_account(acc),
+    }
+
+
+@router.patch("/{account_id}/orders/{order_id}")
+def update_pending_order(
+    account_id: int,
+    order_id: int,
+    payload: UpdatePendingOrderPayload,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Modify a PENDING order's price (e.g. from dragging an order line on the chart). Never executes the order."""
+    acc = _get_owned_account(db, account_id, user)
+    order = db.query(VirtualOrder).filter(VirtualOrder.id == order_id, VirtualOrder.account_id == acc.id).first()
+    if not order or order.status != "PENDING":
+        raise HTTPException(status_code=404, detail="Pending order not found.")
+
+    new_price = round(float(payload.order_price), 2)
+    new_val = round(new_price * order.quantity, 2)
+    new_charges = _calc_charges(new_val, order.side, acc.brokerage_pct, acc.max_brokerage_rs)["total"]
+    new_reserved = round(new_val + new_charges, 2)
+    delta = round(new_reserved - order.reserved_amount, 2)
+
+    if delta > acc.available_balance + 1e-6:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Insufficient virtual balance to raise order price. Additional ₹{delta:,.2f} required, ₹{acc.available_balance:,.2f} available.",
+        )
+
+    prev = acc.available_balance
+    acc.available_balance = round(max(0.0, prev - delta), 2)
+    acc.reserved_funds = round(max(0.0, acc.reserved_funds + delta), 2)
+    old_price = order.order_price
+    order.order_price = new_price
+    order.charges = new_charges
+    order.reserved_amount = new_reserved
+    if payload.stop_loss is not None:
+        order.stop_loss = round(float(payload.stop_loss), 2)
+    if payload.target is not None:
+        order.target = round(float(payload.target), 2)
+
+    if abs(delta) >= 0.01:
+        _add_ledger(
+            db,
+            acc,
+            tx_type="ORDER_MODIFY",
+            amount=-delta,
+            prev_balance=prev,
+            new_balance=acc.available_balance,
+            ref_symbol=order.symbol,
+            ref_id=f"ORD-{order.id}",
+            description=f"Modified pending {order.order_type} {order.side} {order.quantity} {order.symbol} from ₹{old_price:.2f} to ₹{new_price:.2f}.",
+        )
+    db.commit()
+    db.refresh(acc)
+    return {
+        "ok": True,
+        "order_id": order.id,
+        "order_price": order.order_price,
+        "reserved_amount": order.reserved_amount,
+        "charges": order.charges,
         "account": _serialize_account(acc),
     }
 

@@ -102,6 +102,7 @@ import {
   getToolLabel,
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
+import { DirectChartTradingOverlay, ChartPendingOrder } from "@/components/charts/DirectChartTradingOverlay";
 import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
@@ -347,6 +348,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const { theme, setTheme, token } = useApp();
   const [virtualAccounts, setVirtualAccounts] = useState<any[]>([]);
   const [activeVirtualAccId, setActiveVirtualAccId] = useState<number | null>(null);
+  const [virtualPendingOrders, setVirtualPendingOrders] = useState<ChartPendingOrder[]>([]);
+  const [virtualOpenPositions, setVirtualOpenPositions] = useState<any[]>([]);
+  const [showTradeOverlays, setShowTradeOverlays] = useState<boolean>(true);
   const activeVirtualAcc = useMemo(
     () => virtualAccounts.find((a) => a.id === activeVirtualAccId) || null,
     [virtualAccounts, activeVirtualAccId]
@@ -2375,7 +2379,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     const symTrades = trades.filter((t) => t.symbol === symbol);
     const openTrade = symTrades.find((t) => t.status === "OPEN");
-    if (openTrade) {
+    if (openTrade && !showTradeOverlays) {
       priceLinesRef.current.push(
         mainS.createPriceLine({
           price: openTrade.entryPrice,
@@ -3144,6 +3148,295 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     setPaperCash(100000);
     setTrades([]);
     setPracticeMsg("Virtual balance reset to ₹1,00,000.");
+  };
+
+  // Load pending orders & open positions for the active virtual account so chart overlays stay synced
+  const refreshVirtualAccountState = useCallback(
+    (accId?: number | null) => {
+      const targetId = accId ?? activeVirtualAccId;
+      if (!token || !targetId) {
+        setVirtualPendingOrders([]);
+        setVirtualOpenPositions([]);
+        return;
+      }
+      apiFetch<{ account?: any; orders?: any[]; positions?: any[] }>(
+        `/api/virtual-accounts/${targetId}`,
+        {},
+        token
+      )
+        .then((res) => {
+          if (res?.account) {
+            setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+            setPaperCash(Number(res.account.available_balance));
+          }
+          setVirtualPendingOrders(
+            Array.isArray(res?.orders)
+              ? res.orders.filter((o: any) => o.status === "PENDING")
+              : []
+          );
+          setVirtualOpenPositions(Array.isArray(res?.positions) ? res.positions : []);
+        })
+        .catch(() => {});
+    },
+    [token, activeVirtualAccId]
+  );
+
+  useEffect(() => {
+    refreshVirtualAccountState(activeVirtualAccId);
+  }, [activeVirtualAccId, token, refreshVirtualAccountState]);
+
+  const handleDirectChartOrder = (payload: {
+    side: "BUY" | "SELL";
+    orderType: "MARKET" | "LIMIT" | "SL";
+    qty: number;
+    price: number;
+    sl?: number;
+    tp?: number;
+  }) => {
+    const qty = Math.max(1, Math.floor(payload.qty));
+    const price = +payload.price.toFixed(2);
+    const cost = +(qty * price).toFixed(2);
+    const availableToCheck = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
+
+    if (payload.orderType === "MARKET") {
+      if (cost > availableToCheck) {
+        setPracticeMsg(
+          `Insufficient balance (${formatINR(availableToCheck)}) for ${qty} ${symbol} (${formatINR(cost)}).`
+        );
+        return;
+      }
+      const existingOpen = trades.find((t) => t.symbol === symbol && t.status === "OPEN");
+      if (existingOpen && existingOpen.side === (payload.side === "BUY" ? "LONG" : "SHORT")) {
+        setPracticeMsg(`You already have an open ${existingOpen.side} trade on ${symbol}.`);
+        return;
+      }
+      if (token && activeVirtualAcc) {
+        apiFetch<{ account?: any }>(
+          `/api/virtual-accounts/${activeVirtualAcc.id}/orders`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              symbol,
+              exchange: "NSE",
+              side: payload.side,
+              order_type: "MARKET",
+              quantity: qty,
+              price,
+              stop_loss: payload.sl,
+              target: payload.tp,
+              is_replay: replayActive,
+            }),
+          },
+          token
+        )
+          .then((res) => {
+            if (res?.account) {
+              setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+              setPaperCash(Number(res.account.available_balance));
+            }
+            refreshVirtualAccountState(activeVirtualAcc.id);
+          })
+          .catch((e: any) => setPracticeMsg(e?.message || "Order failed."));
+      }
+      const side: "LONG" | "SHORT" = payload.side === "BUY" ? "LONG" : "SHORT";
+      const newTrade: PaperTrade = {
+        id: `${Date.now()}`,
+        symbol,
+        interval,
+        side,
+        qty,
+        entryPrice: price,
+        entryDate: currentCandle?.date || new Date().toISOString().slice(0, 10),
+        entryTime: currentCandle?.time || (Math.floor(Date.now() / 1000) as Time),
+        sl: payload.sl,
+        tp: payload.tp,
+        status: "OPEN",
+      };
+      setPaperCash((c) => +(c - cost).toFixed(2));
+      setTrades((prev) => [newTrade, ...prev]);
+      setPracticeMsg(`${payload.side} ${qty} ${symbol} @ ${formatINR(price)}`);
+      return;
+    }
+
+    // Pending LIMIT / SL order (saved in Virtual Trading Account)
+    if (!token || !activeVirtualAcc) {
+      setPracticeMsg("Sign in and select a Virtual Trading Account to place pending Limit/Stop orders.");
+      return;
+    }
+    apiFetch<{ account?: any; order_id?: number }>(
+      `/api/virtual-accounts/${activeVirtualAcc.id}/orders`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          symbol,
+          exchange: "NSE",
+          side: payload.side,
+          order_type: payload.orderType,
+          quantity: qty,
+          price,
+          stop_loss: payload.sl,
+          target: payload.tp,
+          is_replay: replayActive,
+        }),
+      },
+      token
+    )
+      .then((res) => {
+        setPracticeMsg(
+          `Pending ${payload.side} ${payload.orderType} placed: ${qty} ${symbol} @ ${formatINR(price)}`
+        );
+        if (res?.account) {
+          setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+          setPaperCash(Number(res.account.available_balance));
+        }
+        refreshVirtualAccountState(activeVirtualAcc.id);
+      })
+      .catch((e: any) => setPracticeMsg(e?.message || "Failed to place pending order."));
+  };
+
+  const handlePartialCloseTrade = (tradeId: string, closeQty: number, exitPrice: number) => {
+    const tr = trades.find((t) => t.id === tradeId && t.status === "OPEN");
+    if (!tr) return;
+    const qty = Math.max(1, Math.min(tr.qty, Math.floor(closeQty)));
+    const isFull = qty >= tr.qty;
+    const rawPnl = tr.side === "LONG" ? (exitPrice - tr.entryPrice) * qty : (tr.entryPrice - exitPrice) * qty;
+    const pnl = +rawPnl.toFixed(2);
+    const margin = tr.entryPrice * qty;
+
+    setPaperCash((c) => +(c + margin + pnl).toFixed(2));
+    if (isFull) {
+      setTrades((prev) =>
+        prev.map((x) =>
+          x.id === tradeId
+            ? {
+                ...x,
+                status: "CLOSED" as const,
+                exitPrice,
+                exitDate: currentCandle?.date,
+                exitTime: currentCandle?.time,
+                exitReason: "Manual Exit",
+                pnl,
+                returnPct: margin > 0 ? +((pnl / margin) * 100).toFixed(2) : 0,
+              }
+            : x
+        )
+      );
+    } else {
+      const closedPart: PaperTrade = {
+        ...tr,
+        id: `${Date.now()}-part`,
+        qty,
+        status: "CLOSED",
+        exitPrice,
+        exitDate: currentCandle?.date,
+        exitTime: currentCandle?.time,
+        exitReason: `Partial (${qty} sh)`,
+        pnl,
+        returnPct: margin > 0 ? +((pnl / margin) * 100).toFixed(2) : 0,
+      };
+      setTrades((prev) => [
+        closedPart,
+        ...prev.map((x) => (x.id === tradeId ? { ...x, qty: x.qty - qty } : x)),
+      ]);
+    }
+    setPracticeMsg(`Closed ${qty} ${tr.symbol} @ ${formatINR(exitPrice)} (${pnl >= 0 ? "+" : ""}${formatINR(pnl)})`);
+
+    if (token && activeVirtualAcc) {
+      apiFetch<{ account?: any; closed_trade?: any }>(
+        `/api/virtual-accounts/${activeVirtualAcc.id}/orders`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            symbol: tr.symbol,
+            exchange: "NSE",
+            side: tr.side === "LONG" ? "SELL" : "BUY",
+            order_type: "MARKET",
+            quantity: qty,
+            price: exitPrice,
+            is_replay: replayActive,
+          }),
+        },
+        token
+      )
+        .then((res) => {
+          if (res?.account) {
+            setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+            setPaperCash(Number(res.account.available_balance));
+          }
+          if (res?.closed_trade && typeof res.closed_trade.net_pnl === "number") {
+            const net = +res.closed_trade.net_pnl.toFixed(2);
+            setPracticeMsg(
+              `Closed ${qty} ${tr.symbol} in "${res?.account?.name || activeVirtualAcc.name}" @ ${formatINR(exitPrice)} (Net ${net >= 0 ? "+" : ""}${formatINR(net)})`
+            );
+          }
+          refreshVirtualAccountState(activeVirtualAcc.id);
+        })
+        .catch((e: any) => setPracticeMsg(e?.message || "Failed to sync close."));
+    }
+  };
+
+  const handleUpdateTradeSlTp = (tradeId: string, sl?: number, tp?: number) => {
+    setTrades((prev) => prev.map((t) => (t.id === tradeId ? { ...t, sl, tp } : t)));
+    const tr = trades.find((t) => t.id === tradeId);
+    if (tr && token && activeVirtualAcc) {
+      const matchPos = virtualOpenPositions.find(
+        (p) => p.symbol === tr.symbol && p.side === tr.side && p.status === "OPEN"
+      );
+      if (matchPos) {
+        apiFetch(
+          `/api/virtual-accounts/${activeVirtualAcc.id}/positions/${matchPos.id}`,
+          { method: "PATCH", body: JSON.stringify({ stop_loss: sl ?? null, target: tp ?? null }) },
+          token
+        ).catch(() => {});
+      }
+    }
+    setPracticeMsg(`Updated SL/Target on ${tr?.symbol || symbol}`);
+  };
+
+  const handleModifyPendingOrder = (orderId: number, newPrice: number) => {
+    if (!token || !activeVirtualAcc) return;
+    apiFetch<{ account?: any }>(
+      `/api/virtual-accounts/${activeVirtualAcc.id}/orders/${orderId}`,
+      { method: "PATCH", body: JSON.stringify({ order_price: newPrice }) },
+      token
+    )
+      .then((res) => {
+        setPracticeMsg(`Pending order #${orderId} moved to ${formatINR(newPrice)}`);
+        if (res?.account) {
+          setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+          setPaperCash(Number(res.account.available_balance));
+        }
+        refreshVirtualAccountState(activeVirtualAcc.id);
+      })
+      .catch((e: any) => setPracticeMsg(e?.message || "Could not modify order price."));
+  };
+
+  const handleCancelPendingOrder = (orderId: number) => {
+    if (!token || !activeVirtualAcc) return;
+    apiFetch<{ account?: any }>(
+      `/api/virtual-accounts/${activeVirtualAcc.id}/orders/${orderId}`,
+      { method: "DELETE" },
+      token
+    )
+      .then((res) => {
+        setPracticeMsg(`Cancelled pending order #${orderId}.`);
+        if (res?.account) {
+          setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+          setPaperCash(Number(res.account.available_balance));
+        }
+        refreshVirtualAccountState(activeVirtualAcc.id);
+      })
+      .catch((e: any) => setPracticeMsg(e?.message || "Could not cancel order."));
+  };
+
+  const handleAddHorizontalLineAtPrice = (price: number) => {
+    handleAddDrawing({
+      id: `hl-${Date.now()}`,
+      type: "horizontal",
+      color: "#3b82f6",
+      width: 2,
+      p1: { time: currentCandle?.time || Math.floor(Date.now() / 1000), price },
+    } as any);
   };
 
   const activeOpenTrade = trades.find((t) => t.symbol === symbol && t.status === "OPEN") || null;
@@ -4475,6 +4768,30 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             onDuplicateDrawing={handleDuplicateDrawing}
             onFinishTool={() => setDrawTool("cursor")}
             subscribeSync={subscribeSync}
+          />
+
+          {/* Interactive Direct Chart Trading Overlay (Quick BUY/SELL, Draggable SL/TP/Orders, Context Menu, Partial Close) */}
+          <DirectChartTradingOverlay
+            chartRef={chartRef}
+            seriesRef={mainSeriesRef}
+            containerRef={chartContainerRef}
+            symbol={symbol}
+            currentPrice={currentCandle?.close ?? null}
+            availableBalance={activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash}
+            accountName={activeVirtualAcc?.name || null}
+            activeOpenTrade={activeOpenTrade}
+            pendingOrders={virtualPendingOrders.filter((o) => o.symbol === symbol)}
+            defaultQty={activeVirtualAcc?.default_qty ?? 10}
+            showOverlays={showTradeOverlays}
+            onToggleOverlays={() => setShowTradeOverlays((v) => !v)}
+            replayActive={replayActive}
+            isDark={isDark}
+            onPlaceOrder={handleDirectChartOrder}
+            onPartialClose={handlePartialCloseTrade}
+            onUpdateSlTp={handleUpdateTradeSlTp}
+            onModifyPendingOrder={handleModifyPendingOrder}
+            onCancelPendingOrder={handleCancelPendingOrder}
+            onAddHorizontalLine={handleAddHorizontalLineAtPrice}
           />
 
           {/* Draggable Floating Starred Favorites Drawing Dock (Drag anywhere on desktop & mobile!) */}
