@@ -747,23 +747,11 @@ export function IpoHub() {
         </div>
       </div>
 
-      {/* Modern Pill Section Tabs + Single-Click Back to Overview */}
+      {/* Modern Pill Section Tabs */}
       <div
         className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl border"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
       >
-        {tab !== "overview" && (
-          <button
-            type="button"
-            onClick={goBackTab}
-            className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer hover:border-blue-500/60 shrink-0 transition"
-            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--text-primary)" }}
-            title="Back to IPO Overview"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 text-blue-500" />
-            <span>Overview</span>
-          </button>
-        )}
         {HUB_TABS.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
