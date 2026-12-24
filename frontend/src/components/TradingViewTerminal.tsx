@@ -4634,14 +4634,24 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="rounded p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+              <div className="rounded-lg p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Virtual Capital</div>
                 <div className="font-bold mt-0.5 text-sm">{formatINR(paperCash, 0)}</div>
               </div>
-              <div className="rounded p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+              <div className="rounded-lg p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Realized ({winRate}% Win)</div>
                 <div className={`font-bold mt-0.5 text-sm ${totalRealizedPnl >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                   {totalRealizedPnl >= 0 ? "+" : ""}{formatINR(totalRealizedPnl, 0)}
+                </div>
+              </div>
+              <div className="rounded-lg p-2 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Account Equity</div>
+                <div className="font-bold font-mono-num text-xs mt-0.5">{formatINR(paperCash + openUnrealized, 0)}</div>
+              </div>
+              <div className="rounded-lg p-2 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Unrealised P&amp;L</div>
+                <div className={`font-bold font-mono-num text-xs mt-0.5 ${openUnrealized > 0 ? "text-emerald-500" : openUnrealized < 0 ? "text-rose-500" : ""}`}>
+                  {openUnrealized > 0 ? "+" : ""}{formatINR(openUnrealized, 0)}
                 </div>
               </div>
             </div>
@@ -4708,12 +4718,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                     <span style={{ color: "var(--text-muted)" }}>Quantity</span>
                     {currentCandle && currentCandle.close > 0 && (
                       <div className="flex gap-1">
-                        {[0.25, 0.5, 1].map((pct) => (
+                        {[0.25, 0.5, 0.75, 1].map((pct) => (
                           <button
                             key={pct}
                             type="button"
                             onClick={() => setQtyInput(String(Math.max(1, Math.floor((paperCash * pct) / currentCandle.close))))}
-                            className="px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer"
+                            className="px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer hover:opacity-85"
                             style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
                           >
                             {pct * 100}%
@@ -4775,6 +4785,24 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                     Auto 1:2 Short
                   </button>
                 </div>
+                {(() => {
+                  const qtyNum = Math.max(0, Number(qtyInput) || 0);
+                  const entryNum = currentCandle?.close || 0;
+                  const slNum = slInput ? Number(slInput) : 0;
+                  const tpNum = tpInput ? Number(tpInput) : 0;
+                  const orderVal = qtyNum * entryNum;
+                  const riskAmt = slNum > 0 && entryNum > 0 ? Math.abs(entryNum - slNum) * qtyNum : 0;
+                  const rewardAmt = tpNum > 0 && entryNum > 0 ? Math.abs(tpNum - entryNum) * qtyNum : 0;
+                  const rrRatio = riskAmt > 0 && rewardAmt > 0 ? (rewardAmt / riskAmt).toFixed(2) : null;
+                  return orderVal > 0 ? (
+                    <div className="rounded-lg border p-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] font-mono-num" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                      <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Order Val</span><span className="font-bold">{formatINR(orderVal, 0)}</span></div>
+                      <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>After</span><span className={paperCash - orderVal < 0 ? "text-rose-500 font-bold" : "font-semibold"}>{formatINR(paperCash - orderVal, 0)}</span></div>
+                      {riskAmt > 0 && <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Est. Risk</span><span className="text-rose-500 font-bold">-₹{riskAmt.toFixed(0)}</span></div>}
+                      {rewardAmt > 0 && <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Reward{rrRatio ? ` (1:${rrRatio})` : ""}</span><span className="text-emerald-500 font-bold">+₹{rewardAmt.toFixed(0)}</span></div>}
+                    </div>
+                  ) : null;
+                })()}
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
                   <button
                     type="button"
