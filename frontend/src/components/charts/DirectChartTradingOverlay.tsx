@@ -565,18 +565,23 @@ export function DirectChartTradingOverlay({
         )}
       </div>
 
-      {/* 2. Draggable Open Position Lines (Entry, Stop-Loss, Target) */}
+      {/* 2. Draggable Open Position Lines — Clean TradingView-style right-side cards */}
       {showOverlays && activeOpenTrade && (
         <>
-          {/* Entry Price Line (click to open Position Management / Partial Close panel) */}
+          {/* Entry Price Line (click right-side card to Manage / Partial Close) */}
           {coords.entryY !== null && coords.entryY >= 0 && (
             <div
-              className="pointer-events-auto absolute left-0 right-14 flex items-center"
-              style={{ top: coords.entryY - 12, height: 24 }}
+              className="pointer-events-auto absolute left-0 right-16 flex items-center"
+              style={{ top: coords.entryY - 16, height: 32 }}
             >
               <div
-                className="w-full h-[1.5px]"
-                style={{ background: activeOpenTrade.side === "LONG" ? "#2563eb" : "#f59e0b" }}
+                className="w-full h-[1px]"
+                style={{
+                  background:
+                    activeOpenTrade.side === "LONG"
+                      ? "rgba(59, 130, 246, 0.75)"
+                      : "rgba(245, 158, 11, 0.75)",
+                }}
               />
               <button
                 type="button"
@@ -584,33 +589,75 @@ export function DirectChartTradingOverlay({
                   setCloseQtyInput(String(activeOpenTrade.qty));
                   setPosMenuOpen((v) => !v);
                 }}
-                className="absolute left-3 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold text-white shadow-md cursor-pointer hover:brightness-110 transition whitespace-nowrap"
-                style={{ background: activeOpenTrade.side === "LONG" ? "#2563eb" : "#d97706" }}
+                className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-lg backdrop-blur-md cursor-pointer transition hover:brightness-110 whitespace-nowrap"
+                style={{
+                  background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
+                  borderColor:
+                    activeOpenTrade.side === "LONG"
+                      ? "rgba(59, 130, 246, 0.55)"
+                      : "rgba(245, 158, 11, 0.55)",
+                }}
               >
-                <span>
-                  {activeOpenTrade.side} · {activeOpenTrade.qty} @ ₹{activeOpenTrade.entryPrice.toFixed(2)}
+                <span
+                  className={`px-2 py-1.5 text-[11px] font-bold text-white ${
+                    activeOpenTrade.side === "LONG" ? "bg-blue-600" : "bg-amber-600"
+                  }`}
+                >
+                  {activeOpenTrade.side === "LONG" ? "BUY" : "SHORT"} {activeOpenTrade.qty}
                 </span>
-                <span className={`px-1 rounded font-mono-num ${activeUnrealized >= 0 ? "bg-emerald-500/90" : "bg-rose-500/90"}`}>
-                  {activeUnrealized >= 0 ? "+" : ""}₹{activeUnrealized.toFixed(0)}
+                <span
+                  className="px-2.5 py-1.5 text-[11px] font-mono-num font-semibold"
+                  style={{ color: isDark ? "#e5e7eb" : "#0f172a" }}
+                >
+                  ₹{activeOpenTrade.entryPrice.toFixed(2)}
                 </span>
-                <span className="opacity-80">Manage</span>
+                <span
+                  className={`px-2.5 py-1.5 text-[11px] font-mono-num font-bold border-l ${
+                    activeUnrealized >= 0
+                      ? "text-emerald-400 bg-emerald-500/15"
+                      : "text-rose-400 bg-rose-500/15"
+                  }`}
+                  style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)" }}
+                >
+                  {activeUnrealized >= 0 ? "+" : "-"}₹{Math.abs(activeUnrealized).toFixed(0)}
+                </span>
+                <span
+                  className="px-2 py-1.5 text-[10px] font-semibold border-l opacity-80"
+                  style={{
+                    color: isDark ? "#94a3b8" : "#475569",
+                    borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)",
+                  }}
+                >
+                  Manage
+                </span>
               </button>
             </div>
           )}
 
-          {/* Draggable Stop-Loss Line */}
+          {/* Draggable Stop-Loss Line — Clean right-side card */}
           {coords.slY !== null && coords.slY >= 0 && (
             <div
               onPointerDown={startDrag("SL", activeOpenTrade.sl || 0)}
-              className="pointer-events-auto absolute left-0 right-14 flex items-center cursor-ns-resize touch-none"
+              className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
               style={{ top: coords.slY - 14, height: 28 }}
               title="Drag vertically to adjust Stop-Loss"
             >
-              <div className="w-full border-t-2 border-dashed border-rose-500/90" />
-              <div className="absolute left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-bold shadow-md whitespace-nowrap">
-                <GripVertical className="w-3 h-3 opacity-80" />
-                <span>
-                  SL ₹
+              <div className="w-full border-t border-dashed border-rose-500/75" />
+              <div
+                className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
+                style={{
+                  background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
+                  borderColor: "rgba(244, 63, 94, 0.55)",
+                }}
+              >
+                <span className="inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white bg-rose-600">
+                  <GripVertical className="w-3 h-3 opacity-80" />
+                  SL
+                </span>
+                <span
+                  className="px-2 py-1 text-[11px] font-mono-num font-semibold text-rose-400"
+                >
+                  ₹
                   {(dragState?.kind === "SL"
                     ? dragState.currentPrice
                     : pendingConfirmDrag?.kind === "SL"
@@ -622,19 +669,28 @@ export function DirectChartTradingOverlay({
             </div>
           )}
 
-          {/* Draggable Target Line */}
+          {/* Draggable Target Line — Clean right-side card */}
           {coords.tpY !== null && coords.tpY >= 0 && (
             <div
               onPointerDown={startDrag("TP", activeOpenTrade.tp || 0)}
-              className="pointer-events-auto absolute left-0 right-14 flex items-center cursor-ns-resize touch-none"
+              className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
               style={{ top: coords.tpY - 14, height: 28 }}
               title="Drag vertically to adjust Target"
             >
-              <div className="w-full border-t-2 border-dashed border-emerald-500/90" />
-              <div className="absolute left-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold shadow-md whitespace-nowrap">
-                <GripVertical className="w-3 h-3 opacity-80" />
-                <span>
-                  TP ₹
+              <div className="w-full border-t border-dashed border-emerald-500/75" />
+              <div
+                className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
+                style={{
+                  background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
+                  borderColor: "rgba(16, 185, 129, 0.55)",
+                }}
+              >
+                <span className="inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600">
+                  <GripVertical className="w-3 h-3 opacity-80" />
+                  TP
+                </span>
+                <span className="px-2 py-1 text-[11px] font-mono-num font-semibold text-emerald-400">
+                  ₹
                   {(dragState?.kind === "TP"
                     ? dragState.currentPrice
                     : pendingConfirmDrag?.kind === "TP"
@@ -648,7 +704,7 @@ export function DirectChartTradingOverlay({
         </>
       )}
 
-      {/* 3. Draggable Pending Order Lines */}
+      {/* 3. Draggable Pending Order Lines — Clean right-side cards */}
       {showOverlays &&
         pendingOrders.map((o) => {
           const y = coords.orders[o.id];
@@ -664,23 +720,35 @@ export function DirectChartTradingOverlay({
             <div
               key={o.id}
               onPointerDown={startDrag("ORDER", o.order_price, o.id)}
-              className="pointer-events-auto absolute left-0 right-14 flex items-center cursor-ns-resize touch-none"
+              className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
               style={{ top: y - 14, height: 28 }}
               title="Drag vertically to modify pending order price"
             >
               <div
-                className={`w-full border-t-2 border-dotted ${
-                  isBuy ? "border-emerald-400" : "border-rose-400"
+                className={`w-full border-t border-dotted ${
+                  isBuy ? "border-emerald-400/80" : "border-rose-400/80"
                 }`}
               />
               <div
-                className={`absolute left-3 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold text-white shadow-md whitespace-nowrap ${
-                  isBuy ? "bg-teal-600" : "bg-orange-600"
-                }`}
+                className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
+                style={{
+                  background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
+                  borderColor: isBuy ? "rgba(16, 185, 129, 0.5)" : "rgba(244, 63, 94, 0.5)",
+                }}
               >
-                <GripVertical className="w-3 h-3 opacity-80" />
-                <span>
-                  {o.side} {o.order_type} · {o.quantity} @ ₹{displayPrice.toFixed(2)}
+                <span
+                  className={`inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white ${
+                    isBuy ? "bg-emerald-600" : "bg-rose-600"
+                  }`}
+                >
+                  <GripVertical className="w-3 h-3 opacity-80" />
+                  {o.side} {o.order_type} · {o.quantity}
+                </span>
+                <span
+                  className="px-2 py-1 text-[11px] font-mono-num font-semibold"
+                  style={{ color: isDark ? "#e5e7eb" : "#0f172a" }}
+                >
+                  ₹{displayPrice.toFixed(2)}
                 </span>
                 <button
                   type="button"
@@ -689,7 +757,8 @@ export function DirectChartTradingOverlay({
                     e.stopPropagation();
                     onCancelPendingOrder(o.id);
                   }}
-                  className="ml-1 hover:text-rose-200 cursor-pointer"
+                  className="px-1.5 py-1 hover:bg-rose-500/20 text-rose-400 cursor-pointer border-l"
+                  style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)" }}
                   title="Cancel pending order"
                 >
                   <Trash2 className="w-3 h-3" />

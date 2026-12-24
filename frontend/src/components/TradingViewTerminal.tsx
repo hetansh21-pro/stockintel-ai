@@ -350,15 +350,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [activeVirtualAccId, setActiveVirtualAccId] = useState<number | null>(null);
   const [virtualPendingOrders, setVirtualPendingOrders] = useState<ChartPendingOrder[]>([]);
   const [virtualOpenPositions, setVirtualOpenPositions] = useState<any[]>([]);
-  const [showTradeOverlays, setShowTradeOverlays] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const sp = new URLSearchParams(window.location.search);
-        if (sp.get("showTrade") === "1") return true;
-      } catch {}
-    }
-    return false;
-  });
+  const [showTradeOverlays, setShowTradeOverlays] = useState<boolean>(true);
   const activeVirtualAcc = useMemo(
     () => virtualAccounts.find((a) => a.id === activeVirtualAccId) || null,
     [virtualAccounts, activeVirtualAccId]
@@ -2386,53 +2378,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     }
 
     const symTrades = trades.filter((t) => t.symbol === symbol);
-    const openTrade = symTrades.find((t) => t.status === "OPEN");
-    if (openTrade && !showTradeOverlays) {
-      priceLinesRef.current.push(
-        mainS.createPriceLine({
-          price: openTrade.entryPrice,
-          color: openTrade.side === "LONG" ? "#2962ff" : "#f59e0b",
-          lineWidth: 2,
-          lineStyle: LineStyle.Solid,
-          axisLabelVisible: true,
-          title: `${openTrade.side} @ ${openTrade.entryPrice}`,
-        })
-      );
-      if (openTrade.sl) {
-        priceLinesRef.current.push(
-          mainS.createPriceLine({
-            price: openTrade.sl,
-            color: "#f23645",
-            lineWidth: 2,
-            lineStyle: LineStyle.Dashed,
-            axisLabelVisible: true,
-            title: "SL",
-          })
-        );
-      }
-      if (openTrade.tp) {
-        priceLinesRef.current.push(
-          mainS.createPriceLine({
-            price: openTrade.tp,
-            color: "#089981",
-            lineWidth: 2,
-            lineStyle: LineStyle.Dashed,
-            axisLabelVisible: true,
-            title: "TP",
-          })
-        );
-      }
-    }
 
     if (markersApiRef.current) {
-      if (!showTradeOverlays && !symTrades.some((t) => t.status === "OPEN")) {
+      if (!showTradeOverlays) {
         markersApiRef.current.setMarkers([]);
       } else {
         const visibleTimes = new Set(visibleCandles.map((c) => c.time));
         const mList: any[] = [];
         for (const tr of symTrades) {
-          // If overlays are off, only show active OPEN position entry (hide closed trade history markers)
-          if (!showTradeOverlays && tr.status !== "OPEN") continue;
           if (visibleTimes.has(tr.entryTime)) {
             mList.push({
               time: tr.entryTime,
@@ -2496,6 +2449,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     chartStyle,
     indicators,
     showVolume,
+    showTradeOverlays,
     showEma9,
     showEma20,
     showSma50,
