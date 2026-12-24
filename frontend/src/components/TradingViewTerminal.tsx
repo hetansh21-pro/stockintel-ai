@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AreaSeries,
@@ -2111,11 +2111,25 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     });
   }, [isDark]);
 
-  // Smooth data updates (preserving zoom & zero flicker)
-  useEffect(() => {
+  // Synchronous zero-flash chart update transaction (captures viewport BEFORE setData, restores BEFORE paint)
+  useLayoutEffect(() => {
     const mainS = mainSeriesRef.current;
     const volS = volumeSeriesRef.current;
     if (!mainS || !volS) return;
+
+    // 1. Capture pre-transaction viewport range synchronously during Replay
+    let preTxRange: { from: number; to: number } | null = null;
+    if (preservedReplayRangeRef.current) {
+      preTxRange = preservedReplayRangeRef.current;
+      preservedReplayRangeRef.current = null;
+    } else if (replayActive) {
+      try {
+        const curRng = chartRef.current?.timeScale().getVisibleLogicalRange();
+        if (curRng && Number.isFinite(curRng.from) && Number.isFinite(curRng.to)) {
+          preTxRange = { from: curRng.from, to: curRng.to };
+        }
+      } catch {}
+    }
 
     if (displayCandles.length === 0) {
       try {
@@ -2192,13 +2206,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       return;
     }
 
-    // Restore exact viewport SYNCHRONOUSLY after cutting Replay & keep price auto-scaled so candles are ALWAYS visible
-    if (preservedReplayRangeRef.current) {
-      const savedRange = preservedReplayRangeRef.current;
-      preservedReplayRangeRef.current = null;
+    // 2. Restore captured viewport SYNCHRONOUSLY right after mainS.setData (before browser paint — zero flash/jump)
+    if (preTxRange) {
       try {
         chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
-        chartRef.current?.timeScale().setVisibleLogicalRange(savedRange);
+        chartRef.current?.timeScale().setVisibleLogicalRange(preTxRange);
       } catch {}
     }
 
