@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BarChart,
@@ -121,6 +121,9 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 export function IpoHub() {
   const { user, setAuthModalOpen } = useApp();
   const [tab, setTab] = useState<HubTab>("overview");
+  // Ensures at most ONE history entry exists above Overview:
+  // [Home] -> [IPO Overview] -> [Current Sub-Tab]
+  const hasPushedSubTabRef = useRef(false);
 
   const isValidHubTab = (v: string | null): v is HubTab =>
     Boolean(v && HUB_TABS.some((t) => t.id === v));
@@ -129,13 +132,24 @@ export function IpoHub() {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const initial = params.get("tab");
-    if (isValidHubTab(initial)) {
+    if (isValidHubTab(initial) && initial !== "overview") {
       setTab(initial);
+      // Seed Overview underneath so Back from a direct sub-tab link goes to Overview first
+      if (window.history.state?.ipoHubTab !== initial) {
+        const baseUrl = new URL(window.location.href);
+        baseUrl.searchParams.delete("tab");
+        const curUrl = window.location.href;
+        window.history.replaceState({ ipoHubTab: "overview" }, "", baseUrl.toString());
+        window.history.pushState({ ipoHubTab: initial }, "", curUrl);
+        hasPushedSubTabRef.current = true;
+      }
     }
     const onPop = () => {
       const p = new URLSearchParams(window.location.search);
       const next = p.get("tab");
-      setTab(isValidHubTab(next) ? next : "overview");
+      const resolved: HubTab = isValidHubTab(next) ? next : "overview";
+      hasPushedSubTabRef.current = resolved !== "overview";
+      setTab(resolved);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -144,20 +158,36 @@ export function IpoHub() {
   const navigateTab = useCallback(
     (next: HubTab) => {
       if (next === tab) return;
-      setTab(next);
-      if (typeof window !== "undefined") {
-        const url = new URL(window.location.href);
-        if (next === "overview") url.searchParams.delete("tab");
-        else url.searchParams.set("tab", next);
+      if (typeof window === "undefined") {
+        setTab(next);
+        return;
+      }
+      const url = new URL(window.location.href);
+      if (next === "overview") {
+        if (hasPushedSubTabRef.current) {
+          // Pop the single sub-tab entry so the next Back goes straight to Home
+          hasPushedSubTabRef.current = false;
+          window.history.back();
+          return;
+        }
+        url.searchParams.delete("tab");
+        window.history.replaceState({ ipoHubTab: "overview" }, "", url.toString());
+        setTab("overview");
+        return;
+      }
+      url.searchParams.set("tab", next);
+      if (!hasPushedSubTabRef.current) {
+        // First move away from Overview: push ONE entry so Back lands on Overview
+        window.history.pushState({ ipoHubTab: next }, "", url.toString());
+        hasPushedSubTabRef.current = true;
+      } else {
+        // Switching between sub-tabs: replace so Back ALWAYS returns straight to Overview
         window.history.replaceState({ ipoHubTab: next }, "", url.toString());
       }
+      setTab(next);
     },
     [tab]
   );
-
-  const goBackTab = useCallback(() => {
-    if (tab !== "overview") navigateTab("overview");
-  }, [tab, navigateTab]);
   const [overview, setOverview] = useState<IPOOverviewPayload | null>(null);
   const [listItems, setListItems] = useState<IPOSummary[]>([]);
   const [allotmentPayload, setAllotmentPayload] = useState<{ privacy_notice: string; items: IPOSummary[] } | null>(null);
