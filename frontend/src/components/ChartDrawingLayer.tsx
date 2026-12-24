@@ -268,11 +268,16 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     } catch {
       // ignore if chart unmounted
     }
-    const handleWindowMove = (e: PointerEvent) => {
-      if (e.cancelable) e.preventDefault();
+    // Coalesce high-frequency mobile touch moves into 1 smooth update per animation frame
+    let rafId = 0;
+    let lastClientX = 0;
+    let lastClientY = 0;
+
+    const flushDrag = () => {
+      rafId = 0;
       const cur = activeDragRef.current;
       if (!cur) return;
-      const pt = coordFromPointer(e.clientX, e.clientY, cur.target.kind === "anchor");
+      const pt = coordFromPointer(lastClientX, lastClientY, cur.target.kind === "anchor");
       if (!pt) return;
       const base = cur.base;
       let next: ChartDrawing;
@@ -291,7 +296,6 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         if (h === "tr" || h === "br" || h === "r") right = pt.logical;
         if (h === "tl" || h === "tr" || h === "t") top = pt.price;
         if (h === "bl" || h === "br" || h === "b") bottom = pt.price;
-        // Normalise cleanly even when dragged past the opposite edge
         const nLeft = +Math.min(left, right).toFixed(2);
         const nRight = +Math.max(left, right).toFixed(2);
         const nTop = +Math.max(top, bottom).toFixed(2);
@@ -324,7 +328,21 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
       setActiveDrag((prev) => (prev ? { ...prev, drawing: next } : null));
     };
 
+    const handleWindowMove = (e: PointerEvent) => {
+      if (e.cancelable) e.preventDefault();
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(flushDrag);
+      }
+    };
+
     const handleWindowUp = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+        flushDrag();
+      }
       const cur = activeDragRef.current;
       if (cur) onUpdateDrawing(cur.drawing);
       setActiveDrag(null);
@@ -334,6 +352,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     window.addEventListener("pointerup", handleWindowUp);
     window.addEventListener("pointercancel", handleWindowUp);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", handleWindowMove);
       window.removeEventListener("pointerup", handleWindowUp);
       window.removeEventListener("pointercancel", handleWindowUp);
@@ -1075,15 +1094,11 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const ry = Math.min(px1.y, px2.y);
             const rw = Math.max(6, Math.abs(px2.x - px1.x));
             const rh = Math.max(6, Math.abs(px2.y - px1.y));
-            const rectHandles: { id: RectHandle; x: number; y: number; cursor: string }[] = [
-              { id: "tl", x: rx, y: ry, cursor: "nwse-resize" },
-              { id: "tr", x: rx + rw, y: ry, cursor: "nesw-resize" },
-              { id: "bl", x: rx, y: ry + rh, cursor: "nesw-resize" },
-              { id: "br", x: rx + rw, y: ry + rh, cursor: "nwse-resize" },
-              { id: "t", x: rx + rw / 2, y: ry, cursor: "ns-resize" },
-              { id: "b", x: rx + rw / 2, y: ry + rh, cursor: "ns-resize" },
-              { id: "l", x: rx, y: ry + rh / 2, cursor: "ew-resize" },
-              { id: "r", x: rx + rw, y: ry + rh / 2, cursor: "ew-resize" },
+            const rectHandles: { id: RectHandle; x: number; y: number; cursor: string; visible: boolean }[] = [
+              { id: "tl", x: rx, y: ry, cursor: "nwse-resize", visible: true },
+              { id: "br", x: rx + rw, y: ry + rh, cursor: "nwse-resize", visible: true },
+              { id: "tr", x: rx + rw, y: ry, cursor: "nesw-resize", visible: false },
+              { id: "bl", x: rx, y: ry + rh, cursor: "nesw-resize", visible: false },
             ];
             return (
               <g key={d.id}>
@@ -1097,9 +1112,13 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
                     onPointerDown={(e) => startMoveOrResize(e, d, { kind: "rect_handle", handle: rhItem.id })}
                     onTouchStart={(e) => e.stopPropagation()}
                   >
-                    <circle cx={rhItem.x} cy={rhItem.y} r={20} fill="transparent" stroke="transparent" />
-                    <circle cx={rhItem.x} cy={rhItem.y} r={9} fill="rgba(41,98,255,0.16)" stroke="none" />
-                    <circle cx={rhItem.x} cy={rhItem.y} r={5} fill="#ffffff" stroke="#2962ff" strokeWidth={2.2} />
+                    <circle cx={rhItem.x} cy={rhItem.y} r={22} fill="transparent" stroke="transparent" />
+                    {rhItem.visible && (
+                      <>
+                        <circle cx={rhItem.x} cy={rhItem.y} r={9} fill="rgba(41,98,255,0.16)" stroke="none" />
+                        <circle cx={rhItem.x} cy={rhItem.y} r={4.5} fill="#ffffff" stroke="#2962ff" strokeWidth={2} />
+                      </>
+                    )}
                   </g>
                 ))}
               </g>
