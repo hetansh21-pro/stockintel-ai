@@ -44,8 +44,11 @@ interface ChartDrawingLayerProps {
   subscribeSync: (cb: () => void) => () => void;
 }
 
+type RectHandle = "tl" | "tr" | "bl" | "br" | "t" | "b" | "l" | "r";
+
 type DragTarget =
   | { kind: "anchor"; anchorKey: "p1" | "p2" | "p3" }
+  | { kind: "rect_handle"; handle: RectHandle }
   | { kind: "move" };
 
 interface ActiveDrag {
@@ -276,6 +279,28 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
       if (cur.target.kind === "anchor") {
         const key = cur.target.anchorKey;
         next = key === "p1" ? { ...base, p1: pt } : key === "p2" ? { ...base, p2: pt } : { ...base, p3: pt };
+      } else if (cur.target.kind === "rect_handle" && base.p2) {
+        const l1 = resolvePointLogical(base.p1, candles);
+        const l2 = resolvePointLogical(base.p2, candles);
+        let left = Math.min(l1, l2);
+        let right = Math.max(l1, l2);
+        let top = Math.max(base.p1.price, base.p2.price);
+        let bottom = Math.min(base.p1.price, base.p2.price);
+        const h = cur.target.handle;
+        if (h === "tl" || h === "bl" || h === "l") left = pt.logical;
+        if (h === "tr" || h === "br" || h === "r") right = pt.logical;
+        if (h === "tl" || h === "tr" || h === "t") top = pt.price;
+        if (h === "bl" || h === "br" || h === "b") bottom = pt.price;
+        // Normalise cleanly even when dragged past the opposite edge
+        const nLeft = +Math.min(left, right).toFixed(2);
+        const nRight = +Math.max(left, right).toFixed(2);
+        const nTop = +Math.max(top, bottom).toFixed(2);
+        const nBottom = +Math.min(top, bottom).toFixed(2);
+        next = {
+          ...base,
+          p1: { logical: nLeft, price: nTop, ts: logicalToTimestampSec(nLeft, candles) ?? base.p1.ts },
+          p2: { logical: nRight, price: nBottom, ts: logicalToTimestampSec(nRight, candles) ?? base.p2.ts },
+        };
       } else {
         const dLog = pt.logical - cur.startPointer.logical;
         const dPrice = pt.price - cur.startPointer.price;
@@ -964,7 +989,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const bot = extendLineToBounds(p3.x, p3.y, p3.x + dx, p3.y + dy, containerW, containerH, "ray");
             return (
               <g key={d.id}>
-                <line x1={px2.x} y1={px2.y} x2={p3.x} y2={p3.y} stroke="transparent" strokeWidth={12} style={hitStyle} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <line x1={px2.x} y1={px2.y} x2={p3.x} y2={p3.y} stroke="transparent" strokeWidth={28} style={hitStyle} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {[med, top, bot].map((ln, idx) => (
                   <line
                     key={idx}
@@ -989,7 +1014,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
           if (d.tool === "fib_time") {
             return (
               <g key={d.id}>
-                <line x1={px1.x} y1={px1.y} x2={px2.x} y2={px2.y} stroke="transparent" strokeWidth={12} style={hitStyle} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <line x1={px1.x} y1={px1.y} x2={px2.x} y2={px2.y} stroke="transparent" strokeWidth={28} style={hitStyle} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {renderHandleHit(d, "p1", px1.x, px1.y)}
                 {renderHandleHit(d, "p2", px2.x, px2.y)}
               </g>
@@ -1050,12 +1075,33 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const ry = Math.min(px1.y, px2.y);
             const rw = Math.max(6, Math.abs(px2.x - px1.x));
             const rh = Math.max(6, Math.abs(px2.y - px1.y));
+            const rectHandles: { id: RectHandle; x: number; y: number; cursor: string }[] = [
+              { id: "tl", x: rx, y: ry, cursor: "nwse-resize" },
+              { id: "tr", x: rx + rw, y: ry, cursor: "nesw-resize" },
+              { id: "bl", x: rx, y: ry + rh, cursor: "nesw-resize" },
+              { id: "br", x: rx + rw, y: ry + rh, cursor: "nwse-resize" },
+              { id: "t", x: rx + rw / 2, y: ry, cursor: "ns-resize" },
+              { id: "b", x: rx + rw / 2, y: ry + rh, cursor: "ns-resize" },
+              { id: "l", x: rx, y: ry + rh / 2, cursor: "ew-resize" },
+              { id: "r", x: rx + rw, y: ry + rh / 2, cursor: "ew-resize" },
+            ];
             return (
               <g key={d.id}>
                 <rect x={rx} y={ry} width={rw} height={rh} fill="transparent" stroke="transparent" style={d.tool === "gann_box" ? hitStyle : areaHitStyle} className={locked ? "cursor-pointer" : "cursor-move"} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
-                <rect x={rx} y={ry} width={rw} height={rh} fill="none" stroke="transparent" strokeWidth={14} style={hitStyle} className={locked ? "cursor-pointer" : "cursor-move"} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
-                {renderHandleHit(d, "p1", px1.x, px1.y)}
-                {renderHandleHit(d, "p2", px2.x, px2.y)}
+                <rect x={rx} y={ry} width={rw} height={rh} fill="none" stroke="transparent" strokeWidth={28} style={hitStyle} className={locked ? "cursor-pointer" : "cursor-move"} onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                {isSel && !locked && rectHandles.map((rhItem) => (
+                  <g
+                    key={`${d.id}-${rhItem.id}`}
+                    style={{ pointerEvents: "all", touchAction: "none" }}
+                    className={`touch-none ${rhItem.cursor}`}
+                    onPointerDown={(e) => startMoveOrResize(e, d, { kind: "rect_handle", handle: rhItem.id })}
+                    onTouchStart={(e) => e.stopPropagation()}
+                  >
+                    <circle cx={rhItem.x} cy={rhItem.y} r={20} fill="transparent" stroke="transparent" />
+                    <circle cx={rhItem.x} cy={rhItem.y} r={9} fill="rgba(41,98,255,0.16)" stroke="none" />
+                    <circle cx={rhItem.x} cy={rhItem.y} r={5} fill="#ffffff" stroke="#2962ff" strokeWidth={2.2} />
+                  </g>
+                ))}
               </g>
             );
           }
@@ -1067,7 +1113,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const pts = `${px1.x},${px1.y} ${px2.x},${px2.y} ${px2.x + dx},${px2.y + dy} ${px1.x + dx},${px1.y + dy}`;
             return (
               <g key={d.id}>
-                <polygon points={pts} fill="transparent" stroke="transparent" strokeWidth={12} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <polygon points={pts} fill="transparent" stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {renderHandleHit(d, "p1", px1.x, px1.y)}
                 {renderHandleHit(d, "p2", px2.x, px2.y)}
                 {d.p3 && renderHandleHit(d, "p3", p3.x, p3.y)}
@@ -1080,7 +1126,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             return (
               <g key={d.id}>
                 <circle cx={px1.x} cy={px1.y} r={r} fill="transparent" stroke="transparent" style={areaHitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
-                <circle cx={px1.x} cy={px1.y} r={r} fill="none" stroke="transparent" strokeWidth={14} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <circle cx={px1.x} cy={px1.y} r={r} fill="none" stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {renderHandleHit(d, "p1", px1.x, px1.y)}
                 {renderHandleHit(d, "p2", px2.x, px2.y)}
               </g>
@@ -1095,7 +1141,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             return (
               <g key={d.id}>
                 <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="transparent" stroke="transparent" style={areaHitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
-                <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="transparent" strokeWidth={14} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {renderHandleHit(d, "p1", px1.x, px1.y)}
                 {renderHandleHit(d, "p2", px2.x, px2.y)}
               </g>
@@ -1108,7 +1154,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             return (
               <g key={d.id}>
                 <polygon points={pts} fill="transparent" stroke="transparent" style={areaHitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
-                <polygon points={pts} fill="none" stroke="transparent" strokeWidth={14} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <polygon points={pts} fill="none" stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {renderHandleHit(d, "p1", px1.x, px1.y)}
                 {renderHandleHit(d, "p2", px2.x, px2.y)}
                 {d.p3 && renderHandleHit(d, "p3", p3.x, p3.y)}
@@ -1121,7 +1167,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const pathStr = `M ${px1.x} ${px1.y} Q ${p3.x} ${p3.y} ${px2.x} ${px2.y}`;
             return (
               <g key={d.id}>
-                <path d={pathStr} fill="none" stroke="transparent" strokeWidth={14} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <path d={pathStr} fill="none" stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {renderHandleHit(d, "p1", px1.x, px1.y)}
                 {renderHandleHit(d, "p2", px2.x, px2.y)}
                 {d.p3 && renderHandleHit(d, "p3", p3.x, p3.y)}
@@ -1134,7 +1180,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const boxW = Math.max(76, label.length * 7.2 + 20);
             return (
               <g key={d.id}>
-                <line x1={px1.x} y1={px1.y} x2={px2.x} y2={px2.y} stroke="transparent" strokeWidth={12} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <line x1={px1.x} y1={px1.y} x2={px2.x} y2={px2.y} stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 <rect
                   x={px2.x - boxW / 2}
                   y={px2.y - 16}
@@ -1178,7 +1224,7 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
             const levels = d.fibLevels && d.fibLevels.length > 0 ? d.fibLevels : DEFAULT_FIB_LEVELS;
             return (
               <g key={d.id}>
-                <line x1={px1.x} y1={px1.y} x2={px2.x} y2={px2.y} stroke="transparent" strokeWidth={12} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
+                <line x1={px1.x} y1={px1.y} x2={px2.x} y2={px2.y} stroke="transparent" strokeWidth={28} style={hitStyle} className="cursor-move" onPointerDown={(e) => startMoveOrResize(e, d, { kind: "move" })} />
                 {levels.map((lvl: number) => (
                   <line
                     key={lvl}
