@@ -408,6 +408,10 @@ export function ChartSettingsSheet({
   onToggleVolume,
   onResetView,
   onStartReplay,
+  onSelectCutMode,
+  onCutByDate,
+  minCandleDate,
+  maxCandleDate,
   replayActive,
   canReplay,
 }: {
@@ -423,9 +427,14 @@ export function ChartSettingsSheet({
   onToggleVolume: () => void;
   onResetView: () => void;
   onStartReplay: () => void;
+  onSelectCutMode?: () => void;
+  onCutByDate?: (isoDate: string) => void;
+  minCandleDate?: string;
+  maxCandleDate?: string;
   replayActive: boolean;
   canReplay: boolean;
 }) {
+  const [cutDate, setCutDate] = useState("");
   if (!open) return null;
 
   const styles = [
@@ -530,37 +539,87 @@ export function ChartSettingsSheet({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              disabled={!canReplay}
-              onClick={() => {
-                onStartReplay();
-                onClose();
-              }}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-40"
-              style={{
-                background: replayActive ? "rgba(244,63,94,0.12)" : "var(--bg-elevated)",
-                borderColor: replayActive ? "#f43f5e" : "var(--border-subtle)",
-                color: replayActive ? "#f43f5e" : "var(--text-primary)",
-              }}
-            >
-              <Scissors className="w-4 h-4" />
-              <span>{replayActive ? "Exit Replay" : "Bar Replay"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onResetView();
-                onClose();
-              }}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
-              style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Reset Chart</span>
-            </button>
+          {/* Replay Cut Options: Tap Candle, Quick Replay, or Date-Wise Cut */}
+          <div className="space-y-2 pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+              Bar Replay
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {onSelectCutMode && (
+                <button
+                  type="button"
+                  disabled={!canReplay}
+                  onClick={() => {
+                    onSelectCutMode();
+                    onClose();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-40"
+                  style={{
+                    background: "rgba(41,98,255,0.12)",
+                    borderColor: "#2962ff",
+                    color: "#2962ff",
+                  }}
+                >
+                  <Scissors className="w-3.5 h-3.5" />
+                  <span>Tap Candle Cut</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!canReplay}
+                onClick={() => {
+                  onStartReplay();
+                  onClose();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer disabled:opacity-40"
+                style={{
+                  background: replayActive ? "rgba(244,63,94,0.12)" : "var(--bg-elevated)",
+                  borderColor: replayActive ? "#f43f5e" : "var(--border-subtle)",
+                  color: replayActive ? "#f43f5e" : "var(--text-primary)",
+                }}
+              >
+                <Scissors className="w-3.5 h-3.5" />
+                <span>{replayActive ? "Exit Replay" : "Quick Replay"}</span>
+              </button>
+            </div>
+            {onCutByDate && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={cutDate}
+                  min={minCandleDate}
+                  max={maxCandleDate}
+                  onChange={(e) => setCutDate(e.target.value)}
+                  className="flex-1 px-3 py-2 rounded-xl border text-xs bg-transparent focus:outline-none"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                />
+                <button
+                  type="button"
+                  disabled={!canReplay || !cutDate}
+                  onClick={() => {
+                    onCutByDate(cutDate);
+                    onClose();
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  Cut Date
+                </button>
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onResetView();
+              onClose();
+            }}
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
+            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset Chart</span>
+          </button>
         </div>
       </div>
     </div>

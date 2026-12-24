@@ -258,7 +258,15 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
 
   useEffect(() => {
     if (!activeDrag) return;
+    // Lock chart pan/zoom while dragging an endpoint or moving a drawing so mobile stretch is silky smooth
+    const chartInst = chartRef.current;
+    try {
+      chartInst?.applyOptions({ handleScroll: false, handleScale: false });
+    } catch {
+      // ignore if chart unmounted
+    }
     const handleWindowMove = (e: PointerEvent) => {
+      if (e.cancelable) e.preventDefault();
       const cur = activeDragRef.current;
       if (!cur) return;
       const pt = coordFromPointer(e.clientX, e.clientY, cur.target.kind === "anchor");
@@ -297,15 +305,20 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
       setActiveDrag(null);
     };
 
-    window.addEventListener("pointermove", handleWindowMove);
+    window.addEventListener("pointermove", handleWindowMove, { passive: false });
     window.addEventListener("pointerup", handleWindowUp);
     window.addEventListener("pointercancel", handleWindowUp);
     return () => {
       window.removeEventListener("pointermove", handleWindowMove);
       window.removeEventListener("pointerup", handleWindowUp);
       window.removeEventListener("pointercancel", handleWindowUp);
+      try {
+        chartInst?.applyOptions({ handleScroll: true, handleScale: true });
+      } catch {
+        // ignore if chart unmounted
+      }
     };
-  }, [activeDrag !== null, coordFromPointer, onUpdateDrawing]);
+  }, [activeDrag !== null, coordFromPointer, onUpdateDrawing, chartRef]);
 
   const finishCreatedDrawing = useCallback(
     (newD: ChartDrawing) => {
@@ -516,6 +529,11 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
     e.preventDefault();
     onSelectDrawing(drawing.id);
     if (lockAllDrawings || drawing.locked) return;
+    try {
+      (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
     const pt = coordFromPointer(e.clientX, e.clientY, false);
     if (!pt) return;
     setActiveDrag({
@@ -673,9 +691,9 @@ export const ChartDrawingLayer = memo(function ChartDrawingLayer({
         onPointerMove={handleSvgPointerMove}
         onPointerUp={handleSvgPointerUp}
         className={`absolute inset-0 w-full h-full z-10 ${
-          drawTool === "cursor" ? "pointer-events-none" : "pointer-events-auto cursor-crosshair touch-none"
+          drawTool === "cursor" && !activeDrag ? "pointer-events-none" : "pointer-events-auto cursor-crosshair touch-none"
         }`}
-        style={drawTool === "cursor" ? undefined : { touchAction: "none" }}
+        style={drawTool === "cursor" && !activeDrag ? undefined : { touchAction: "none" }}
       >
         {activeItems.map((d: any) => {
           const isPreview = Boolean(d.isPreview);

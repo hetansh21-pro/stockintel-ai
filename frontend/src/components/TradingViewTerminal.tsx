@@ -4973,6 +4973,23 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         onResetView={() => resetChartView()}
         replayActive={replayActive}
         canReplay={allCandles.length >= 15}
+        minCandleDate={allCandles[0]?.date?.slice(0, 10)}
+        maxCandleDate={allCandles[allCandles.length - 1]?.date?.slice(0, 10)}
+        onSelectCutMode={() => {
+          setDrawTool("cursor");
+          setReplayActive(false);
+          setIsPlaying(false);
+          setSelectingCut(true);
+        }}
+        onCutByDate={(isoDate) => {
+          const foundIdx = allCandles.findIndex((c) => (c.date || "").slice(0, 10) >= isoDate);
+          const idx = foundIdx >= 10 ? foundIdx : foundIdx >= 0 ? Math.min(allCandles.length - 1, Math.max(10, foundIdx)) : Math.floor(allCandles.length * 0.65);
+          setReplayStartIdx(idx);
+          setReplayIdx(idx);
+          setReplayActive(true);
+          setSelectingCut(false);
+          setIsPlaying(false);
+        }}
         onStartReplay={() => {
           if (replayActive) {
             setIsPlaying(false);
