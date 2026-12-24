@@ -351,6 +351,63 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     () => virtualAccounts.find((a) => a.id === activeVirtualAccId) || null,
     [virtualAccounts, activeVirtualAccId]
   );
+  const activeVirtualAccRef = useRef<any>(null);
+  const tokenRef = useRef<string | null>(null);
+  const replayActiveRef = useRef<boolean>(false);
+  activeVirtualAccRef.current = activeVirtualAcc;
+  tokenRef.current = token;
+  const syncCloseToVirtualAccount = useCallback(
+    (tr: PaperTrade, exitPrice: number, reason: string) => {
+      const tk = tokenRef.current;
+      const acc = activeVirtualAccRef.current;
+      if (!tk || !acc) return;
+      apiFetch<{ account?: any; closed_trade?: any }>(
+        `/api/virtual-accounts/${acc.id}/orders`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            symbol: tr.symbol,
+            exchange: "NSE",
+            side: tr.side === "LONG" ? "SELL" : "BUY",
+            order_type: "MARKET",
+            quantity: tr.qty,
+            price: exitPrice,
+            is_replay: replayActiveRef.current,
+          }),
+        },
+        tk
+      )
+        .then((res) => {
+          if (res?.account) {
+            setVirtualAccounts((prev) => prev.map((a) => (a.id === res.account.id ? res.account : a)));
+            setPaperCash(Number(res.account.available_balance));
+          }
+          const ct = res?.closed_trade;
+          if (ct && typeof ct.net_pnl === "number") {
+            const netPnl = +ct.net_pnl.toFixed(2);
+            const margin = tr.entryPrice * tr.qty;
+            setTrades((prev) =>
+              prev.map((x) =>
+                x.id === tr.id
+                  ? {
+                      ...x,
+                      pnl: netPnl,
+                      returnPct: margin > 0 ? +((netPnl / margin) * 100).toFixed(2) : 0,
+                    }
+                  : x
+              )
+            );
+            setPracticeMsg(
+              `${reason} · Closed in "${res?.account?.name || acc.name}" @ ${formatINR(exitPrice)} (Net ${netPnl >= 0 ? "+" : ""}${formatINR(netPnl)}, Charges ${formatINR(ct.total_charges ?? 0)})`
+            );
+          }
+        })
+        .catch((e: any) => {
+          setPracticeMsg(e?.message || `Failed to sync close to ${acc.name}`);
+        });
+    },
+    []
+  );
   const isDark = theme === "dark";
 
   const [hydrated, setHydrated] = useState(false);
@@ -426,6 +483,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
   // Bar Replay
   const [replayActive, setReplayActive] = useState(false);
+  replayActiveRef.current = replayActive;
   const [selectingCut, setSelectingCut] = useState(false);
   const [replayStartIdx, setReplayStartIdx] = useState(0);
   const [replayIdx, setReplayIdx] = useState(0);
@@ -2768,6 +2826,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   // Evaluate Stop-Loss / Target hits during Replay
   const evaluateCandleOnOpenTrades = useCallback(
     (bar: OhlcvCandle) => {
+      const toSync: { tr: PaperTrade; hitPrice: number; hitReason: string }[] = [];
       setTrades((prev) => {
         let changed = false;
         let cashDelta = 0;
@@ -2798,6 +2857,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           if (hitPrice === null) return tr;
 
           changed = true;
+          toSync.push({ tr, hitPrice, hitReason });
           const rawPnl =
             tr.side === "LONG" ? (hitPrice - tr.entryPrice) * tr.qty : (tr.entryPrice - hitPrice) * tr.qty;
           const pnl = +rawPnl.toFixed(2);
@@ -2819,12 +2879,17 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         if (changed) {
           setPaperCash((c) => +(c + cashDelta).toFixed(2));
           if (notice) setPracticeMsg(notice);
+          queueMicrotask(() => {
+            for (const item of toSync) {
+              syncCloseToVirtualAccount(item.tr, item.hitPrice, item.hitReason);
+            }
+          });
           return next;
         }
         return prev;
       });
     },
-    [symbol]
+    [symbol, syncCloseToVirtualAccount]
   );
 
   const scrollReplayCandleIntoView = useCallback((targetIdx: number) => {
@@ -3040,6 +3105,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const closeOpenTrade = (tradeId: string) => {
     if (!currentCandle) return;
     const exitPrice = currentCandle.close;
+    const targetTrade = trades.find((t) => t.id === tradeId && t.status === "OPEN");
     setTrades((prev) =>
       prev.map((t) => {
         if (t.id !== tradeId || t.status !== "OPEN") return t;
@@ -3060,6 +3126,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         };
       })
     );
+    if (targetTrade) {
+      syncCloseToVirtualAccount(targetTrade, exitPrice, "Manual Exit");
+    }
   };
 
   const autoFillAtrSlTp = (side: "LONG" | "SHORT") => {
