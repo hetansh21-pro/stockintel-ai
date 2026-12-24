@@ -2192,11 +2192,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       return;
     }
 
-    // Restore exact viewport SYNCHRONOUSLY after cutting Replay so the chart never flashes or jumps a single frame
+    // Restore exact viewport SYNCHRONOUSLY after cutting Replay & keep price auto-scaled so candles are ALWAYS visible
     if (preservedReplayRangeRef.current) {
       const savedRange = preservedReplayRangeRef.current;
       preservedReplayRangeRef.current = null;
       try {
+        chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
         chartRef.current?.timeScale().setVisibleLogicalRange(savedRange);
       } catch {}
     }
@@ -2809,15 +2810,18 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   );
 
   const scrollReplayCandleIntoView = useCallback((targetIdx: number) => {
-    const ts = chartRef.current?.timeScale();
-    if (!ts) return;
+    const ch = chartRef.current;
+    const ts = ch?.timeScale();
+    if (!ch || !ts) return;
     try {
+      // Keep right price axis auto-scaled so candles never vanish above/below the screen
+      ch.priceScale("right").applyOptions({ autoScale: true });
       const rng = ts.getVisibleLogicalRange();
       const span = rng ? Math.max(12, rng.to - rng.from) : 80;
-      const rightPad = Math.max(4, Math.min(20, Math.round(span * 0.14)));
+      const rightPad = Math.max(6, Math.min(24, Math.round(span * 0.18)));
       const leftPad = Math.max(2, Math.min(10, Math.round(span * 0.08)));
-      // Keep active replay candle inside [from + leftPad, to - rightPad] even when zoomed in tightly
-      if (!rng || targetIdx > rng.to - rightPad || targetIdx < rng.from + leftPad) {
+      // Keep active replay candle comfortably visible — no empty blank screen when cutting far back
+      if (!rng || targetIdx > rng.to - rightPad || targetIdx < rng.from + leftPad || rng.to - targetIdx > span * 0.55) {
         ts.setVisibleLogicalRange({
           from: targetIdx - (span - rightPad),
           to: targetIdx + rightPad,
