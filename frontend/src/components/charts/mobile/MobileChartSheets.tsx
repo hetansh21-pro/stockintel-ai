@@ -156,16 +156,52 @@ export function IndicatorBottomSheet({
   );
 }
 
-const MOBILE_DRAW_TOOLS: { id: DrawTool; label: string }[] = [
-  { id: "cursor", label: "Cursor" },
-  { id: "trendline", label: "Trend Line" },
-  { id: "hline", label: "Horizontal" },
-  { id: "vline", label: "Vertical" },
-  { id: "ray", label: "Ray" },
-  { id: "rect", label: "Rectangle" },
-  { id: "fib", label: "Fib Retrace" },
-  { id: "text", label: "Text" },
-  { id: "measure", label: "Measure" },
+const MOBILE_DRAW_CATEGORIES: { category: string; items: { id: DrawTool; label: string }[] }[] = [
+  {
+    category: "Lines",
+    items: [
+      { id: "cursor", label: "Cursor" },
+      { id: "trendline", label: "Trendline" },
+      { id: "hline", label: "Horizontal" },
+      { id: "vline", label: "Vertical" },
+      { id: "ray", label: "Ray" },
+      { id: "extended", label: "Extended" },
+    ],
+  },
+  {
+    category: "Shapes",
+    items: [
+      { id: "rect", label: "Rectangle" },
+      { id: "circle", label: "Circle" },
+      { id: "triangle", label: "Triangle" },
+      { id: "channel", label: "Channel" },
+    ],
+  },
+  {
+    category: "Fibonacci",
+    items: [
+      { id: "fib", label: "Fib Retrace" },
+      { id: "fib_extension", label: "Fib Extension" },
+      { id: "fib_fan", label: "Fib Fan" },
+    ],
+  },
+  {
+    category: "Annotations",
+    items: [
+      { id: "text", label: "Text" },
+      { id: "arrow_line", label: "Arrow" },
+      { id: "brush", label: "Brush" },
+    ],
+  },
+  {
+    category: "Measurement & Risk",
+    items: [
+      { id: "price_range", label: "Price Range" },
+      { id: "date_range", label: "Date Range" },
+      { id: "long_pos", label: "Long Pos" },
+      { id: "short_pos", label: "Short Pos" },
+    ],
+  },
 ];
 
 export function DrawingToolsSheet({
@@ -211,14 +247,14 @@ export function DrawingToolsSheet({
       }}
     >
       <div
-        className="w-full rounded-t-3xl border-t shadow-2xl overflow-hidden pb-5"
+        className="w-full max-h-[78vh] rounded-t-3xl border-t shadow-2xl flex flex-col overflow-hidden pb-5"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-center pt-2.5 pb-1">
+        <div className="flex justify-center pt-2.5 pb-1 shrink-0">
           <div className="w-10 h-1 rounded-full bg-slate-500/40" />
         </div>
-        <div className="px-4 pb-3 flex items-center justify-between">
+        <div className="px-4 pb-3 flex items-center justify-between shrink-0">
           <div>
             <div className="text-sm font-bold flex items-center gap-2">
               <SlidersHorizontal className="w-4 h-4 text-blue-500" />
@@ -230,7 +266,7 @@ export function DrawingToolsSheet({
               )}
             </div>
             <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-              Tap a tool, then tap on the chart to draw
+              Pick a tool, then tap or drag on the chart
             </div>
           </div>
           <button
@@ -245,29 +281,38 @@ export function DrawingToolsSheet({
           </button>
         </div>
 
-        <div className="px-4 grid grid-cols-3 gap-2">
-          {MOBILE_DRAW_TOOLS.map((t) => {
-            const active = activeTool === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => {
-                  onSelectTool(t.id);
-                  onClose();
-                }}
-                className="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border text-[11px] font-semibold cursor-pointer transition"
-                style={{
-                  background: active ? "rgba(41,98,255,0.14)" : "var(--bg-elevated)",
-                  borderColor: active ? "#2962ff" : "var(--border-subtle)",
-                  color: active ? "#2962ff" : "var(--text-primary)",
-                }}
-              >
-                <TvToolIcon tool={t.id} className="w-5 h-5" />
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
+        <div className="flex-1 overflow-y-auto px-4 space-y-4 pb-2">
+          {MOBILE_DRAW_CATEGORIES.map((grp) => (
+            <div key={grp.category} className="space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wider px-0.5" style={{ color: "var(--text-muted)" }}>
+                {grp.category}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {grp.items.map((t) => {
+                  const active = activeTool === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectTool(t.id);
+                        onClose();
+                      }}
+                      className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border text-[11px] font-semibold cursor-pointer transition"
+                      style={{
+                        background: active ? "rgba(41,98,255,0.14)" : "var(--bg-elevated)",
+                        borderColor: active ? "#2962ff" : "var(--border-subtle)",
+                        color: active ? "#2962ff" : "var(--text-primary)",
+                      }}
+                    >
+                      <TvToolIcon tool={t.id} className="w-5 h-5" />
+                      <span className="truncate max-w-full">{t.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         <div className="px-4 pt-3 mt-3 border-t flex items-center justify-between gap-2" style={{ borderColor: "var(--border-subtle)" }}>
@@ -385,7 +430,7 @@ export function ChartSettingsSheet({
 
   const styles = [
     { id: "candles", label: "Candles" },
-    { id: "hollow", label: "Hollow" },
+    { id: "hollow_candles", label: "Hollow" },
     { id: "bars", label: "Bars" },
     { id: "line", label: "Line" },
     { id: "area", label: "Area" },

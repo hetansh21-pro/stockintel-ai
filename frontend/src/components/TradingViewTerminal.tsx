@@ -3006,14 +3006,27 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
           <div className="h-4 w-px mx-1" style={{ background: "var(--border-subtle)" }} />
 
-          {/* Timeframes + Custom Timeframe Selector */}
-          <div className="flex items-center gap-0.5">
+          {/* Mobile Single-Button Timeframe Dropdown (< md) — never clips on narrow screens */}
+          <button
+            type="button"
+            data-popover-keep="tf"
+            onClick={() => { setShowTfMenu((o) => !o); setShowStyleMenu(false); setShowIndMenu(false); setSymbolSearchOpen(false); }}
+            className="md:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+            style={{ color: "#2962ff", background: "rgba(41,98,255,0.12)" }}
+            title="Switch Timeframe"
+          >
+            <span>{TIMEFRAMES.find((t) => t.id === interval)?.label || formatTimeframeLabel(interval)}</span>
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Desktop Timeframes + Custom Timeframe Selector (md+) */}
+          <div className="hidden md:flex items-center gap-0.5">
             {TIMEFRAMES.map((tf) => (
               <button
                 key={tf.id}
                 type="button"
                 onClick={() => selectTimeframe(tf.id)}
-                className="px-2.5 py-1.5 md:px-2 md:py-1 rounded-lg md:rounded text-xs font-semibold cursor-pointer transition whitespace-nowrap"
+                className="px-2 py-1 rounded text-xs font-semibold cursor-pointer transition whitespace-nowrap"
                 style={
                   interval === tf.id
                     ? { color: "#2962ff", background: "rgba(41,98,255,0.12)" }
@@ -4290,32 +4303,46 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </div>
           )}
 
-          {/* Mobile Active Drawing Mode Pill (< md) — easy 1-tap Undo / Done */}
+          {/* Mobile Active Drawing Mode Pill (< md) — clear tool name, instruction, Undo/Redo, Done */}
           {drawTool !== "cursor" && (
             <div
-              className="md:hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-xl text-[11px] font-semibold"
+              className="md:hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full border shadow-xl text-[11px] font-semibold max-w-[calc(100%-16px)]"
               style={{
-                background: isDark ? "rgba(19,23,34,0.95)" : "rgba(255,255,255,0.96)",
+                background: isDark ? "rgba(19,23,34,0.96)" : "rgba(255,255,255,0.97)",
                 borderColor: "#2962ff",
               }}
             >
-              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse" />
-              <span className="text-blue-500 capitalize whitespace-nowrap">{drawTool.replace(/_/g, " ")}</span>
-              <span style={{ color: "var(--text-muted)" }}>· tap chart</span>
+              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse shrink-0" />
+              <span className="text-blue-500 capitalize whitespace-nowrap truncate">{drawTool.replace(/_/g, " ")}</span>
+              <span className="hidden min-[390px]:inline whitespace-nowrap" style={{ color: "var(--text-muted)" }}>
+                · {["hline", "vline", "text"].includes(drawTool) ? "tap chart" : "tap & drag"}
+              </span>
               {undoStack.length > 0 && (
                 <button
                   type="button"
                   onClick={undoDrawings}
-                  className="px-2 py-0.5 rounded-full border text-[10px] font-bold cursor-pointer"
+                  className="p-1 rounded-full border cursor-pointer shrink-0"
                   style={{ borderColor: "var(--border-subtle)" }}
+                  title="Undo"
                 >
-                  Undo
+                  <Undo2 className="w-3 h-3" />
+                </button>
+              )}
+              {redoStack.length > 0 && (
+                <button
+                  type="button"
+                  onClick={redoDrawings}
+                  className="p-1 rounded-full border cursor-pointer shrink-0"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                  title="Redo"
+                >
+                  <Redo2 className="w-3 h-3" />
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setDrawTool("cursor")}
-                className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold cursor-pointer"
+                className="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold cursor-pointer shrink-0"
               >
                 Done
               </button>
