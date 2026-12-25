@@ -30,6 +30,7 @@ import {
   Landmark,
   LayoutGrid,
   Lock,
+  RefreshCw,
   Scale,
   ShieldAlert,
   Sparkles,
@@ -137,6 +138,29 @@ function EmptyCard({
   );
 }
 
+function fmtSubTimestamp(raw: string | null | undefined): string {
+  if (!raw) return "—";
+  const hasTz = /[zZ]|[+-]\d\d:\d\d$/.test(raw);
+  const d = new Date(hasTz ? raw : `${raw}Z`);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  });
+}
+
+const CHART_TOOLTIP_STYLE: React.CSSProperties = {
+  background: "var(--bg-elevated)",
+  border: "1px solid var(--border-subtle)",
+  borderRadius: "2px",
+  color: "var(--text-primary)",
+  fontSize: "12px",
+};
+
 export function IpoDetailView({ slug }: { slug: string }) {
   const [ipo, setIpo] = useState<IPODetailPayload | null>(null);
   const [tab, setTab] = useState<DetailTab>("overview");
@@ -144,6 +168,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
   const [gmpData, setGmpData] = useState<any>(null);
   const [gmpBlockedMsg, setGmpBlockedMsg] = useState("");
   const [loading, setLoading] = useState(true);
+  const [subRefreshing, setSubRefreshing] = useState(false);
   const [error, setError] = useState("");
 
   const isValidDetailTab = (v: string | null): v is DetailTab =>
@@ -200,6 +225,44 @@ export function IpoDetailView({ slug }: { slug: string }) {
       .catch((e: any) => setError(e?.message || "Failed to load IPO details"))
       .finally(() => setLoading(false));
   }, [slug]);
+
+  const refreshSubscription = async (force = false) => {
+    setSubRefreshing(true);
+    try {
+      const res = await apiFetch<{ history: IPODetailPayload["subscriptions"] }>(
+        `/api/ipo/${encodeURIComponent(slug)}/subscription${force ? "?refresh=1" : ""}`
+      );
+      if (Array.isArray(res?.history)) {
+        setIpo((prev) => {
+          if (!prev) return prev;
+          const nextLatest = res.history.length ? res.history[res.history.length - 1] : null;
+          return {
+            ...prev,
+            subscriptions: res.history,
+            latest_subscription: nextLatest ?? prev.latest_subscription,
+          };
+        });
+      }
+    } catch {
+      // keep existing data on transient errors
+    } finally {
+      setSubRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab !== "subscription" || !ipo) return;
+    const latest = ipo.latest_subscription;
+    const missingBreakdown =
+      !latest ||
+      latest.retail_x == null ||
+      latest.nii_x == null ||
+      latest.qib_x == null;
+    if (missingBreakdown) {
+      void refreshSubscription(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, slug, ipo?.slug]);
 
   useEffect(() => {
     if (tab !== "gmp") return;
@@ -705,7 +768,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
                       <XAxis dataKey="period_label" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                       <Legend />
                       <Bar dataKey="revenue_cr" name="Revenue" fill="#2962ff" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="pat_cr" name="PAT" fill="#089981" radius={[4, 4, 0, 0]} />
@@ -721,7 +784,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
                       <XAxis dataKey="period_label" tick={{ fontSize: 11 }} />
                       <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip />
+                      <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                       <Legend />
                       <Line type="monotone" dataKey="borrowings_cr" name="Borrowings (Cr)" stroke="#f23645" strokeWidth={2} />
                       <Line type="monotone" dataKey="ebitda_margin_pct" name="EBITDA Margin %" stroke="#f59e0b" strokeWidth={2} />
@@ -803,13 +866,42 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* D. SUBSCRIPTION */}
       {tab === "subscription" && (
         ipo.subscriptions.length === 0 ? (
-          <EmptyCard
-            icon={Activity}
-            title="Subscription Not Yet Live"
-            message="Official NSE/BSE category-wise bidding updates (Retail, NII, QIB, Total) will display here once bidding begins."
-          />
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => void refreshSubscription(true)}
+                disabled={subRefreshing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border text-xs font-semibold cursor-pointer hover:border-blue-500 transition disabled:opacity-60"
+                style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${subRefreshing ? "animate-spin" : ""}`} />
+                <span>{subRefreshing ? "Fetching..." : "Refresh Subscription"}</span>
+              </button>
+            </div>
+            <EmptyCard
+              icon={Activity}
+              title={subRefreshing ? "Fetching Subscription Data..." : "Subscription Not Yet Live"}
+              message="Official NSE/BSE category-wise bidding updates (Retail, NII, QIB, Total) will display here once bidding begins."
+            />
+          </div>
         ) : (
           <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                Category-wise bidding multiples (Retail, NII/HNI, QIB, Total)
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshSubscription(true)}
+                disabled={subRefreshing}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border text-xs font-semibold cursor-pointer hover:border-blue-500 transition disabled:opacity-60"
+                style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${subRefreshing ? "animate-spin" : ""}`} />
+                <span>{subRefreshing ? "Refreshing..." : "Refresh"}</span>
+              </button>
+            </div>
             {/* Live Category Cards */}
             {latestSub && (
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -843,7 +935,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
                   <XAxis dataKey="day_label" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                   <Legend />
                   <Line type="monotone" dataKey="retail_x" name="Retail" stroke="#2962ff" strokeWidth={2} />
                   <Line type="monotone" dataKey="nii_x" name="NII" stroke="#f59e0b" strokeWidth={2} />
@@ -857,7 +949,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
               <table className="w-full text-xs text-left">
                 <thead>
                   <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
-                    <th className="py-2.5 px-3">Timestamp</th>
+                    <th className="py-2.5 px-3">Updated</th>
                     <th className="py-2.5 px-3">Day</th>
                     <th className="py-2.5 px-3 text-right">Retail</th>
                     <th className="py-2.5 px-3 text-right">NII</th>
@@ -870,14 +962,14 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
                   {ipo.subscriptions.map((s, idx) => (
                     <tr key={idx} style={{ borderColor: "var(--border-subtle)" }}>
-                      <td className="py-2.5 px-3 font-mono-num">{s.recorded_at || "—"}</td>
-                      <td className="py-2.5 px-3">{s.day_label || "—"}</td>
+                      <td className="py-2.5 px-3 font-mono-num whitespace-nowrap">{fmtSubTimestamp(s.recorded_at)}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">{s.day_label || "—"}</td>
                       <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.retail_x)}</td>
                       <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.nii_x)}</td>
                       <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.qib_x)}</td>
                       <td className="py-2.5 px-3 font-mono-num text-right">{fmtSub(s.employee_x)}</td>
                       <td className="py-2.5 px-3 font-mono-num text-right font-bold">{fmtSub(s.total_x)}</td>
-                      <td className="py-2.5 px-3">{s.source || "—"}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">{s.source || "—"}</td>
                     </tr>
                   ))}
                 </tbody>

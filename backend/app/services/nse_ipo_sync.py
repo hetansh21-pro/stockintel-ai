@@ -540,28 +540,53 @@ def enrich_single_nse_ipo(db: Session, ipo: IPOMaster) -> bool:
         return False
 
 
-def enrich_subscription_breakdown_from_ipoji(db: Session, ipo: IPOMaster) -> bool:
+def _ipoji_candidate_urls(ipo: IPOMaster) -> List[str]:
+    urls: List[str] = []
+    if ipo.source_url and "ipoji.com/ipo/" in ipo.source_url:
+        urls.append(ipo.source_url)
+    base_name = _clean_ipoji_name(ipo.company_name or "")
+    stripped = re.sub(
+        r"\b(?:private|pvt\.?|limited|ltd\.?|india|public|corp\.?|corporation|inc\.?|ipo)\b",
+        " ",
+        base_name,
+        flags=re.I,
+    )
+    for variant in (stripped, base_name):
+        s = re.sub(r"[^a-z0-9]+", "-", variant.lower()).strip("-")
+        if not s:
+            continue
+        for u in (
+            f"https://www.ipoji.com/ipo/{s}-ipo",
+            f"https://www.ipoji.com/ipo/{s}",
+        ):
+            if u not in urls:
+                urls.append(u)
+    return urls
+
+
+def enrich_subscription_breakdown_from_ipoji(
+    db: Session, ipo: IPOMaster, force: bool = False
+) -> bool:
     """
     On-demand enricher for Retail (RII), NII (HNI), QIB, and Employee subscription multipliers
     from IPOJi's public detail page when NSE summary lacks the category breakdown.
-    Persists directly to DB so it only fetches once per IPO.
+    Persists directly to DB so it only fetches once per IPO (unless force=True).
     """
     latest = (
         sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
         if ipo.subscriptions
         else None
     )
-    if latest and latest.retail_x is not None and latest.nii_x is not None and latest.qib_x is not None:
+    if (
+        not force
+        and latest
+        and latest.retail_x is not None
+        and latest.nii_x is not None
+        and latest.qib_x is not None
+    ):
         return False
 
-    candidate_urls: List[str] = []
-    if ipo.source_url and "ipoji.com/ipo/" in ipo.source_url:
-        candidate_urls.append(ipo.source_url)
-    clean_slug = re.sub(r"[^a-z0-9]+", "-", _clean_ipoji_name(ipo.company_name).lower()).strip("-")
-    if clean_slug:
-        u1 = f"https://www.ipoji.com/ipo/{clean_slug}-ipo"
-        if u1 not in candidate_urls:
-            candidate_urls.append(u1)
+    candidate_urls = _ipoji_candidate_urls(ipo)
 
     hdrs = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -599,22 +624,24 @@ def enrich_subscription_breakdown_from_ipoji(db: Session, ipo: IPOMaster) -> boo
     if not any(v is not None for v in (qib_x, nii_x, retail_x)):
         return False
 
+    now = datetime.now(timezone.utc)
     if latest:
-        if latest.qib_x is None and qib_x is not None:
+        if qib_x is not None and (force or latest.qib_x is None):
             latest.qib_x = qib_x
-        if latest.nii_x is None and nii_x is not None:
+        if nii_x is not None and (force or latest.nii_x is None):
             latest.nii_x = nii_x
-        if latest.retail_x is None and retail_x is not None:
+        if retail_x is not None and (force or latest.retail_x is None):
             latest.retail_x = retail_x
-        if latest.employee_x is None and emp_x is not None:
+        if emp_x is not None and (force or latest.employee_x is None):
             latest.employee_x = emp_x
-        if latest.total_x is None and total_x is not None:
+        if total_x is not None and (force or latest.total_x is None):
             latest.total_x = total_x
+        if force:
+            latest.recorded_at = now
         if used_url:
             latest.source = "NSE / IPOJi"
             latest.source_url = used_url
     else:
-        now = datetime.now(timezone.utc)
         db.add(
             IPOSubscription(
                 ipo_id=ipo.id,

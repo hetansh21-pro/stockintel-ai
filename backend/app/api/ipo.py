@@ -603,17 +603,22 @@ def get_historical_analytics(
 
 
 @router.get("/{slug}/subscription")
-def get_ipo_subscription(slug: str, db: Session = Depends(get_db)):
+def get_ipo_subscription(
+    slug: str,
+    refresh: bool = Query(False),
+    db: Session = Depends(get_db),
+):
     ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
     if not ipo:
         raise HTTPException(status_code=404, detail="IPO not found.")
-    try:
-        from app.services.nse_ipo_sync import enrich_subscription_breakdown_from_ipoji
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        try:
+            from app.services.nse_ipo_sync import enrich_subscription_breakdown_from_ipoji
 
-        if enrich_subscription_breakdown_from_ipoji(db, ipo):
-            db.refresh(ipo)
-    except Exception:
-        pass
+            if enrich_subscription_breakdown_from_ipoji(db, ipo, force=refresh):
+                db.refresh(ipo)
+        except Exception:
+            pass
     history = sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)
     return {
         "slug": ipo.slug,
@@ -1143,6 +1148,25 @@ def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
         from app.services.nse_ipo_sync import enrich_single_nse_ipo
 
         enrich_single_nse_ipo(db, ipo)
+    if (
+        (ipo.status or "").lower() in ("open", "closed", "listed")
+        and "PYTEST_CURRENT_TEST" not in os.environ
+    ):
+        latest_sub = (
+            sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
+            if ipo.subscriptions
+            else None
+        )
+        if not latest_sub or any(
+            v is None for v in (latest_sub.retail_x, latest_sub.nii_x, latest_sub.qib_x)
+        ):
+            try:
+                from app.services.nse_ipo_sync import enrich_subscription_breakdown_from_ipoji
+
+                if enrich_subscription_breakdown_from_ipoji(db, ipo):
+                    db.refresh(ipo)
+            except Exception:
+                pass
     summary = _serialize_summary(ipo)
     summary["description"] = ipo.description
     summary["documents"] = [
