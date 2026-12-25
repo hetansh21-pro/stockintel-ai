@@ -30,6 +30,7 @@ import { startBackgroundPrefetch } from "@/lib/backgroundPrefetch";
 import { LANGUAGE_OPTIONS, pick4, tr } from "@/lib/i18n";
 import { AuthModal } from "./AuthModal";
 import { CompanyLogo } from "./CompanyLogo";
+import { fastSearchStocks, getInstantCachedSearch } from "@/lib/fastSearch";
 import { KeyboardShortcutProvider } from "./keyboard/KeyboardShortcutProvider";
 
 const MAIN_NAV = [
@@ -125,13 +126,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const q = query.trim();
+    if (q.length >= 1) {
+      const instant = getInstantCachedSearch(q, tryLive);
+      if (instant) setSearchResults(instant);
+    }
     const timer = setTimeout(() => {
-      if (query.trim().length >= 1 || dropdownOpen) {
-        apiFetch<{ results: any[] }>(`/api/stocks/search?q=${encodeURIComponent(query.trim())}&include_live=${tryLive}`)
-          .then((d) => setSearchResults(d.results || []))
-          .catch(() => setSearchResults([]));
+      if (q.length >= 1 || dropdownOpen) {
+        fastSearchStocks(q, tryLive)
+          .then((rows) => setSearchResults(rows))
+          .catch(() => {});
       }
-    }, 180);
+    }, 90);
     return () => clearTimeout(timer);
   }, [query, dropdownOpen, tryLive]);
 

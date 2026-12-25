@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { fastSearchStocks, getInstantCachedSearch } from "@/lib/fastSearch";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
 export interface StockSearchResult {
@@ -67,27 +67,28 @@ export function StockSearchInput({
     }
     const excluded = new Set(excludeKey ? excludeKey.split(",") : []);
     let cancelled = false;
-    setLoading(true);
+    // Instant 0ms cached / prefix results while refreshing live matches
+    const instant = getInstantCachedSearch(trimmed, true);
+    if (instant) {
+      setResults(instant.filter((r) => !excluded.has(r.symbol.toUpperCase())));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const timer = setTimeout(() => {
-      apiFetch<{ results: StockSearchResult[] }>(
-        `/api/stocks/search?q=${encodeURIComponent(trimmed)}&include_live=true`
-      )
-        .then((res) => {
+      fastSearchStocks(trimmed, true)
+        .then((rows) => {
           if (!cancelled) {
-            setResults(
-              (res.results || []).filter(
-                (r) => !excluded.has(r.symbol.toUpperCase())
-              )
-            );
+            setResults(rows.filter((r) => !excluded.has(r.symbol.toUpperCase())));
           }
         })
         .catch(() => {
-          if (!cancelled) setResults([]);
+          if (!cancelled && !instant) setResults([]);
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    }, 220);
+    }, 90);
     return () => {
       cancelled = true;
       clearTimeout(timer);

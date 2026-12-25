@@ -102,3 +102,14 @@ textarea {
   background: rgba(100, 116, 139, 0.25);
   border-radius: 999px;
 }
+
+/* Global sharp institutional terminal styling — crisp corners across all pages */
+.rounded-2xl {
+  border-radius: 0.25rem !important;
+}
+.rounded-xl {
+  border-radius: 0.25rem !important;
+}
+.rounded-lg {
+  border-radius: 0.2rem !important;
+}

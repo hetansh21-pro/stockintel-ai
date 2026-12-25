@@ -35,6 +35,7 @@ import { useApp } from "@/context/AppContext";
 import { apiFetch, formatCr, formatINR, formatPct } from "@/lib/api";
 import { pick4, tr } from "@/lib/i18n";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { fastSearchStocks, getInstantCachedSearch } from "@/lib/fastSearch";
 import { StockSearchInput, StockSearchResult } from "@/components/StockSearchInput";
 
 const DONUT_COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#0ea5e9", "#8b5cf6"];
@@ -104,13 +105,18 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
+    const q = heroQuery.trim();
+    if (q.length >= 1) {
+      const instant = getInstantCachedSearch(q, tryLive);
+      if (instant) setHeroResults(instant);
+    }
     const timer = setTimeout(() => {
-      if (heroQuery.trim().length >= 1 || heroOpen) {
-        apiFetch<{ results: any[] }>(`/api/stocks/search?q=${encodeURIComponent(heroQuery.trim())}&include_live=${tryLive}`)
-          .then((d) => setHeroResults(d.results || []))
-          .catch(() => setHeroResults([]));
+      if (q.length >= 1 || heroOpen) {
+        fastSearchStocks(q, tryLive)
+          .then((rows) => setHeroResults(rows))
+          .catch(() => {});
       }
-    }, 180);
+    }, 90);
     return () => clearTimeout(timer);
   }, [heroQuery, heroOpen, tryLive]);
 
