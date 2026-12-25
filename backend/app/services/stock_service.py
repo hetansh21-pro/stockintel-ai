@@ -237,6 +237,41 @@ def _build_stock_news(company: Dict[str, Any], try_live: bool = True) -> List[Di
     return items[:12]
 
 
+_GLOBAL_AND_CRYPTO_CATALOG = [
+    # Crypto / Digital Assets (24/7 Live)
+    {"symbol": "BTC-USD", "company_name": "Bitcoin (BTC / USD)", "short_name": "Bitcoin", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "BTC", "logo_color": "#f59e0b", "website": "https://bitcoin.org"},
+    {"symbol": "ETH-USD", "company_name": "Ethereum (ETH / USD)", "short_name": "Ethereum", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "ETH", "logo_color": "#6366f1", "website": "https://ethereum.org"},
+    {"symbol": "SOL-USD", "company_name": "Solana (SOL / USD)", "short_name": "Solana", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "SOL", "logo_color": "#14b8a6", "website": "https://solana.com"},
+    {"symbol": "BNB-USD", "company_name": "BNB (BNB / USD)", "short_name": "BNB", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "BNB", "logo_color": "#eab308", "website": "https://bnbchain.org"},
+    {"symbol": "XRP-USD", "company_name": "XRP Ripple (XRP / USD)", "short_name": "XRP", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "XRP", "logo_color": "#3b82f6", "website": "https://ripple.com"},
+    {"symbol": "DOGE-USD", "company_name": "Dogecoin (DOGE / USD)", "short_name": "Dogecoin", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "DOG", "logo_color": "#f59e0b", "website": "https://dogecoin.com"},
+    {"symbol": "ADA-USD", "company_name": "Cardano (ADA / USD)", "short_name": "Cardano", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "ADA", "logo_color": "#2563eb", "website": "https://cardano.org"},
+    {"symbol": "AVAX-USD", "company_name": "Avalanche (AVAX / USD)", "short_name": "Avalanche", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "AVX", "logo_color": "#ef4444", "website": "https://avax.network"},
+    {"symbol": "DOT-USD", "company_name": "Polkadot (DOT / USD)", "short_name": "Polkadot", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "DOT", "logo_color": "#ec4899", "website": "https://polkadot.network"},
+    {"symbol": "LINK-USD", "company_name": "Chainlink (LINK / USD)", "short_name": "Chainlink", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "LNK", "logo_color": "#3b82f6", "website": "https://chain.link"},
+    {"symbol": "LTC-USD", "company_name": "Litecoin (LTC / USD)", "short_name": "Litecoin", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "LTC", "logo_color": "#64748b", "website": "https://litecoin.org"},
+    {"symbol": "SHIB-USD", "company_name": "Shiba Inu (SHIB / USD)", "short_name": "Shiba Inu", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "SHB", "logo_color": "#f97316", "website": "https://shibatoken.com"},
+    {"symbol": "TRX-USD", "company_name": "TRON (TRX / USD)", "short_name": "TRON", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "TRX", "logo_color": "#ef4444", "website": "https://tron.network"},
+    {"symbol": "POL-USD", "company_name": "Polygon (POL / USD)", "short_name": "Polygon", "exchange": "CRYPTO", "market": "GLOBAL", "sector": "Digital Assets", "industry": "Cryptocurrency", "logo_initials": "POL", "logo_color": "#8b5cf6", "website": "https://polygon.technology"},
+    # Top International / US Equities
+    {"symbol": "AAPL", "company_name": "Apple Inc.", "short_name": "Apple", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Technology", "industry": "Consumer Electronics", "logo_initials": "AAP", "logo_color": "#334155", "website": "https://apple.com"},
+    {"symbol": "MSFT", "company_name": "Microsoft Corporation", "short_name": "Microsoft", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Technology", "industry": "Software", "logo_initials": "MSF", "logo_color": "#0284c7", "website": "https://microsoft.com"},
+    {"symbol": "NVDA", "company_name": "NVIDIA Corporation", "short_name": "NVIDIA", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Technology", "industry": "Semiconductors", "logo_initials": "NVD", "logo_color": "#16a34a", "website": "https://nvidia.com"},
+    {"symbol": "TSLA", "company_name": "Tesla Inc.", "short_name": "Tesla", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Automotive", "industry": "Electric Vehicles", "logo_initials": "TSL", "logo_color": "#dc2626", "website": "https://tesla.com"},
+    {"symbol": "GOOGL", "company_name": "Alphabet Inc. (Google)", "short_name": "Google", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Technology", "industry": "Internet", "logo_initials": "GOO", "logo_color": "#2563eb", "website": "https://abc.xyz"},
+    {"symbol": "AMZN", "company_name": "Amazon.com Inc.", "short_name": "Amazon", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Consumer", "industry": "E-Commerce & Cloud", "logo_initials": "AMZ", "logo_color": "#f59e0b", "website": "https://amazon.com"},
+    {"symbol": "META", "company_name": "Meta Platforms Inc.", "short_name": "Meta", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Technology", "industry": "Social Media", "logo_initials": "MET", "logo_color": "#2563eb", "website": "https://meta.com"},
+    {"symbol": "AMD", "company_name": "Advanced Micro Devices", "short_name": "AMD", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Technology", "industry": "Semiconductors", "logo_initials": "AMD", "logo_color": "#16a34a", "website": "https://amd.com"},
+    {"symbol": "NFLX", "company_name": "Netflix Inc.", "short_name": "Netflix", "exchange": "NASDAQ", "market": "GLOBAL", "sector": "Media", "industry": "Streaming", "logo_initials": "NFL", "logo_color": "#dc2626", "website": "https://netflix.com"},
+    # Forex & Commodities
+    {"symbol": "GC=F", "company_name": "Gold Futures (XAU/USD)", "short_name": "Gold", "exchange": "COMMODITY", "market": "GLOBAL", "sector": "Commodities", "industry": "Precious Metals", "logo_initials": "XAU", "logo_color": "#eab308", "website": ""},
+    {"symbol": "SI=F", "company_name": "Silver Futures (XAG/USD)", "short_name": "Silver", "exchange": "COMMODITY", "market": "GLOBAL", "sector": "Commodities", "industry": "Precious Metals", "logo_initials": "XAG", "logo_color": "#94a3b8", "website": ""},
+    {"symbol": "CL=F", "company_name": "Crude Oil WTI Futures", "short_name": "Crude Oil", "exchange": "COMMODITY", "market": "GLOBAL", "sector": "Commodities", "industry": "Energy", "logo_initials": "OIL", "logo_color": "#334155", "website": ""},
+    {"symbol": "USDINR=X", "company_name": "USD / INR Exchange Rate", "short_name": "USD/INR", "exchange": "FOREX", "market": "GLOBAL", "sector": "Currencies", "industry": "Forex", "logo_initials": "USD", "logo_color": "#059669", "website": ""},
+    {"symbol": "EURUSD=X", "company_name": "EUR / USD Exchange Rate", "short_name": "EUR/USD", "exchange": "FOREX", "market": "GLOBAL", "sector": "Currencies", "industry": "Forex", "logo_initials": "EUR", "logo_color": "#2563eb", "website": ""},
+]
+
+
 def search_stocks_enriched(
     query: str = "",
     sector: str = "",
@@ -303,6 +338,27 @@ def search_stocks_enriched(
 
     if is_full_catalog:
         cache.set("catalog_enriched", results, ttl_seconds=600)
+
+    if query.strip():
+        q_low = query.strip().lower()
+        for item in _GLOBAL_AND_CRYPTO_CATALOG:
+            if item["symbol"] in seen_symbols:
+                continue
+            hay = f"{item['symbol']} {item['company_name']} {item['short_name']} {item['exchange']} {item['industry']}".lower()
+            if q_low in hay:
+                seen_symbols.add(item["symbol"])
+                results.insert(0, {
+                    **item,
+                    "bse_code": "",
+                    "isin": "",
+                    "current_price": None,
+                    "daily_change_pct": None,
+                    "market_cap_cr": None,
+                    "pe_ratio": None,
+                    "fundamental_score": None,
+                    "data_mode": "Live",
+                    "last_updated": None,
+                })
 
     if include_external_search and len(query.strip()) >= 2:
         live_hits = provider_chain.search_live_symbols(query)

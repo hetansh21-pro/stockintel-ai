@@ -103,7 +103,7 @@ import {
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
 import { DirectChartTradingOverlay, ChartPendingOrder } from "@/components/charts/DirectChartTradingOverlay";
-import { getNseMarketStatus, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
+import { getNseMarketStatus, getSymbolMarketStatus, isCryptoSymbol, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
 import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
@@ -1661,7 +1661,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         }) + " UTC+5:30"
       );
 
-      const marketOpenNow = isNseMarketOpenNow();
+      const marketOpenNow = getSymbolMarketStatus(symbol).isOpen;
       setIsMarketOpen((prev) => (prev === marketOpenNow ? prev : marketOpenNow));
 
       const m = (interval || "").trim().toLowerCase().match(/^(\d+)(m|h)$/);
@@ -2605,7 +2605,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     const applyIncomingTick = (d: any) => {
       if (cancelled || dataKeyRef.current !== expectedKey) return;
-      if (!isNseMarketOpenNow()) return;
+      if (!getSymbolMarketStatus(symbol).isOpen) return;
       const price = Number(d?.price);
       if (!price || Number.isNaN(price)) return;
 
@@ -3700,7 +3700,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               }
               title={
                 !isMarketOpen
-                  ? `${getNseMarketStatus().label} · Live updates paused`
+                  ? `${getSymbolMarketStatus(symbol).label} · Live updates paused`
                   : liveFeedOn
                   ? "Live Streaming Active (~0.5s SSE · Click to pause)"
                   : "Live Streaming Paused (Click to resume)"

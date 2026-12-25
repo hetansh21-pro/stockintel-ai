@@ -140,6 +140,62 @@ export function getNseMarketStatus(now: Date = new Date()): NseMarketStatus {
   }
 }
 
+export function isCryptoSymbol(symbol?: string | null): boolean {
+  const s = (symbol || "").trim().toUpperCase();
+  return (
+    s.endsWith("-USD") ||
+    s.endsWith("-INR") ||
+    s.endsWith("-USDT") ||
+    ["BTC", "BITCOIN", "ETH", "ETHEREUM", "SOL", "SOLANA", "BNB", "XRP", "RIPPLE", "DOGE", "DOGECOIN", "ADA", "AVAX", "DOT", "LINK", "LTC", "SHIB", "TRX", "POL", "MATIC"].includes(s)
+  );
+}
+
+export function isGlobalNonIndianSymbol(symbol?: string | null): boolean {
+  const s = (symbol || "").trim().toUpperCase();
+  if (isCryptoSymbol(s)) return true;
+  if (s.endsWith("=X") || s.endsWith("=F")) return true;
+  return ["AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "AMD", "NFLX", "GOLD", "SILVER", "OIL"].includes(s);
+}
+
+export function getSymbolMarketStatus(symbol?: string | null, now: Date = new Date()): NseMarketStatus {
+  const s = (symbol || "").trim().toUpperCase();
+  if (isCryptoSymbol(s)) {
+    return {
+      isOpen: true,
+      reason: "OPEN",
+      label: "24/7 Live · Crypto",
+      istDateStr: "",
+      minsInDay: 0,
+    };
+  }
+  if (s.endsWith("=X") || s.endsWith("=F") || ["GOLD", "SILVER", "OIL"].includes(s)) {
+    const enDay = now.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short" });
+    const open = enDay !== "Sat" && enDay !== "Sun";
+    return {
+      isOpen: open,
+      reason: open ? "OPEN" : "WEEKEND",
+      label: open ? "Global Market Open" : "Market Closed · Weekend",
+      istDateStr: "",
+      minsInDay: 0,
+    };
+  }
+  if (["AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "AMD", "NFLX"].includes(s)) {
+    try {
+      const sv = now.toLocaleString("sv-SE", { timeZone: "America/New_York" });
+      const mins = Number(sv.slice(11, 13)) * 60 + Number(sv.slice(14, 16));
+      const enDay = now.toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short" });
+      if (enDay === "Sat" || enDay === "Sun") {
+        return { isOpen: false, reason: "WEEKEND", label: "US Market Closed · Weekend", istDateStr: sv.slice(0, 10), minsInDay: mins };
+      }
+      if (mins >= 570 && mins < 960) {
+        return { isOpen: true, reason: "OPEN", label: "US Market Open (ET)", istDateStr: sv.slice(0, 10), minsInDay: mins };
+      }
+      return { isOpen: false, reason: mins < 570 ? "PRE_OPEN" : "AFTER_CLOSE", label: "US Market Closed (09:30–16:00 ET)", istDateStr: sv.slice(0, 10), minsInDay: mins };
+    } catch {}
+  }
+  return getNseMarketStatus(now);
+}
+
 export function isNseMarketOpenNow(now: Date = new Date()): boolean {
   return getNseMarketStatus(now).isOpen;
 }

@@ -306,19 +306,28 @@ def _fetch_tradingview_nse_logo(sym: str, name: str = "") -> Optional[Tuple[byte
                 "LTI": "LTIM",
                 "MINDTREE": "LTIM",
                 "SRTRANSFIN": "SHRIRAMFIN",
+                "BITCOIN": "BTCUSD",
+                "ETHEREUM": "ETHUSD",
+                "SOLANA": "SOLUSD",
             }
             if sym in alias_tv:
                 queries.insert(0, alias_tv[sym])
+            base_crypto = re.sub(r"-(USD|INR|USDT)$", "", sym)
+            is_crypto = base_crypto != sym
+            if is_crypto:
+                queries.insert(0, f"{base_crypto}USD")
+                queries.append(base_crypto)
             if sym.isdigit() and name:
                 cleaned_n = _clean_company_query(name, sym)
                 if cleaned_n and cleaned_n not in queries:
                     queries.append(cleaned_n)
+            exch_list = ("CRYPTO", "BINANCE", "COINBASE") if is_crypto else ("NSE", "BSE", "NASDAQ", "NYSE", "CRYPTO")
             for q in queries:
-                for exch in ("NSE", "BSE"):
+                for exch in exch_list:
                     try:
                         r = client.get(
                             "https://symbol-search.tradingview.com/symbol_search/v3/",
-                            params={"text": q, "exchange": exch, "search_type": "stocks"},
+                            params={"text": q, "exchange": exch, "search_type": "crypto" if exch in ("CRYPTO", "BINANCE", "COINBASE") else "stocks"},
                         )
                         if r.status_code != 200:
                             continue
@@ -328,7 +337,7 @@ def _fetch_tradingview_nse_logo(sym: str, name: str = "") -> Optional[Tuple[byte
                             logoid = str(item.get("logoid") or "").strip()
                             if not logoid:
                                 continue
-                            if it_sym == sym or it_sym == q.upper() or sym.isdigit():
+                            if it_sym == sym or it_sym == q.upper() or (is_crypto and it_sym.startswith(base_crypto)) or sym.isdigit():
                                 svg_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg"
                                 sr = client.get(svg_url)
                                 ct = sr.headers.get("Content-Type", "image/svg+xml").split(";")[0].strip()

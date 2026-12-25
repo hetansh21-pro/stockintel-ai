@@ -321,7 +321,55 @@ _INDEX_ALIASES: Dict[str, str] = {
     "LTI": "LTIM.NS",
     "MINDTREE": "LTIM.NS",
     "SRTRANSFIN": "SHRIRAMFIN.NS",
+    # Crypto / Digital Currencies (24/7 live via Yahoo Finance)
+    "BTC": "BTC-USD",
+    "BITCOIN": "BTC-USD",
+    "ETH": "ETH-USD",
+    "ETHEREUM": "ETH-USD",
+    "SOL": "SOL-USD",
+    "SOLANA": "SOL-USD",
+    "BNB": "BNB-USD",
+    "XRP": "XRP-USD",
+    "RIPPLE": "XRP-USD",
+    "DOGE": "DOGE-USD",
+    "DOGECOIN": "DOGE-USD",
+    "ADA": "ADA-USD",
+    "CARDANO": "ADA-USD",
+    "DOT": "DOT-USD",
+    "AVAX": "AVAX-USD",
+    "LINK": "LINK-USD",
+    "LTC": "LTC-USD",
+    "SHIB": "SHIB-USD",
+    "TRX": "TRX-USD",
+    "MATIC": "POL-USD",
+    "POL": "POL-USD",
+    # Forex & Global Commodities
+    "GOLD": "GC=F",
+    "XAUUSD": "GC=F",
+    "SILVER": "SI=F",
+    "XAGUSD": "SI=F",
+    "CRUDEOIL": "CL=F",
+    "OIL": "CL=F",
+    "USDINR": "USDINR=X",
+    "EURUSD": "EURUSD=X",
+    "GBPUSD": "GBPUSD=X",
 }
+
+
+def _is_crypto_or_fx(ticker: str) -> bool:
+    t = (ticker or "").upper()
+    return t.endswith("-USD") or t.endswith("-INR") or t.endswith("-USDT") or t.endswith("=X") or t.endswith("=F")
+
+
+def _resolve_yf_candidates(sym_raw: str) -> List[str]:
+    mapped = _INDEX_ALIASES.get(sym_raw)
+    if mapped:
+        return [mapped]
+    if sym_raw.startswith("^") or "." in sym_raw or _is_crypto_or_fx(sym_raw):
+        return [sym_raw]
+    clean = sym_raw.replace(".NS", "").replace(".BO", "")
+    # Prefer NSE/BSE for Indian equities, then bare ticker for US/international stocks (AAPL, NVDA, TSLA, etc.)
+    return [f"{clean}.NS", f"{clean}.BO", clean]
 
 _OHLCV_CONFIG: Dict[str, Dict[str, Any]] = {
     "1m": {"yf_interval": "1m", "default_range": "7d", "ttl": 5, "intraday": True, "bucket_min": 0, "group_n": 1},
@@ -540,14 +588,8 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
         if cached is not None:
             return cached
 
-    mapped = _INDEX_ALIASES.get(sym_raw)
-    if mapped:
-        candidates = [mapped]
-    elif sym_raw.startswith("^") or "." in sym_raw:
-        candidates = [sym_raw]
-    else:
-        clean = sym_raw.replace(".NS", "").replace(".BO", "")
-        candidates = [f"{clean}.NS", f"{clean}.BO"]
+    candidates = _resolve_yf_candidates(sym_raw)
+    is_crypto_fx = any(_is_crypto_or_fx(c) for c in candidates[:1])
 
     candles: List[Dict[str, Any]] = []
     used_source = "Unavailable"
@@ -712,14 +754,18 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
             key=lambda c: int(c["time"]) if is_intraday else str(c["time"]),
         )[-1200:]
 
-    if candles and is_intraday:
-        # Remove any stale holiday/weekend zero-range bars Yahoo occasionally emits
+    is_indian_session = used_source.endswith(".NS)") or used_source.endswith(".BO)") or sym_raw in {
+        "NIFTY", "NIFTY50", "NIFTY 50", "SENSEX", "BANKNIFTY", "NIFTYBANK", "NIFTYIT", "CNXIT", "CNXFIN", "FINNIFTY", "INDIAVIX"
+    }
+    if candles and is_intraday and is_indian_session and not is_crypto_fx:
+        # Remove any stale holiday/weekend zero-range bars Yahoo occasionally emits for NSE/BSE
         candles = [
             b for b in candles
             if _is_nse_trading_day(datetime.fromtimestamp(int(b["time"]) - 19800, tz=IST))
         ] or candles
 
-    if candles and is_intraday and _is_nse_session_open_now():
+    should_fold_live = is_crypto_fx or (is_indian_session and _is_nse_session_open_now())
+    if candles and is_intraday and should_fold_live:
         step_min_live = int(cfg.get("bucket_min", 0)) or _YF_INTERVAL_MINUTES.get(cfg["yf_interval"], 1)
         try:
             live_q = get_live_price_tick(sym_raw)
@@ -787,14 +833,8 @@ def get_live_price_tick(symbol: str) -> Dict[str, Any]:
     if micro is not None and now_mono < micro[0]:
         return micro[1]
 
-    mapped = _INDEX_ALIASES.get(sym_raw)
-    if mapped:
-        candidates = [mapped]
-    elif sym_raw.startswith("^") or "." in sym_raw:
-        candidates = [sym_raw]
-    else:
-        clean = sym_raw.replace(".NS", "").replace(".BO", "")
-        candidates = [f"{clean}.NS", f"{clean}.BO"]
+    candidates = _resolve_yf_candidates(sym_raw)
+    is_crypto_fx = any(_is_crypto_or_fx(c) for c in candidates[:1])
 
     global _RAW_YAHOO_COOLDOWN_UNTIL
     preferred = _LIVE_ROUTE_CACHE.get(sym_raw)
