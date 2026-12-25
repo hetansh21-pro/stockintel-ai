@@ -429,7 +429,10 @@ export function DirectChartTradingOverlay({
 
   const openQuickOrder = (side: "BUY" | "SELL") => {
     if (!currentPrice || currentPrice <= 0) return;
-    const qty = Math.max(1, Math.floor(Number(quickQty) || defaultQty || 1));
+    const rawQty = Number(quickQty);
+    const qty = isUsdMarket
+      ? (Number.isFinite(rawQty) && rawQty > 0 ? +rawQty.toFixed(6) : 0.1)
+      : Math.max(1, Math.floor(rawQty || defaultQty || 1));
     // If user clicks SELL while holding a LONG, open position close / partial close sheet instead!
     if (side === "SELL" && activeOpenTrade && activeOpenTrade.side === "LONG") {
       setCloseQtyInput(String(activeOpenTrade.qty));
@@ -506,7 +509,12 @@ export function DirectChartTradingOverlay({
             >
               <button
                 type="button"
-                onClick={() => setQuickQty(String(Math.max(1, (Math.floor(Number(quickQty)) || 1) - 1)))}
+                onClick={() => {
+                  const cur = Number(quickQty) || (isUsdMarket ? 0.1 : 1);
+                  const step = isUsdMarket ? 0.1 : 1;
+                  const next = Math.max(isUsdMarket ? 0.01 : 1, +(cur - step).toFixed(4));
+                  setQuickQty(String(next));
+                }}
                 className="px-1.5 py-1 hover:bg-white/10 cursor-pointer"
                 title="Decrease quantity"
               >
@@ -514,15 +522,21 @@ export function DirectChartTradingOverlay({
               </button>
               <input
                 type="number"
-                min={1}
+                min={isUsdMarket ? 0.001 : 1}
+                step={isUsdMarket ? "any" : 1}
                 value={quickQty}
                 onChange={(e) => setQuickQty(e.target.value)}
-                className="w-12 text-center bg-transparent text-[11px] font-mono-num font-bold outline-none"
+                className="w-14 text-center bg-transparent text-[11px] font-mono-num font-bold outline-none"
                 title="Order Quantity"
               />
               <button
                 type="button"
-                onClick={() => setQuickQty(String((Math.floor(Number(quickQty)) || 0) + 1))}
+                onClick={() => {
+                  const cur = Number(quickQty) || 0;
+                  const step = isUsdMarket ? 0.1 : 1;
+                  const next = +(cur + step).toFixed(4);
+                  setQuickQty(String(next));
+                }}
                 className="px-1.5 py-1 hover:bg-white/10 cursor-pointer"
                 title="Increase quantity"
               >
@@ -941,15 +955,22 @@ export function DirectChartTradingOverlay({
                 <span style={{ color: "var(--text-muted)" }}>Quantity</span>
                 <input
                   type="number"
-                  min={1}
+                  min={isUsdMarket ? 0.0001 : 1}
+                  step={isUsdMarket ? "any" : 1}
                   value={orderDraft.qty}
-                  onChange={(e) => setOrderDraft({ ...orderDraft, qty: Math.max(1, Math.floor(Number(e.target.value) || 1)) })}
+                  onChange={(e) => {
+                    const raw = Number(e.target.value);
+                    const next = isUsdMarket
+                      ? (Number.isFinite(raw) && raw > 0 ? +raw.toFixed(6) : 0)
+                      : Math.max(1, Math.floor(raw || 1));
+                    setOrderDraft({ ...orderDraft, qty: next });
+                  }}
                   className="w-full px-2.5 py-1.5 rounded-lg border bg-transparent font-mono-num font-bold"
                   style={{ borderColor: panelBorder }}
                 />
               </label>
               <label className="space-y-1">
-                <span style={{ color: "var(--text-muted)" }}>Price (₹)</span>
+                <span style={{ color: "var(--text-muted)" }}>Price ({cSym})</span>
                 <input
                   type="number"
                   step="0.05"

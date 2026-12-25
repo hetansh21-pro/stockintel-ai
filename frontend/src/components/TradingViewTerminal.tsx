@@ -3202,7 +3202,10 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     sl?: number;
     tp?: number;
   }) => {
-    const qty = Math.max(1, Math.floor(payload.qty));
+    const rawQ = Number(payload.qty);
+    const qty = isUsdMarket
+      ? (Number.isFinite(rawQ) && rawQ > 0 ? +rawQ.toFixed(6) : 0.1)
+      : Math.max(1, Math.floor(rawQ));
     const price = +payload.price.toFixed(2);
     const fx = isUsdMarket ? usdInrRate : 1;
     const priceInr = +(price * fx).toFixed(2);
@@ -5264,7 +5267,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                             <button
                               key={pct}
                               type="button"
-                              onClick={() => setQtyInput(String(Math.max(1, Math.floor((effCash * pct) / unitInr))))}
+                              onClick={() => {
+                                const raw = (effCash * pct) / unitInr;
+                                const q = isUsdMarket ? Math.max(0.001, +raw.toFixed(4)) : Math.max(1, Math.floor(raw));
+                                setQtyInput(String(q));
+                              }}
                               className="px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer hover:opacity-85"
                               style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
                             >
@@ -5277,7 +5284,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   </div>
                   <input
                     type="number"
-                    min={1}
+                    min={isUsdMarket ? 0.0001 : 1}
+                    step={isUsdMarket ? "any" : 1}
                     value={qtyInput}
                     onChange={(e) => setQtyInput(e.target.value)}
                     className="w-full rounded border px-2.5 py-1.5 text-xs font-mono-num bg-transparent focus:outline-none"
