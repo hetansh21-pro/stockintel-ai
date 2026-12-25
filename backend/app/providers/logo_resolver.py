@@ -261,9 +261,35 @@ def _save_disk_logo(sym: str, content: bytes, media_type: str) -> None:
         pass
 
 
-def _fetch_tradingview_nse_logo(sym: str) -> Optional[Tuple[bytes, str]]:
+def clear_logo_caches() -> Dict[str, int]:
+    """Clear all in-memory and persistent disk logo caches so every logo re-fetches fresh."""
+    removed_files = 0
+    try:
+        if _DISK_CACHE_DIR.exists():
+            for f in _DISK_CACHE_DIR.iterdir():
+                if f.is_file():
+                    try:
+                        f.unlink()
+                        removed_files += 1
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+    try:
+        # Clear all logo_ keys from in-memory cache if backed by a dict
+        store = getattr(cache, "_store", None) or getattr(cache, "_data", None)
+        if isinstance(store, dict):
+            keys = [k for k in list(store.keys()) if str(k).startswith("logo_")]
+            for k in keys:
+                store.pop(k, None)
+    except Exception:
+        pass
+    return {"removed_disk_files": removed_files}
+
+
+def _fetch_tradingview_nse_logo(sym: str, name: str = "") -> Optional[Tuple[bytes, str]]:
     """Fetch crisp official vector SVG logo from TradingView's public NSE/BSE symbol CDN."""
-    if not sym:
+    if not sym and not name:
         return None
     try:
         with httpx.Client(
@@ -271,30 +297,34 @@ def _fetch_tradingview_nse_logo(sym: str) -> Optional[Tuple[bytes, str]]:
             follow_redirects=True,
             headers={"Origin": "https://www.tradingview.com", "User-Agent": "Mozilla/5.0"},
         ) as client:
-            for exch in ("NSE", "BSE"):
-                try:
-                    r = client.get(
-                        "https://symbol-search.tradingview.com/symbol_search/v3/",
-                        params={"text": sym, "exchange": exch, "search_type": "stocks"},
-                    )
-                    if r.status_code != 200:
-                        continue
-                    items = (r.json() or {}).get("symbols") or []
-                    for item in items:
-                        it_sym = re.sub(r"<[^>]+>", "", str(item.get("symbol") or "")).strip().upper()
-                        logoid = str(item.get("logoid") or "").strip()
-                        if not logoid:
+            queries = [sym]
+            if sym.isdigit() and name:
+                cleaned_n = _clean_company_query(name, sym)
+                if cleaned_n and cleaned_n not in queries:
+                    queries.append(cleaned_n)
+            for q in queries:
+                for exch in ("NSE", "BSE"):
+                    try:
+                        r = client.get(
+                            "https://symbol-search.tradingview.com/symbol_search/v3/",
+                            params={"text": q, "exchange": exch, "search_type": "stocks"},
+                        )
+                        if r.status_code != 200:
                             continue
-                        if it_sym == sym or (sym.isdigit() and str(item.get("description") or "")):
-                            if it_sym != sym and not sym.isdigit():
+                        items = (r.json() or {}).get("symbols") or []
+                        for item in items:
+                            it_sym = re.sub(r"<[^>]+>", "", str(item.get("symbol") or "")).strip().upper()
+                            logoid = str(item.get("logoid") or "").strip()
+                            if not logoid:
                                 continue
-                            svg_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg"
-                            sr = client.get(svg_url)
-                            ct = sr.headers.get("Content-Type", "image/svg+xml").split(";")[0].strip()
-                            if sr.status_code == 200 and sr.content and len(sr.content) >= 64:
-                                return sr.content, (ct or "image/svg+xml")
-                except Exception:
-                    continue
+                            if it_sym == sym or sym.isdigit():
+                                svg_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg"
+                                sr = client.get(svg_url)
+                                ct = sr.headers.get("Content-Type", "image/svg+xml").split(";")[0].strip()
+                                if sr.status_code == 200 and sr.content and len(sr.content) >= 64:
+                                    return sr.content, (ct or "image/svg+xml")
+                    except Exception:
+                        continue
     except Exception:
         pass
     return None
@@ -306,7 +336,7 @@ def fetch_verified_company_logo(symbol: str, domain: str = "", name: str = "") -
         return None
 
     # Fast path: in-memory cache by symbol
-    sym_cache_key = f"logo_v5:{sym}"
+    sym_cache_key = f"logo_v6:{sym}"
     cached = cache.get(sym_cache_key)
     if cached is not None:
         if cached == "__NONE__":
@@ -325,7 +355,7 @@ def fetch_verified_company_logo(symbol: str, domain: str = "", name: str = "") -
         return data, ct
 
     # Layer 1: TradingView NSE/BSE official vector SVG logo CDN (covers nearly every Indian stock)
-    tv_logo = _fetch_tradingview_nse_logo(sym)
+    tv_logo = _fetch_tradingview_nse_logo(sym, name=name)
     if tv_logo is not None:
         data, media_type = tv_logo
         cache.set(

@@ -401,8 +401,16 @@ def get_research_history(
     return {"items": items}
 
 
+@router.post("/logo/clear-cache")
+def clear_company_logo_cache():
+    from app.providers.logo_resolver import clear_logo_caches
+
+    res = clear_logo_caches()
+    return {"ok": True, **res}
+
+
 @router.get("/logo/{symbol}")
-def get_company_logo(symbol: str, domain: str = Query(default=""), name: str = Query(default="")):
+def get_company_logo(symbol: str, domain: str = Query(default=""), name: str = Query(default=""), v: str = Query(default="")):
     resolved = fetch_verified_company_logo(symbol, domain, name)
     if not resolved:
         return Response(
