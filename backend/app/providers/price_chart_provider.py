@@ -337,6 +337,39 @@ _YF_INTERVAL_MINUTES: Dict[str, int] = {
 }
 
 
+_FIXED_NSE_HOLIDAYS_MMDD = {"01-26", "05-01", "08-15", "10-02", "12-25"}
+_MOVABLE_NSE_HOLIDAYS = {
+    # 2025
+    "2025-02-26", "2025-03-14", "2025-03-31", "2025-04-10", "2025-04-14",
+    "2025-04-18", "2025-08-27", "2025-10-21", "2025-10-22", "2025-11-05",
+    # 2026
+    "2026-02-15", "2026-03-03", "2026-03-20", "2026-03-26", "2026-03-31",
+    "2026-04-03", "2026-04-14", "2026-05-27", "2026-06-26", "2026-09-14",
+    "2026-10-20", "2026-11-08", "2026-11-10", "2026-11-24",
+    # 2027
+    "2027-03-06", "2027-03-10", "2027-03-22", "2027-03-26", "2027-04-14",
+    "2027-04-15", "2027-04-19", "2027-09-04", "2027-10-09", "2027-10-29",
+    "2027-11-14",
+}
+
+
+def _is_nse_trading_day(dt_ist: datetime) -> bool:
+    if dt_ist.weekday() >= 5:
+        return False
+    ds = dt_ist.strftime("%Y-%m-%d")
+    if ds in _MOVABLE_NSE_HOLIDAYS or ds[5:10] in _FIXED_NSE_HOLIDAYS_MMDD:
+        return False
+    return True
+
+
+def _is_nse_session_open_now() -> bool:
+    now_ist = datetime.now(IST)
+    if not _is_nse_trading_day(now_ist):
+        return False
+    mins = now_ist.hour * 60 + now_ist.minute
+    return 555 <= mins < 930
+
+
 def _snap_ist_bucket_start(ist_sec: int, bucket_min: int) -> int:
     """Aligns an IST-shifted timestamp cleanly to NSE session candle open (09:15 IST + k * bucket_min)."""
     day_start = (ist_sec // 86400) * 86400
@@ -672,6 +705,13 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
         )[-1200:]
 
     if candles and is_intraday:
+        # Remove any stale holiday/weekend zero-range bars Yahoo occasionally emits
+        candles = [
+            b for b in candles
+            if _is_nse_trading_day(datetime.fromtimestamp(int(b["time"]) - 19800, tz=IST))
+        ] or candles
+
+    if candles and is_intraday and _is_nse_session_open_now():
         step_min_live = int(cfg.get("bucket_min", 0)) or _YF_INTERVAL_MINUTES.get(cfg["yf_interval"], 1)
         try:
             live_q = get_live_price_tick(sym_raw)
@@ -683,21 +723,21 @@ def get_stock_ohlcv(symbol: str, interval: str = "1d", range_key: str = "", fres
                 mkt_mins = mkt_dt.hour * 60 + mkt_dt.minute
                 tail_bar = candles[-1]
                 tail_t = int(tail_bar["time"])
-                if live_bucket > tail_t and mkt_mins < 930:
-                    candles.append({
-                        "time": live_bucket,
-                        "date": datetime.fromtimestamp(live_bucket - 19800, tz=IST).strftime("%Y-%m-%d %H:%M"),
-                        "open": live_p,
-                        "high": live_p,
-                        "low": live_p,
-                        "close": live_p,
-                        "volume": 0.0,
-                    })
-                elif live_bucket == tail_t or (live_bucket > tail_t and mkt_mins >= 930):
-                    # Update forming bar during session, or fold official closing price into final bar after 15:30 IST
-                    tail_bar["high"] = max(float(tail_bar["high"]), live_p)
-                    tail_bar["low"] = min(float(tail_bar["low"]), live_p)
-                    tail_bar["close"] = live_p
+                if _is_nse_trading_day(mkt_dt) and 555 <= mkt_mins < 930:
+                    if live_bucket > tail_t:
+                        candles.append({
+                            "time": live_bucket,
+                            "date": datetime.fromtimestamp(live_bucket - 19800, tz=IST).strftime("%Y-%m-%d %H:%M"),
+                            "open": live_p,
+                            "high": live_p,
+                            "low": live_p,
+                            "close": live_p,
+                            "volume": 0.0,
+                        })
+                    elif live_bucket == tail_t:
+                        tail_bar["high"] = max(float(tail_bar["high"]), live_p)
+                        tail_bar["low"] = min(float(tail_bar["low"]), live_p)
+                        tail_bar["close"] = live_p
         except Exception:
             pass
 
