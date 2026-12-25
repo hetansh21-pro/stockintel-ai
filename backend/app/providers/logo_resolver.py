@@ -118,9 +118,24 @@ def _is_valid_icon(status_code: int, content: bytes, content_type: str) -> bool:
     return True
 
 
-def _discover_domain_for_symbol(sym: str) -> str:
-    """Auto-discover a company's official website domain once via Yahoo Finance or Screener.in."""
-    dom_cache_key = f"logo_dom_v1:{sym}"
+def _clean_company_query(name: str, sym: str) -> str:
+    raw = (name or "").strip()
+    if raw:
+        cleaned = re.sub(
+            r"\b(ltd\.?|limited|pvt\.?|private|corp\.?|corporation|inc\.?|co\.?|plc|india)\b",
+            "",
+            raw,
+            flags=re.I,
+        )
+        cleaned = re.sub(r"\s+", " ", cleaned).strip(" ,.-")
+        if len(cleaned) >= 3:
+            return cleaned
+    return re.sub(r"[^A-Za-z0-9 ]", "", sym).strip()
+
+
+def _discover_domain_for_symbol(sym: str, name: str = "") -> str:
+    """Auto-discover a company's official website domain once via Clearbit Autocomplete, Screener.in, or Yahoo Finance."""
+    dom_cache_key = f"logo_dom_v2:{sym}"
     cached_dom = cache.get(dom_cache_key)
     if cached_dom is not None:
         return "" if cached_dom == "__NONE__" else str(cached_dom)
@@ -129,31 +144,48 @@ def _discover_domain_for_symbol(sym: str) -> str:
     try:
         if dom_file.exists():
             txt = dom_file.read_text(encoding="utf-8").strip()
-            if txt:
-                val = "" if txt == "__NONE__" else txt
-                cache.set(dom_cache_key, txt, ttl_seconds=86400 * 30 if val else 3600 * 6)
-                return val
+            if txt and txt != "__NONE__":
+                cache.set(dom_cache_key, txt, ttl_seconds=86400 * 30)
+                return txt
     except Exception:
         pass
 
     discovered = ""
-    # 1. Try Yahoo Finance info.website for NSE then BSE
-    try:
-        import yfinance as yf  # type: ignore
 
-        for suffix in (".NS", ".BO"):
-            try:
-                info = yf.Ticker(f"{sym}{suffix}").info or {}
-                w = _clean_domain(str(info.get("website") or ""))
-                if w:
-                    discovered = w
-                    break
-            except Exception:
-                continue
+    # 1. Fast & reliable on cloud servers: Clearbit Autocomplete API (~120ms, no rate limit)
+    q_primary = _clean_company_query(name, sym)
+    queries = [q_primary]
+    words = q_primary.split()
+    if len(words) >= 3:
+        queries.append(" ".join(words[:2]))
+    try:
+        with httpx.Client(
+            timeout=3.0,
+            follow_redirects=True,
+            headers={"User-Agent": "Mozilla/5.0"},
+        ) as client:
+            for q in queries:
+                if not q or q.isdigit():
+                    continue
+                try:
+                    r = client.get(
+                        "https://autocomplete.clearbit.com/v1/companies/suggest",
+                        params={"query": q},
+                    )
+                    if r.status_code == 200:
+                        items = r.json() or []
+                        if isinstance(items, list) and items:
+                            first = items[0]
+                            d = _clean_domain(str(first.get("domain") or ""))
+                            if d:
+                                discovered = d
+                                break
+                except Exception:
+                    continue
     except Exception:
         pass
 
-    # 2. Try Screener.in company page header website link if Yahoo lacked it
+    # 2. Try Screener.in company page header website link
     if not discovered:
         try:
             with httpx.Client(
@@ -176,12 +208,32 @@ def _discover_domain_for_symbol(sym: str) -> str:
         except Exception:
             pass
 
-    val_to_store = discovered or "__NONE__"
-    cache.set(dom_cache_key, val_to_store, ttl_seconds=86400 * 30 if discovered else 3600 * 6)
-    try:
-        dom_file.write_text(val_to_store, encoding="utf-8")
-    except Exception:
-        pass
+    # 3. Try Yahoo Finance info.website for NSE then BSE
+    if not discovered:
+        try:
+            import yfinance as yf  # type: ignore
+
+            for suffix in (".NS", ".BO"):
+                try:
+                    info = yf.Ticker(f"{sym}{suffix}").info or {}
+                    w = _clean_domain(str(info.get("website") or ""))
+                    if w:
+                        discovered = w
+                        break
+                except Exception:
+                    continue
+        except Exception:
+            pass
+
+    if discovered:
+        cache.set(dom_cache_key, discovered, ttl_seconds=86400 * 30)
+        try:
+            dom_file.write_text(discovered, encoding="utf-8")
+        except Exception:
+            pass
+    else:
+        # Short negative TTL so transient network blips never hide a logo for hours
+        cache.set(dom_cache_key, "__NONE__", ttl_seconds=300)
     return discovered
 
 
@@ -209,13 +261,13 @@ def _save_disk_logo(sym: str, content: bytes, media_type: str) -> None:
         pass
 
 
-def fetch_verified_company_logo(symbol: str, domain: str = "") -> Optional[Tuple[bytes, str]]:
+def fetch_verified_company_logo(symbol: str, domain: str = "", name: str = "") -> Optional[Tuple[bytes, str]]:
     sym = symbol.strip().upper().replace(".NS", "").replace(".BO", "")
     if not sym:
         return None
 
     # Fast path: in-memory cache by symbol
-    sym_cache_key = f"logo_v3:{sym}"
+    sym_cache_key = f"logo_v4:{sym}"
     cached = cache.get(sym_cache_key)
     if cached is not None:
         if cached == "__NONE__":
@@ -233,13 +285,14 @@ def fetch_verified_company_logo(symbol: str, domain: str = "") -> Optional[Tuple
         )
         return data, ct
 
-    dom = _KNOWN_DOMAINS.get(sym) or _clean_domain(domain) or _discover_domain_for_symbol(sym)
+    dom = _KNOWN_DOMAINS.get(sym) or _clean_domain(domain) or _discover_domain_for_symbol(sym, name=name)
     if not dom:
-        cache.set(sym_cache_key, "__NONE__", ttl_seconds=3600 * 6)
+        cache.set(sym_cache_key, "__NONE__", ttl_seconds=300)
         return None
 
     candidates = [
         f"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://{dom}&size=128",
+        f"https://www.google.com/s2/favicons?domain={dom}&sz=128",
         f"https://unavatar.io/{dom}?fallback=false",
         f"https://icons.duckduckgo.com/ip3/{dom}.ico",
         f"https://www.{dom}/favicon.ico",
@@ -265,5 +318,5 @@ def fetch_verified_company_logo(symbol: str, domain: str = "") -> Optional[Tuple
     except Exception:
         pass
 
-    cache.set(sym_cache_key, "__NONE__", ttl_seconds=3600 * 6)
+    cache.set(sym_cache_key, "__NONE__", ttl_seconds=300)
     return None

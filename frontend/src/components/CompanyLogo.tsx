@@ -117,8 +117,8 @@ function getBadgeColor(symbol?: string, name?: string): string {
   return PALETTE[hash % PALETTE.length];
 }
 
-const FAIL_CACHE_KEY = "stockintel_logo_fail_v1";
-const FAIL_TTL_MS = 6 * 60 * 60 * 1000;
+const FAIL_CACHE_KEY = "stockintel_logo_fail_v2";
+const FAIL_TTL_MS = 10 * 60 * 1000;
 const _memFailCache = new Map<string, number>();
 
 function isRecentlyFailed(sym: string): boolean {
@@ -193,8 +193,12 @@ export function CompanyLogo({
 
   // Keep cache key stable across Search, Home, Watchlist, Screener, and Detail pages
   const canFetchLogo = mounted && !imgFailed && Boolean(cleanSym);
+  const qs = new URLSearchParams();
+  if (domain) qs.set("domain", domain);
+  if (name && !domain) qs.set("name", name);
+  const qStr = qs.toString();
   const src = canFetchLogo
-    ? `${getApiBase()}/api/logo/${encodeURIComponent(cleanSym)}${domain ? `?domain=${encodeURIComponent(domain)}` : ""}`
+    ? `${getApiBase()}/api/logo/${encodeURIComponent(cleanSym)}${qStr ? `?${qStr}` : ""}`
     : null;
 
   if (src) {

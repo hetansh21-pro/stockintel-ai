@@ -321,7 +321,7 @@ export default function DashboardPage() {
                   style={{ borderColor: "var(--border-subtle)" }}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <CompanyLogo symbol={s.symbol} website={s.website} initials={s.logo_initials} size="md" />
+                    <CompanyLogo symbol={s.symbol} name={s.company_name || s.short_name} website={s.website} initials={s.logo_initials} size="md" />
                     <div className="min-w-0">
                       <div className="text-sm font-semibold truncate">
                         {s.company_name}{" "}

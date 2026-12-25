@@ -431,7 +431,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     style={{ borderColor: "var(--border-subtle)" }}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <CompanyLogo symbol={s.symbol} website={s.website} initials={s.logo_initials} size="sm" />
+                      <CompanyLogo symbol={s.symbol} name={s.company_name || s.short_name} website={s.website} initials={s.logo_initials} size="sm" />
                       <div className="min-w-0">
                         <div className="text-sm font-semibold truncate">{s.company_name} ({s.symbol})</div>
                         <div className="text-xs truncate" style={{ color: "var(--text-muted)" }}>{s.exchange} · {s.industry}</div>

@@ -402,12 +402,12 @@ def get_research_history(
 
 
 @router.get("/logo/{symbol}")
-def get_company_logo(symbol: str, domain: str = Query(default="")):
-    resolved = fetch_verified_company_logo(symbol, domain)
+def get_company_logo(symbol: str, domain: str = Query(default=""), name: str = Query(default="")):
+    resolved = fetch_verified_company_logo(symbol, domain, name)
     if not resolved:
         return Response(
             status_code=404,
-            headers={"Cache-Control": "public, max-age=3600"},
+            headers={"Cache-Control": "public, max-age=120"},
         )
     img_bytes, media_type = resolved
     return Response(
