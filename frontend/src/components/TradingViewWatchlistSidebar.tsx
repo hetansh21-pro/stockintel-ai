@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { getNseMarketStatus, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
+import { getNseMarketStatus, getSymbolMarketStatus, isGlobalNonIndianSymbol, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import {
   ArrowDown,
@@ -945,17 +945,28 @@ export function TradingViewWatchlistSidebar({
               {formatNum(detailPrice)}
             </span>
             <span className="text-[11px] font-semibold" style={{ color: "var(--text-muted)" }}>
-              INR
+              {isGlobalNonIndianSymbol(activeSymbol) ? "USD" : "INR"}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2 mt-0.5">
             <span className={`font-mono-num font-bold text-xs ${detailChg >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
               {detailChg >= 0 ? "+" : ""}{detailChg.toFixed(2)} ({detailChgPct >= 0 ? "+" : ""}{detailChgPct.toFixed(2)}%)
             </span>
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: marketOpen ? "#089981" : "var(--text-muted)" }}>
-              <span className={`w-1.5 h-1.5 rounded-full ${marketOpen ? "bg-emerald-500" : "bg-slate-400"}`} />
-              <span>{marketOpen ? "Market open" : getNseMarketStatus().reason === "HOLIDAY" ? `Closed · ${getNseMarketStatus().holidayName}` : "Market closed"}</span>
-            </span>
+            {(() => {
+              const st = getSymbolMarketStatus(activeSymbol);
+              return (
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: st.isOpen ? "#089981" : "var(--text-muted)" }}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${st.isOpen ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
+                  <span>
+                    {st.isOpen
+                      ? st.label
+                      : st.reason === "HOLIDAY"
+                      ? `Closed · ${st.holidayName}`
+                      : "Market closed"}
+                  </span>
+                </span>
+              );
+            })()}
           </div>
         </div>
 

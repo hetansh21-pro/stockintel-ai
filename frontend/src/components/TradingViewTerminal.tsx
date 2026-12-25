@@ -2642,9 +2642,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const nowIstDate = new Date((nowIstSec - 19800) * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
         const nowDayStart = Math.floor(nowIstSec / 86400) * 86400;
         const minsInDay = Math.floor((nowIstSec - nowDayStart) / 60);
-        const isAfterClose = minsInDay >= 930;
+        const isGlobalContinuous = isCryptoSymbol(symbol) || symbol.endsWith("=X") || symbol.endsWith("=F");
+        const symStatus = getSymbolMarketStatus(symbol);
+        const isAfterClose = !isGlobalContinuous && !symStatus.isOpen;
         const inTodaySession =
-          String(prevTail.date || "").startsWith(nowIstDate) && minsInDay >= 555 && minsInDay < 930;
+          isGlobalContinuous || (String(prevTail.date || "").startsWith(nowIstDate) && symStatus.isOpen);
         const effectiveIstSec = inTodaySession
           ? Math.max(Number(d.market_time_ist), nowIstSec)
           : Number(d.market_time_ist);
