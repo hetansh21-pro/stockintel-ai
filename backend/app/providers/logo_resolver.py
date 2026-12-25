@@ -298,6 +298,17 @@ def _fetch_tradingview_nse_logo(sym: str, name: str = "") -> Optional[Tuple[byte
             headers={"Origin": "https://www.tradingview.com", "User-Agent": "Mozilla/5.0"},
         ) as client:
             queries = [sym]
+            alias_tv = {
+                "TATAMOTORS": "TMPV",
+                "TATAMTRDVR": "TMPV",
+                "ZOMATO": "ETERNAL",
+                "HDFC": "HDFCBANK",
+                "LTI": "LTIM",
+                "MINDTREE": "LTIM",
+                "SRTRANSFIN": "SHRIRAMFIN",
+            }
+            if sym in alias_tv:
+                queries.insert(0, alias_tv[sym])
             if sym.isdigit() and name:
                 cleaned_n = _clean_company_query(name, sym)
                 if cleaned_n and cleaned_n not in queries:
@@ -317,7 +328,7 @@ def _fetch_tradingview_nse_logo(sym: str, name: str = "") -> Optional[Tuple[byte
                             logoid = str(item.get("logoid") or "").strip()
                             if not logoid:
                                 continue
-                            if it_sym == sym or sym.isdigit():
+                            if it_sym == sym or it_sym == q.upper() or sym.isdigit():
                                 svg_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg"
                                 sr = client.get(svg_url)
                                 ct = sr.headers.get("Content-Type", "image/svg+xml").split(";")[0].strip()

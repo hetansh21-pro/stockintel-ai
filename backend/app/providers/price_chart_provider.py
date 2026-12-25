@@ -313,6 +313,14 @@ _INDEX_ALIASES: Dict[str, str] = {
     "FINNIFTY": "NIFTY_FIN_SERVICE.NS",
     "INDIAVIX": "^INDIAVIX",
     "INDIA VIX": "^INDIAVIX",
+    # Renamed / demerged NSE equities so historical & live charts always resolve
+    "TATAMOTORS": "TMPV.NS",
+    "TATAMTRDVR": "TMPV.NS",
+    "ZOMATO": "ETERNAL.NS",
+    "HDFC": "HDFCBANK.NS",
+    "LTI": "LTIM.NS",
+    "MINDTREE": "LTIM.NS",
+    "SRTRANSFIN": "SHRIRAMFIN.NS",
 }
 
 _OHLCV_CONFIG: Dict[str, Dict[str, Any]] = {
