@@ -272,9 +272,12 @@ def deduplicate_ipos(db: Session = Depends(get_db)):
 
 @router.post("/sync-nse")
 def trigger_nse_ipo_sync(db: Session = Depends(get_db)):
+    from app.core.cache import cache as _cache
     from app.services.nse_ipo_sync import sync_live_nse_ipos
 
-    return sync_live_nse_ipos(db, force=False)
+    res = sync_live_nse_ipos(db, force=False)
+    _cache.set("ipo_listed_resp_v1", None, ttl_seconds=1)
+    return res
 
 
 @router.get("/overview")
@@ -440,10 +443,16 @@ def list_allotments(db: Session = Depends(get_db)):
 
 @router.get("/listed")
 def list_listed_ipos(db: Session = Depends(get_db)):
+    from app.core.cache import cache as _cache
+
+    cached_resp = _cache.get("ipo_listed_resp_v1")
+    if cached_resp is not None:
+        return cached_resp
+
     items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
     serialized = [_serialize_summary(i) for i in items]
 
-    # Enrich listed IPOs with real live current prices via bulk quote fetcher (no fabricated prices)
+    # Enrich listed IPOs with real live current prices via bulk quote fetcher (cached 2 min)
     syms = [x["symbol"].strip().upper() for x in serialized if x.get("symbol")]
     live_map: Dict[str, float] = {}
     if syms:
@@ -469,6 +478,15 @@ def list_listed_ipos(db: Session = Depends(get_db)):
             if base_lp and base_lp > 0:
                 lr["change_since_listing_pct"] = round(((cur_p - base_lp) / base_lp) * 100.0, 2)
 
+    # Sort IPOs with complete real listing price first, then newest listing date
+    serialized.sort(
+        key=lambda x: (
+            1 if (x.get("listing_result") and x["listing_result"].get("listing_price")) else 0,
+            (x.get("listing_result") or {}).get("listing_date") or "",
+        ),
+        reverse=True,
+    )
+
     with_gain = [x for x in serialized if x["listing_result"] and x["listing_result"]["listing_gain_pct"] is not None]
 
     best = sorted(with_gain, key=lambda x: x["listing_result"]["listing_gain_pct"], reverse=True)[:5]
@@ -483,7 +501,7 @@ def list_listed_ipos(db: Session = Depends(get_db)):
         if ld and len(ld) >= 7:
             monthly.setdefault(ld[:7], []).append(x["listing_result"]["listing_gain_pct"])
 
-    return {
+    payload = {
         "count": len(serialized),
         "items": serialized,
         "best_performers": best,
@@ -499,6 +517,8 @@ def list_listed_ipos(db: Session = Depends(get_db)):
             for m, vals in sorted(monthly.items())
         ],
     }
+    _cache.set("ipo_listed_resp_v1", payload, ttl_seconds=120)
+    return payload
 
 
 @router.get("/analytics/historical")
