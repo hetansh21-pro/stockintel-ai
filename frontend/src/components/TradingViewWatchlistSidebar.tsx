@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getNseMarketStatus, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import {
   ArrowDown,
   ArrowUp,
@@ -867,12 +868,12 @@ export function TradingViewWatchlistSidebar({
                   </div>
                 )}
 
-                <span
-                  className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center text-[8px] font-bold text-white"
-                  style={{ background: avatarColor(sym) }}
-                >
-                  {sym.slice(0, 2)}
-                </span>
+                <CompanyLogo
+                  symbol={sym}
+                  initials={sym.slice(0, 2)}
+                  size="xs"
+                  className="!h-4.5 !w-4.5 !rounded-full !p-0.5 !text-[8px]"
+                />
                 <span className="font-bold text-[11.5px] truncate">{sym}</span>
               </div>
 
@@ -913,12 +914,13 @@ export function TradingViewWatchlistSidebar({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span
-                className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
-                style={{ background: avatarColor(activeSymbol) }}
-              >
-                {activeSymbol.slice(0, 2)}
-              </span>
+              <CompanyLogo
+                symbol={activeSymbol}
+                name={activeSymbolName}
+                initials={activeSymbol.slice(0, 2)}
+                size="xs"
+                className="!h-5 !w-5 !rounded-full !p-0.5 !text-[9px]"
+              />
               <span className="font-bold text-sm truncate">{activeSymbol}</span>
             </div>
             <div className="text-[11px] truncate mt-0.5" style={{ color: "var(--text-muted)" }}>
