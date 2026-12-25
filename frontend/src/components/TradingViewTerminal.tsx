@@ -103,6 +103,7 @@ import {
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
 import { DirectChartTradingOverlay, ChartPendingOrder } from "@/components/charts/DirectChartTradingOverlay";
+import { getNseMarketStatus, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
 import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
@@ -216,20 +217,6 @@ function snapIstBucketStart(marketTimeIstSec: number, tf: string): number {
 function formatIstBucketDateStr(istSec: number): string {
   const d = new Date((istSec - 19800) * 1000);
   return d.toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16);
-}
-
-function isNseMarketOpenNow(): boolean {
-  try {
-    const now = new Date();
-    const istStr = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata", hour12: false });
-    const dt = new Date(istStr);
-    const day = dt.getDay();
-    if (day === 0 || day === 6) return false;
-    const mins = dt.getHours() * 60 + dt.getMinutes();
-    return mins >= 555 && mins < 930;
-  } catch {
-    return false;
-  }
 }
 
 function compareCandleTime(a: Time, b: Time): number {
@@ -2618,6 +2605,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     const applyIncomingTick = (d: any) => {
       if (cancelled || dataKeyRef.current !== expectedKey) return;
+      if (!isNseMarketOpenNow()) return;
       const price = Number(d?.price);
       if (!price || Number.isNaN(price)) return;
 
@@ -3712,7 +3700,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               }
               title={
                 !isMarketOpen
-                  ? "Market Closed (NSE Hours: 09:15–15:30 IST · Live updates paused)"
+                  ? `${getNseMarketStatus().label} · Live updates paused`
                   : liveFeedOn
                   ? "Live Streaming Active (~0.5s SSE · Click to pause)"
                   : "Live Streaming Paused (Click to resume)"

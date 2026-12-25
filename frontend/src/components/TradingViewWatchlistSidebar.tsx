@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { getNseMarketStatus, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
 import {
   ArrowDown,
   ArrowUp,
@@ -131,19 +132,6 @@ const DEFAULT_WATCHLISTS: WatchlistCollection[] = [
   },
 ];
 
-function isNseMarketOpenNow(): boolean {
-  try {
-    const now = new Date();
-    const istStr = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata", hour12: false });
-    const dt = new Date(istStr);
-    const day = dt.getDay();
-    if (day === 0 || day === 6) return false;
-    const mins = dt.getHours() * 60 + dt.getMinutes();
-    return mins >= 555 && mins < 930;
-  } catch {
-    return false;
-  }
-}
 
 function formatNum(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
@@ -964,7 +952,7 @@ export function TradingViewWatchlistSidebar({
             </span>
             <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold" style={{ color: marketOpen ? "#089981" : "var(--text-muted)" }}>
               <span className={`w-1.5 h-1.5 rounded-full ${marketOpen ? "bg-emerald-500" : "bg-slate-400"}`} />
-              <span>{marketOpen ? "Market open" : "Market closed"}</span>
+              <span>{marketOpen ? "Market open" : getNseMarketStatus().reason === "HOLIDAY" ? `Closed · ${getNseMarketStatus().holidayName}` : "Market closed"}</span>
             </span>
           </div>
         </div>
