@@ -498,6 +498,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [showGoToDate, setShowGoToDate] = useState(false);
   const [goToDateDraft, setGoToDateDraft] = useState("");
   const [isMarketOpen, setIsMarketOpen] = useState<boolean>(false);
+  useEffect(() => {
+    setIsMarketOpen(getSymbolMarketStatus(symbol).isOpen);
+  }, [symbol]);
   const [liveFeedOn, setLiveFeedOn] = useState(true);
   const { openCommandPalette, openShortcutHelp, registerChartHandlers } = useKeyboardShortcuts();
   const [liveTick, setLiveTick] = useState<{
@@ -1670,8 +1673,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const nowIstSec = Math.floor(now.getTime() / 1000) + 19800;
         const dayStart = Math.floor(nowIstSec / 86400) * 86400;
         const minsInDay = Math.floor((nowIstSec - dayStart) / 60);
-        // Active NSE session: 09:15 (555 min) to 15:30 (930 min)
-        if (minsInDay >= 555 && minsInDay < 930) {
+        // Active NSE session: 09:15–15:30 IST, or 24/7 for Crypto/FX
+        if (isCryptoSymbol(symbol) || (minsInDay >= 555 && minsInDay < 930)) {
           const bStart = snapIstBucketStart(nowIstSec, interval);
           const remSec = Math.max(0, bStart + bucketMin * 60 - nowIstSec);
           const hrs = Math.floor(remSec / 3600);
@@ -1692,7 +1695,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     updateClock();
     const id = setInterval(updateClock, 1000);
     return () => clearInterval(id);
-  }, [interval]);
+  }, [interval, symbol]);
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
