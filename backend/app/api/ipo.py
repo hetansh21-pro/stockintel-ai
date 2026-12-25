@@ -607,6 +607,13 @@ def get_ipo_subscription(slug: str, db: Session = Depends(get_db)):
     ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
     if not ipo:
         raise HTTPException(status_code=404, detail="IPO not found.")
+    try:
+        from app.services.nse_ipo_sync import enrich_subscription_breakdown_from_ipoji
+
+        if enrich_subscription_breakdown_from_ipoji(db, ipo):
+            db.refresh(ipo)
+    except Exception:
+        pass
     history = sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)
     return {
         "slug": ipo.slug,

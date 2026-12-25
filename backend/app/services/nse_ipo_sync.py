@@ -540,6 +540,99 @@ def enrich_single_nse_ipo(db: Session, ipo: IPOMaster) -> bool:
         return False
 
 
+def enrich_subscription_breakdown_from_ipoji(db: Session, ipo: IPOMaster) -> bool:
+    """
+    On-demand enricher for Retail (RII), NII (HNI), QIB, and Employee subscription multipliers
+    from IPOJi's public detail page when NSE summary lacks the category breakdown.
+    Persists directly to DB so it only fetches once per IPO.
+    """
+    latest = (
+        sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
+        if ipo.subscriptions
+        else None
+    )
+    if latest and latest.retail_x is not None and latest.nii_x is not None and latest.qib_x is not None:
+        return False
+
+    candidate_urls: List[str] = []
+    if ipo.source_url and "ipoji.com/ipo/" in ipo.source_url:
+        candidate_urls.append(ipo.source_url)
+    clean_slug = re.sub(r"[^a-z0-9]+", "-", _clean_ipoji_name(ipo.company_name).lower()).strip("-")
+    if clean_slug:
+        u1 = f"https://www.ipoji.com/ipo/{clean_slug}-ipo"
+        if u1 not in candidate_urls:
+            candidate_urls.append(u1)
+
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+    qib_x = nii_x = retail_x = emp_x = total_x = None
+    used_url = None
+    try:
+        with httpx.Client(headers=hdrs, timeout=6.0, follow_redirects=True) as client:
+            for url in candidate_urls:
+                try:
+                    r = client.get(url)
+                    if r.status_code != 200 or not r.text:
+                        continue
+                    txt = re.sub(r"<[^>]+>", " | ", r.text)
+                    txt = re.sub(r"(\s*\|\s*)+", " | ", txt)
+
+                    def _grab(pattern: str) -> Optional[float]:
+                        m = re.search(pattern, txt, re.I)
+                        return _safe_float(m.group(1)) if m else None
+
+                    q = _grab(r"QIBs?\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+                    n = _grab(r"NIIs?\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+                    rt = _grab(r"(?:RIIs?|Retail)\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+                    em = _grab(r"Employees?\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+                    tot = _grab(r"Total\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+                    if any(v is not None for v in (q, n, rt)):
+                        qib_x, nii_x, retail_x, emp_x, total_x = q, n, rt, em, tot
+                        used_url = url
+                        break
+                except Exception:
+                    continue
+    except Exception:
+        return False
+
+    if not any(v is not None for v in (qib_x, nii_x, retail_x)):
+        return False
+
+    if latest:
+        if latest.qib_x is None and qib_x is not None:
+            latest.qib_x = qib_x
+        if latest.nii_x is None and nii_x is not None:
+            latest.nii_x = nii_x
+        if latest.retail_x is None and retail_x is not None:
+            latest.retail_x = retail_x
+        if latest.employee_x is None and emp_x is not None:
+            latest.employee_x = emp_x
+        if latest.total_x is None and total_x is not None:
+            latest.total_x = total_x
+        if used_url:
+            latest.source = "NSE / IPOJi"
+            latest.source_url = used_url
+    else:
+        now = datetime.now(timezone.utc)
+        db.add(
+            IPOSubscription(
+                ipo_id=ipo.id,
+                recorded_at=now,
+                day_label=now.strftime("%d %b"),
+                qib_x=qib_x,
+                nii_x=nii_x,
+                retail_x=retail_x,
+                employee_x=emp_x,
+                total_x=total_x,
+                source="NSE / IPOJi",
+                source_url=used_url,
+            )
+        )
+    db.commit()
+    return True
+
+
 def _parse_ipoji_date(raw: Optional[str]) -> Optional[str]:
     if not raw:
         return None
