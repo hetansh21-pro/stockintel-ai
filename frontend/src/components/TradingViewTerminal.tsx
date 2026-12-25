@@ -103,7 +103,8 @@ import {
 } from "@/lib/chartDrawingTypes";
 import { ChartDrawingLayer } from "@/components/ChartDrawingLayer";
 import { DirectChartTradingOverlay, ChartPendingOrder } from "@/components/charts/DirectChartTradingOverlay";
-import { getNseMarketStatus, getSymbolMarketStatus, isCryptoSymbol, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
+import { getNseMarketStatus, getSymbolMarketStatus, isCryptoSymbol, isGlobalNonIndianSymbol, isNseMarketOpenNow } from "@/lib/nseMarketStatus";
+import { formatUSD, inrToUsd, usdToInr, useUsdInrRate } from "@/lib/fxRate";
 import { LivePriceCountdownPrimitive } from "@/lib/LivePriceCountdownPrimitive";
 import { TvToolIcon } from "@/components/TvToolIcons";
 import { useDraggablePosition } from "@/lib/useDraggablePosition";
@@ -498,6 +499,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [showGoToDate, setShowGoToDate] = useState(false);
   const [goToDateDraft, setGoToDateDraft] = useState("");
   const [isMarketOpen, setIsMarketOpen] = useState<boolean>(false);
+  const usdInrRate = useUsdInrRate();
+  const isUsdMarket = isGlobalNonIndianSymbol(symbol);
   useEffect(() => {
     setIsMarketOpen(getSymbolMarketStatus(symbol).isOpen);
   }, [symbol]);
@@ -3201,13 +3204,17 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   }) => {
     const qty = Math.max(1, Math.floor(payload.qty));
     const price = +payload.price.toFixed(2);
-    const cost = +(qty * price).toFixed(2);
+    const fx = isUsdMarket ? usdInrRate : 1;
+    const priceInr = +(price * fx).toFixed(2);
+    const cost = +(qty * priceInr).toFixed(2);
     const availableToCheck = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
 
     if (payload.orderType === "MARKET") {
       if (cost > availableToCheck) {
         setPracticeMsg(
-          `Insufficient balance (${formatINR(availableToCheck)}) for ${qty} ${symbol} (${formatINR(cost)}).`
+          isUsdMarket
+            ? `Insufficient balance (${formatUSD(inrToUsd(availableToCheck, usdInrRate))} / ${formatINR(availableToCheck, 0)}) for ${qty} ${symbol} (${formatUSD(qty * price)} / ${formatINR(cost, 0)}).`
+            : `Insufficient balance (${formatINR(availableToCheck)}) for ${qty} ${symbol} (${formatINR(cost)}).`
         );
         return;
       }
@@ -3223,13 +3230,13 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             method: "POST",
             body: JSON.stringify({
               symbol,
-              exchange: "NSE",
+              exchange: isUsdMarket ? "GLOBAL" : "NSE",
               side: payload.side,
               order_type: "MARKET",
               quantity: qty,
-              price,
-              stop_loss: payload.sl,
-              target: payload.tp,
+              price: priceInr,
+              stop_loss: payload.sl ? +(payload.sl * fx).toFixed(2) : undefined,
+              target: payload.tp ? +(payload.tp * fx).toFixed(2) : undefined,
               is_replay: replayActive,
             }),
           },
@@ -3348,17 +3355,18 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     setPracticeMsg(`Closed ${qty} ${tr.symbol} @ ${formatINR(exitPrice)} (${pnl >= 0 ? "+" : ""}${formatINR(pnl)})`);
 
     if (token && activeVirtualAcc) {
+      const closeFx = isGlobalNonIndianSymbol(tr.symbol) ? usdInrRate : 1;
       apiFetch<{ account?: any; closed_trade?: any }>(
         `/api/virtual-accounts/${activeVirtualAcc.id}/orders`,
         {
           method: "POST",
           body: JSON.stringify({
             symbol: tr.symbol,
-            exchange: "NSE",
+            exchange: closeFx > 1 ? "GLOBAL" : "NSE",
             side: tr.side === "LONG" ? "SELL" : "BUY",
             order_type: "MARKET",
             quantity: qty,
-            price: exitPrice,
+            price: +(exitPrice * closeFx).toFixed(2),
             is_replay: replayActive,
           }),
         },
@@ -4792,6 +4800,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             onToggleOverlays={() => setShowTradeOverlays((v) => !v)}
             replayActive={replayActive}
             isDark={isDark}
+            isUsdMarket={isUsdMarket}
+            usdInrRate={usdInrRate}
             onPlaceOrder={handleDirectChartOrder}
             onPartialClose={handlePartialCloseTrade}
             onUpdateSlTp={handleUpdateTradeSlTp}

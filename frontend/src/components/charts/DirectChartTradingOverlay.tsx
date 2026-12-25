@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { formatINR } from "@/lib/api";
+import { formatUSD, inrToUsd, usdToInr } from "@/lib/fxRate";
 
 export interface ChartPendingOrder {
   id: number;
@@ -69,6 +70,8 @@ interface Props {
   onToggleOverlays: () => void;
   replayActive: boolean;
   isDark: boolean;
+  isUsdMarket?: boolean;
+  usdInrRate?: number;
   onPlaceOrder: (payload: {
     side: "BUY" | "SELL";
     orderType: "MARKET" | "LIMIT" | "SL";
@@ -110,6 +113,8 @@ export function DirectChartTradingOverlay({
   onToggleOverlays,
   replayActive,
   isDark,
+  isUsdMarket = false,
+  usdInrRate = 85,
   onPlaceOrder,
   onPartialClose,
   onUpdateSlTp,
@@ -455,6 +460,10 @@ export function DirectChartTradingOverlay({
         ).toFixed(2)
       : 0;
 
+  const cSym = isUsdMarket ? "$" : "₹";
+  const fmtPrice = (v: number, decimals = 2) => (isUsdMarket ? formatUSD(v, decimals) : formatINR(v, decimals));
+  const availUsd = isUsdMarket ? inrToUsd(availableBalance, usdInrRate) : availableBalance;
+
   const panelBg = isDark ? "rgba(18, 22, 30, 0.94)" : "rgba(255, 255, 255, 0.96)";
   const panelBorder = isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.14)";
 
@@ -532,7 +541,8 @@ export function DirectChartTradingOverlay({
 
             {currentPrice && (
               <span className="px-1.5 text-[10px] font-mono-num" style={{ color: "var(--text-muted)" }}>
-                {replayActive ? "REPLAY " : ""}₹{currentPrice.toFixed(2)}
+                {replayActive ? "REPLAY " : ""}{cSym}{currentPrice.toFixed(2)}
+                {isUsdMarket ? ` · Bal ${formatUSD(availUsd, 0)}` : ""}
               </span>
             )}
             <button
@@ -977,15 +987,46 @@ export function DirectChartTradingOverlay({
             </div>
 
             {(() => {
-              const orderVal = orderDraft.qty * orderDraft.price;
-              const charges = estimateCharges(orderVal, orderDraft.side);
-              const totalReq = orderVal + charges;
-              const afterBal = availableBalance - totalReq;
+              const orderValNative = orderDraft.qty * orderDraft.price;
+              const orderValInr = isUsdMarket ? usdToInr(orderValNative, usdInrRate) : orderValNative;
+              const chargesInr = estimateCharges(orderValInr, orderDraft.side);
+              const totalReqInr = orderValInr + chargesInr;
+              const afterBalInr = availableBalance - totalReqInr;
               return (
                 <div className="rounded-xl border p-2.5 space-y-1 font-mono-num text-[11px]" style={{ borderColor: panelBorder }}>
-                  <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Order Value</span><span>{formatINR(orderVal)}</span></div>
-                  <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Est. Charges</span><span>₹{charges.toFixed(2)}</span></div>
-                  <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Available After{accountName ? ` (${accountName})` : ""}</span><span className={afterBal < 0 ? "text-rose-500 font-bold" : "text-emerald-500 font-bold"}>{formatINR(afterBal, 0)}</span></div>
+                  {isUsdMarket && (
+                    <div className="flex justify-between text-[10px]" style={{ color: "var(--text-muted)" }}>
+                      <span className="font-sans">FX Rate (USD→INR)</span>
+                      <span>$1 = ₹{usdInrRate.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="font-sans" style={{ color: "var(--text-muted)" }}>Order Value</span>
+                    <span>
+                      {fmtPrice(orderValNative)}
+                      {isUsdMarket ? ` (~${formatINR(orderValInr, 0)})` : ""}
+                    </span>
+                  </div>
+                  {isUsdMarket && (
+                    <div className="flex justify-between">
+                      <span className="font-sans" style={{ color: "var(--text-muted)" }}>Buying Power</span>
+                      <span>{formatUSD(availUsd)} ({formatINR(availableBalance, 0)})</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="font-sans" style={{ color: "var(--text-muted)" }}>Est. Charges</span>
+                    <span>₹{chargesInr.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="font-sans" style={{ color: "var(--text-muted)" }}>
+                      Available After{accountName ? ` (${accountName})` : ""}
+                    </span>
+                    <span className={afterBalInr < 0 ? "text-rose-500 font-bold" : "text-emerald-500 font-bold"}>
+                      {isUsdMarket
+                        ? `${formatUSD(inrToUsd(afterBalInr, usdInrRate), 0)} (${formatINR(afterBalInr, 0)})`
+                        : formatINR(afterBalInr, 0)}
+                    </span>
+                  </div>
                 </div>
               );
             })()}
