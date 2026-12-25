@@ -461,6 +461,156 @@ def enrich_single_nse_ipo(db: Session, ipo: IPOMaster) -> bool:
         return False
 
 
+def _parse_ipoji_date(raw: Optional[str]) -> Optional[str]:
+    if not raw:
+        return None
+    s = re.sub(r"\s+", " ", raw.strip())
+    for fmt in ("%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[str]]:
+    """Fallback live IPO ingestion from ipoji.com when NSE blocks cloud IPs (HTTP 403)."""
+    pages = [
+        ("https://www.ipoji.com/ipo/current-ipo", "open"),
+        ("https://www.ipoji.com/ipo/upcoming-ipo", "upcoming"),
+        ("https://www.ipoji.com/ipo/listed-ipo", "listed"),
+    ]
+    processed = 0
+    errors: List[str] = []
+    seen_names: set = set()
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+    try:
+        with httpx.Client(headers=hdrs, timeout=12.0, follow_redirects=True) as client:
+            for url, default_status in pages:
+                try:
+                    r = client.get(url)
+                    if r.status_code != 200 or not r.text:
+                        errors.append(f"ipoji {default_status} HTTP {r.status_code}")
+                        continue
+                    chunks = re.split(r'(?=data-testid="ipo-card-)', r.text)
+                    for chunk in chunks[1:]:
+                        processed_chunk = chunk[:5500]
+                        if len(processed_chunk) < 100:
+                            continue
+                        hm = re.search(r'data-agent-href="(/ipo/([a-z0-9-]+))"', processed_chunk)
+                        if not hm:
+                            continue
+                        rel_href, slug_raw = hm.group(1), hm.group(2)
+                        if slug_raw in ("current-ipo", "upcoming-ipo", "listed-ipo"):
+                            continue
+                        board_m = re.search(r'data-ipo-board="([^"]+)"', processed_chunk)
+                        board = board_m.group(1).strip().lower() if board_m else "mainboard"
+                        ipo_type = "sme" if "sme" in board else "mainboard"
+
+                        logo_m = re.search(r'<img[^>]+src="(https://[^"]+ipoji\.com/[^"]+)"', processed_chunk)
+                        logo_url = logo_m.group(1) if logo_m else None
+
+                        # Skip opening tag attributes before extracting visible text
+                        body_chunk = processed_chunk.split(">", 1)[1] if ">" in processed_chunk else processed_chunk
+                        plain = re.sub(r"<[^>]+>", " | ", body_chunk)
+                        plain = re.sub(r"(\s*\|\s*)+", " | ", plain)
+                        parts = [p.strip() for p in plain.split("|") if p.strip()]
+                        if not parts:
+                            continue
+                        company_name = parts[0]
+                        if not company_name or len(company_name) < 2 or "data-testid" in company_name:
+                            continue
+                        key = company_name.lower()
+                        if key in seen_names:
+                            continue
+                        seen_names.add(key)
+
+                        date_matches = re.findall(r"[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}", plain)
+                        open_dt = _parse_ipoji_date(date_matches[0]) if len(date_matches) >= 1 else None
+                        close_dt = _parse_ipoji_date(date_matches[1]) if len(date_matches) >= 2 else None
+
+                        low_text = plain.lower()
+                        status = default_status
+                        if default_status == "listed":
+                            status = "listed"
+                        elif "allotment" in low_text or "closed" in low_text:
+                            status = "closed"
+                        elif close_dt and close_dt < today_iso and default_status == "open":
+                            status = "closed"
+                        elif open_dt and open_dt > today_iso:
+                            status = "upcoming"
+
+                        p_low = p_high = None
+                        pm = re.search(
+                            r"Offer Price\s*\|\s*₹?\s*([\d,]+(?:\.\d+)?)(?:\s*[-–to]+\s*₹?\s*([\d,]+(?:\.\d+)?))?",
+                            plain,
+                            re.I,
+                        )
+                        if pm:
+                            p_low = _safe_float(pm.group(1))
+                            p_high = _safe_float(pm.group(2)) if pm.group(2) else p_low
+
+                        lot_size = None
+                        lm = re.search(r"Lot Size\s*\|\s*([\d,]+)", plain, re.I)
+                        if lm:
+                            lf = _safe_float(lm.group(1))
+                            if lf and lf > 0:
+                                lot_size = int(lf)
+
+                        issue_size_cr = None
+                        im = re.search(
+                            r"Issue Size\s*\|\s*₹?\s*([\d,]+(?:\.\d+)?)\s*(Cr|Crore|Lakhs?)?",
+                            plain,
+                            re.I,
+                        )
+                        if im:
+                            val = _safe_float(im.group(1))
+                            unit = (im.group(2) or "cr").lower()
+                            if val is not None:
+                                issue_size_cr = round(val / 100.0, 2) if "lakh" in unit else round(val, 2)
+
+                        sub_x = None
+                        sm = re.search(r"Subscription\s*\|\s*([\d,]+(?:\.\d+)?)\s*x", plain, re.I)
+                        if sm:
+                            sub_x = _safe_float(sm.group(1))
+
+                        sub_breakdown = {"total_x": sub_x} if sub_x is not None else {}
+                        ipo = _upsert_nse_ipo(
+                            db,
+                            company_name=company_name,
+                            symbol=None,
+                            status=status,
+                            ipo_type=ipo_type,
+                            open_date=open_dt,
+                            close_date=close_dt,
+                            listing_date=None,
+                            price_low=p_low,
+                            price_high=p_high,
+                            final_issue_price=p_high if status == "listed" else None,
+                            shares_offered=None,
+                            source_url=f"https://www.ipoji.com{rel_href}",
+                            sub_breakdown=sub_breakdown,
+                        )
+                        if logo_url and hasattr(ipo, "logo_url") and not ipo.logo_url:
+                            ipo.logo_url = logo_url
+                        info_extra: Dict[str, Any] = {}
+                        if lot_size:
+                            info_extra["lot_size"] = lot_size
+                        if issue_size_cr:
+                            info_extra["issue_size_cr"] = issue_size_cr
+                        if info_extra or close_dt:
+                            _apply_issue_info(db, ipo, info_extra, close_dt)
+                        processed += 1
+                except Exception as exc:
+                    errors.append(f"ipoji {default_status}: {exc}")
+    except Exception as exc:
+        errors.append(f"ipoji client: {exc}")
+    return processed, errors
+
+
 def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
     """
     Fetches real live open, upcoming, and recent past/listed IPO disclosures directly
@@ -585,19 +735,30 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
             else:
                 errors.append(f"public-past-issues HTTP {r_past.status_code}")
 
+        source_used = "NSE India Official"
+        if processed == 0:
+            fb_processed, fb_errors = _sync_from_ipoji_fallback(db, today_iso)
+            if fb_processed > 0:
+                processed = fb_processed
+                source_used = "IPOJi Live Feed (NSE Cloud Fallback)"
+                errors = fb_errors
+            else:
+                errors.extend(fb_errors)
+
         status_str = "success" if processed > 0 and not errors else ("partial" if processed > 0 else "error")
         db.add(
             DataIngestionLog(
-                source_name="NSE India Official",
+                source_name=source_used,
                 operation="live_sync",
                 status=status_str,
                 records_processed=processed,
-                message="; ".join(errors) if errors else f"Synced {processed} live NSE IPO records.",
+                message="; ".join(errors) if errors else f"Synced {processed} live IPO records from {source_used}.",
             )
         )
         db.commit()
-        _LAST_SYNC_MONO = now_mono
-        return {"status": status_str, "processed": processed, "errors": errors}
+        if processed > 0:
+            _LAST_SYNC_MONO = now_mono
+        return {"status": status_str, "source": source_used, "processed": processed, "errors": errors}
     except Exception as exc:
         logger.warning("NSE live IPO sync failed: %s", exc)
         db.rollback()
