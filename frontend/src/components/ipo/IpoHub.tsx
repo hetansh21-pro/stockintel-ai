@@ -46,14 +46,18 @@ interface IPOSummary {
     listing_date: string | null;
   };
   price_band: {
-    price_low: number | null;
-    price_high: number | null;
-    final_issue_price: number | null;
+    low?: number | null;
+    high?: number | null;
+    price_low?: number | null;
+    price_high?: number | null;
+    final_issue_price?: number | null;
+    lot_size?: number | null;
+    min_investment?: number | null;
   };
   issue_details: {
-    lot_size: number | null;
-    min_investment: number | null;
-    issue_size_cr: number | null;
+    lot_size?: number | null;
+    min_investment?: number | null;
+    issue_size_cr?: number | null;
   };
   latest_subscription: {
     total_x: number | null;
@@ -76,6 +80,10 @@ interface IPOSummary {
     exchange_info: string | null;
     announcement_status: string | null;
   };
+  latest_score?: {
+    overall_score: number | null;
+    data_completeness_pct?: number | null;
+  } | null;
   score?: {
     overall_score: number | null;
     data_completeness_pct?: number | null;
@@ -106,12 +114,26 @@ function fmtDate(d?: string | null): string {
   return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 }
 
+function getPriceLow(pb?: IPOSummary["price_band"]): number | null {
+  if (!pb) return null;
+  return pb.low ?? pb.price_low ?? null;
+}
+
+function getPriceHigh(pb?: IPOSummary["price_band"]): number | null {
+  if (!pb) return null;
+  return pb.high ?? pb.price_high ?? pb.final_issue_price ?? null;
+}
+
+function getLotSize(ipo: IPOSummary): number | null {
+  return ipo.price_band?.lot_size ?? ipo.issue_details?.lot_size ?? null;
+}
+
 function fmtBand(pb?: IPOSummary["price_band"]): string {
   if (!pb) return "—";
-  if (pb.price_low && pb.price_high && pb.price_low !== pb.price_high) {
-    return `₹${pb.price_low}–${pb.price_high}`;
-  }
-  const p = pb.final_issue_price || pb.price_high || pb.price_low;
+  const lo = getPriceLow(pb);
+  const hi = getPriceHigh(pb);
+  if (lo && hi && lo !== hi) return `₹${lo}–₹${hi}`;
+  const p = pb.final_issue_price || hi || lo;
   return p ? `₹${p}` : "—";
 }
 
@@ -128,7 +150,7 @@ function getAutoGmp(ipo: IPOSummary): { gmpRs: number; gmpPct: number; lotPnl: n
       lotPnl: ipo.auto_gmp.est_lot_pnl_rs ?? null,
     };
   }
-  const price = ipo.price_band?.price_high || ipo.price_band?.price_low || ipo.price_band?.final_issue_price;
+  const price = getPriceHigh(ipo.price_band) || getPriceLow(ipo.price_band);
   if (!price || price <= 0) return null;
   const sub = ipo.latest_subscription?.total_x ?? 0;
   let pct = 0;
@@ -140,7 +162,7 @@ function getAutoGmp(ipo: IPOSummary): { gmpRs: number; gmpPct: number; lotPnl: n
   else if (sub > 0) pct = -2;
   else return null;
   const gmpRs = Math.round((price * pct) / 100);
-  const lot = ipo.issue_details?.lot_size;
+  const lot = getLotSize(ipo);
   return { gmpRs, gmpPct: pct, lotPnl: lot ? gmpRs * lot : null };
 }
 
@@ -344,7 +366,7 @@ export function IpoHub() {
 
     return [...filtered].sort((a, b) => {
       if (sortBy === "size") return (b.issue_details?.issue_size_cr || 0) - (a.issue_details?.issue_size_cr || 0);
-      if (sortBy === "price") return (b.price_band?.price_high || 0) - (a.price_band?.price_high || 0);
+      if (sortBy === "price") return (getPriceHigh(b.price_band) || 0) - (getPriceHigh(a.price_band) || 0);
       return (b.dates?.open_date || "").localeCompare(a.dates?.open_date || "");
     });
   }, [allItems, tab, boardFilter, search, sortBy]);
@@ -426,7 +448,7 @@ export function IpoHub() {
                   </div>
                   <div>
                     <div className="text-[9px] font-sans uppercase" style={{ color: "var(--text-muted)" }}>Lot</div>
-                    <div className="font-semibold">{ipo.issue_details?.lot_size || "—"}</div>
+                    <div className="font-semibold">{getLotSize(ipo) || "—"}</div>
                   </div>
                   <div>
                     <div className="text-[9px] font-sans uppercase" style={{ color: "var(--text-muted)" }}>Size</div>
@@ -486,7 +508,7 @@ export function IpoHub() {
                       {fmtDate(ipo.dates?.open_date)} – {fmtDate(ipo.dates?.close_date)}
                     </td>
                     <td className="py-2.5 px-2.5 font-mono-num text-right font-semibold">{fmtBand(ipo.price_band)}</td>
-                    <td className="py-2.5 px-2.5 font-mono-num text-right">{ipo.issue_details?.lot_size || "—"}</td>
+                    <td className="py-2.5 px-2.5 font-mono-num text-right">{getLotSize(ipo) || "—"}</td>
                     <td className="py-2.5 px-2.5 font-mono-num text-right">{fmtCr(ipo.issue_details?.issue_size_cr)}</td>
                     <td className="py-2.5 px-2.5 font-mono-num text-right font-semibold">
                       {ipo.latest_subscription?.total_x ? `${ipo.latest_subscription.total_x}x` : "—"}
@@ -725,46 +747,97 @@ export function IpoHub() {
             </div>
           )}
 
-          {/* 3. ALLOTMENT */}
+          {/* 3. ALLOTMENT — Sharp Table on Desktop + Sharp Cards on Mobile */}
           {tab === "allotment" && (
             <div className="space-y-2.5">
               <div className="border px-3 py-2 text-[11px] flex items-center gap-2 rounded-sm" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)", color: "var(--text-secondary)" }}>
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                 <span>Links go straight to official registrars. We never ask for PAN or application numbers.</span>
               </div>
-              <div className="divide-y border rounded-sm overflow-hidden" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+
+              {/* Mobile Cards */}
+              <div className="md:hidden divide-y border rounded-sm overflow-hidden" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 {(allotData?.items || []).map((ipo: IPOSummary) => (
-                  <div key={ipo.id} className="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
-                      <div className="min-w-0">
-                        <Link href={`/ipo/${ipo.slug}?from=allotment`} className="font-bold text-xs sm:text-[13px] hover:text-blue-500 truncate block">
-                          {ipo.company_name}
-                        </Link>
-                        <div className="text-[10px] mt-0.5 flex flex-wrap items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
-                          <StatusTag status={ipo.status} />
-                          <span>{ipo.ipo_type}</span>
-                          <span>·</span>
-                          <span>Allot: {fmtDate(ipo.allotment?.allotment_date)}</span>
-                          {ipo.allotment?.registrar_name && <><span>·</span><span className="truncate">{ipo.allotment.registrar_name}</span></>}
+                  <div key={ipo.id} className="p-3 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                        <div className="min-w-0">
+                          <Link href={`/ipo/${ipo.slug}?from=allotment`} className="font-bold text-xs hover:text-blue-500 truncate block">
+                            {ipo.company_name}
+                          </Link>
+                          <div className="text-[10px] mt-0.5 flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
+                            <span className="uppercase">{ipo.ipo_type}</span>
+                            <span>·</span>
+                            <span>{fmtDate(ipo.allotment?.allotment_date)}</span>
+                          </div>
                         </div>
                       </div>
+                      <StatusTag status={ipo.status} />
                     </div>
-                    {ipo.allotment?.registrar_url ? (
+                    {ipo.allotment?.registrar_url && (
                       <a
                         href={ipo.allotment.registrar_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-blue-600 text-white text-[11px] font-bold rounded-sm hover:bg-blue-700 shrink-0"
+                        className="w-full inline-flex items-center justify-center gap-1 py-1.5 bg-blue-600 text-white text-[11px] font-bold rounded-sm hover:bg-blue-700"
                       >
-                        <span>Check Status</span>
+                        <span>Check Status ({ipo.allotment.registrar_name || "Registrar"})</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
-                    ) : (
-                      <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>—</span>
                     )}
                   </div>
                 ))}
+              </div>
+
+              {/* Desktop Sharp Table */}
+              <div className="hidden md:block border rounded-sm overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead>
+                    <tr className="border-b text-[10px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
+                      <th className="py-2.5 px-3 font-semibold">Company</th>
+                      <th className="py-2.5 px-2.5 font-semibold">Board</th>
+                      <th className="py-2.5 px-2.5 font-semibold">Status</th>
+                      <th className="py-2.5 px-2.5 font-semibold">Allotment Date</th>
+                      <th className="py-2.5 px-2.5 font-semibold">Registrar</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Check Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
+                    {(allotData?.items || []).map((ipo: IPOSummary) => (
+                      <tr key={ipo.id} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
+                        <td className="py-2.5 px-3">
+                          <Link href={`/ipo/${ipo.slug}?from=allotment`} className="flex items-center gap-2.5 group">
+                            <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                            <div>
+                              <div className="font-bold text-[12.5px] group-hover:text-blue-500">{ipo.company_name}</div>
+                              <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{ipo.exchange}{ipo.symbol ? ` · ${ipo.symbol}` : ""}</div>
+                            </div>
+                          </Link>
+                        </td>
+                        <td className="py-2.5 px-2.5 uppercase text-[11px] font-semibold" style={{ color: "var(--text-secondary)" }}>{ipo.ipo_type}</td>
+                        <td className="py-2.5 px-2.5"><StatusTag status={ipo.status} /></td>
+                        <td className="py-2.5 px-2.5 font-mono-num whitespace-nowrap">{fmtDate(ipo.allotment?.allotment_date)}</td>
+                        <td className="py-2.5 px-2.5" style={{ color: "var(--text-secondary)" }}>{ipo.allotment?.registrar_name || "Awaited"}</td>
+                        <td className="py-2.5 px-3 text-right">
+                          {ipo.allotment?.registrar_url ? (
+                            <a
+                              href={ipo.allotment.registrar_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-600 text-white text-[11px] font-bold rounded-sm hover:bg-blue-700 whitespace-nowrap"
+                            >
+                              <span>Open Registrar</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ) : (
+                            <span style={{ color: "var(--text-muted)" }}>—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -905,7 +978,7 @@ export function IpoHub() {
           {tab === "analysis" && (
             <div className="divide-y border rounded-sm overflow-hidden" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               {allItems.slice(0, 40).map((ipo) => {
-                const sc = ipo.score?.overall_score ?? null;
+                const sc = ipo.latest_score?.overall_score ?? ipo.score?.overall_score ?? null;
                 return (
                   <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=analysis`} className="flex items-center justify-between gap-3 p-3 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                     <div className="flex items-center gap-2.5 min-w-0">

@@ -296,7 +296,7 @@ def _upsert_nse_ipo(
         ipo = db.query(IPOMaster).filter(IPOMaster.symbol == symbol.upper()).first()
     if not ipo:
         target_key = _norm_company_key(company_name)
-        if target_key and len(target_key) >= 4:
+        if target_key and len(target_key) >= 3:
             for cand in db.query(IPOMaster).all():
                 if _norm_company_key(cand.company_name) == target_key:
                     ipo = cand
