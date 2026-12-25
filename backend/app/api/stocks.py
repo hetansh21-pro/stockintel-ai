@@ -410,7 +410,15 @@ def clear_company_logo_cache():
 
 
 @router.get("/logo/{symbol}")
-def get_company_logo(symbol: str, domain: str = Query(default=""), name: str = Query(default=""), v: str = Query(default="")):
+def get_company_logo(
+    symbol: str,
+    request: Request,
+    domain: str = Query(default=""),
+    name: str = Query(default=""),
+    v: str = Query(default=""),
+):
+    import hashlib
+
     resolved = fetch_verified_company_logo(symbol, domain, name)
     if not resolved:
         return Response(
@@ -418,10 +426,17 @@ def get_company_logo(symbol: str, domain: str = Query(default=""), name: str = Q
             headers={"Cache-Control": "public, max-age=120"},
         )
     img_bytes, media_type = resolved
+    etag = f'"{hashlib.sha256(img_bytes).hexdigest()[:16]}"'
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "public, max-age=3600, must-revalidate",
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
     return Response(
         content=img_bytes,
         media_type=media_type,
-        headers={"Cache-Control": "public, max-age=2592000, immutable"},
+        headers=headers,
     )
 
 

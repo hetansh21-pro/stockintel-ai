@@ -117,8 +117,8 @@ function getBadgeColor(symbol?: string, name?: string): string {
   return PALETTE[hash % PALETTE.length];
 }
 
-const FAIL_CACHE_KEY = "stockintel_logo_fail_v4";
-const LOGO_CACHE_BUST = "8";
+const FAIL_CACHE_KEY = "stockintel_logo_fail_v5";
+const LOGO_CACHE_BUST = "9";
 const FAIL_TTL_MS = 5 * 60 * 1000;
 const _memFailCache = new Map<string, number>();
 
