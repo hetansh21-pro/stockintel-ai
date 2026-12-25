@@ -263,6 +263,13 @@ def _recompute_and_store_score(db: Session, ipo: IPOMaster) -> Dict[str, Any]:
 # -------------------- PUBLIC READ ENDPOINTS --------------------
 
 
+@router.post("/deduplicate")
+def deduplicate_ipos(db: Session = Depends(get_db)):
+    from app.services.nse_ipo_sync import deduplicate_ipo_records
+
+    return {"ok": True, **deduplicate_ipo_records(db)}
+
+
 @router.post("/sync-nse")
 def trigger_nse_ipo_sync(db: Session = Depends(get_db)):
     from app.services.nse_ipo_sync import sync_live_nse_ipos

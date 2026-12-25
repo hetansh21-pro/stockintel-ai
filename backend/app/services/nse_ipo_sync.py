@@ -205,6 +205,73 @@ def _detect_ipo_type(seg: Optional[str], series: Optional[str], sec_type: Option
     return "Mainboard"
 
 
+def _norm_company_key(name: Optional[str]) -> str:
+    s = (name or "").lower()
+    s = re.sub(r"\b(limited|ltd\.?|ipo|invit|trust|details|india|pvt\.?|private|industries|enterprises)\b", "", s)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def _clean_ipoji_name(name: str) -> str:
+    cleaned = re.sub(r"\s+(IPO|InvIT\s*Details|InvIT|SME\s*IPO)\s*$", "", name.strip(), flags=re.I)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def deduplicate_ipo_records(db: Session) -> Dict[str, int]:
+    """Merge & remove duplicate IPOMaster rows referring to the same company."""
+    rows = db.query(IPOMaster).all()
+    groups: Dict[str, List[IPOMaster]] = {}
+    for r in rows:
+        k = _norm_company_key(r.company_name)
+        if not k or len(k) < 3:
+            continue
+        groups.setdefault(k, []).append(r)
+
+    removed = 0
+    for k, items in groups.items():
+        if len(items) <= 1:
+            continue
+        # Keep the richest row: prefers having a real symbol, dates, price band, logo_url, oldest/lowest id
+        def _score(x: IPOMaster) -> Tuple[int, int, int, int, int]:
+            has_sym = 1 if (x.symbol and len(x.symbol.strip()) > 0) else 0
+            has_dates = 1 if (x.dates and (x.dates.open_date or x.dates.close_date)) else 0
+            has_price = 1 if (x.price_band and (x.price_band.price_high or x.price_band.final_issue_price)) else 0
+            has_logo = 1 if x.logo_url else 0
+            return (has_sym, has_dates, has_price, has_logo, -int(x.id or 0))
+
+        items.sort(key=_score, reverse=True)
+        keeper = items[0]
+        for dup in items[1:]:
+            if not keeper.logo_url and dup.logo_url:
+                keeper.logo_url = dup.logo_url
+            if not keeper.symbol and dup.symbol:
+                keeper.symbol = dup.symbol
+            if not keeper.source_url and dup.source_url:
+                keeper.source_url = dup.source_url
+            if keeper.dates and dup.dates:
+                if not keeper.dates.open_date and dup.dates.open_date:
+                    keeper.dates.open_date = dup.dates.open_date
+                if not keeper.dates.close_date and dup.dates.close_date:
+                    keeper.dates.close_date = dup.dates.close_date
+                if not keeper.dates.listing_date and dup.dates.listing_date:
+                    keeper.dates.listing_date = dup.dates.listing_date
+            if keeper.price_band and dup.price_band:
+                if keeper.price_band.price_low is None and dup.price_band.price_low is not None:
+                    keeper.price_band.price_low = dup.price_band.price_low
+                if keeper.price_band.price_high is None and dup.price_band.price_high is not None:
+                    keeper.price_band.price_high = dup.price_band.price_high
+            if keeper.issue_details and dup.issue_details:
+                if not keeper.issue_details.lot_size and dup.issue_details.lot_size:
+                    keeper.issue_details.lot_size = dup.issue_details.lot_size
+                if not keeper.issue_details.issue_size_cr and dup.issue_details.issue_size_cr:
+                    keeper.issue_details.issue_size_cr = dup.issue_details.issue_size_cr
+            db.delete(dup)
+            removed += 1
+
+    if removed > 0:
+        db.commit()
+    return {"removed": removed, "remaining": len(rows) - removed}
+
+
 def _upsert_nse_ipo(
     db: Session,
     *,
@@ -222,10 +289,18 @@ def _upsert_nse_ipo(
     source_url: str,
     sub_breakdown: Optional[Dict[str, Optional[float]]] = None,
 ) -> IPOMaster:
+    company_name = _clean_ipoji_name(company_name)
     slug = _slugify(symbol or company_name)
     ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
     if not ipo and symbol:
         ipo = db.query(IPOMaster).filter(IPOMaster.symbol == symbol.upper()).first()
+    if not ipo:
+        target_key = _norm_company_key(company_name)
+        if target_key and len(target_key) >= 4:
+            for cand in db.query(IPOMaster).all():
+                if _norm_company_key(cand.company_name) == target_key:
+                    ipo = cand
+                    break
     if not ipo:
         ipo = IPOMaster(slug=slug, company_name=company_name.strip())
         db.add(ipo)
@@ -757,8 +832,11 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
         )
         db.commit()
         if processed > 0:
+            dedup_res = deduplicate_ipo_records(db)
             _LAST_SYNC_MONO = now_mono
-        return {"status": status_str, "source": source_used, "processed": processed, "errors": errors}
+        else:
+            dedup_res = {"removed": 0}
+        return {"status": status_str, "source": source_used, "processed": processed, "deduplicated": dedup_res.get("removed", 0), "errors": errors}
     except Exception as exc:
         logger.warning("NSE live IPO sync failed: %s", exc)
         db.rollback()
