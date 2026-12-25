@@ -120,7 +120,7 @@ function EmptyCard({
 }) {
   return (
     <div
-      className="rounded-2xl border p-10 text-center flex flex-col items-center gap-2"
+      className="rounded-sm border p-10 text-center flex flex-col items-center gap-2"
       style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
     >
       <div
@@ -218,15 +218,15 @@ export function IpoDetailView({ slug }: { slug: string }) {
     return (
       <div className="space-y-4">
         <div
-          className="h-28 rounded-2xl border animate-pulse"
+          className="h-28 rounded-sm border animate-pulse"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         />
         <div
-          className="h-12 rounded-xl border animate-pulse"
+          className="h-12 rounded-sm border animate-pulse"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         />
         <div
-          className="h-56 rounded-2xl border animate-pulse"
+          className="h-56 rounded-sm border animate-pulse"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         />
       </div>
@@ -239,7 +239,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
         <Link href={backToHubHref} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-500 hover:underline">
           <ArrowLeft className="w-3.5 h-3.5" /> Back to {hubTabLabel}
         </Link>
-        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-5 text-xs text-rose-500">
+        <div className="rounded-sm border border-rose-500/40 bg-rose-500/10 p-5 text-xs text-rose-500">
           {error || "IPO record not found."}
         </div>
       </div>
@@ -315,35 +315,54 @@ export function IpoDetailView({ slug }: { slug: string }) {
         )}
       </div>
 
-      {/* Hero Company Header Card */}
+      {/* Hero Company Header Card — Sharp Institutional */}
       <div
-        className="rounded-2xl border p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+        className="rounded-sm border p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5"
         style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
       >
-        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white font-bold text-base flex items-center justify-center shrink-0 shadow-sm">
-            {getInitials(ipo.company_name)}
-          </div>
+        <div className="flex items-start sm:items-center gap-3 min-w-0">
+          {ipo.logo_url ? (
+            <div
+              className="w-11 h-11 rounded-sm border bg-white flex items-center justify-center p-1 shrink-0 overflow-hidden"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={ipo.logo_url}
+                alt={ipo.company_name}
+                loading="eager"
+                decoding="async"
+                className="w-full h-full object-contain"
+              />
+            </div>
+          ) : (
+            <div
+              className="w-11 h-11 rounded-sm border font-bold text-sm flex items-center justify-center shrink-0"
+              style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+            >
+              {getInitials(ipo.company_name)}
+            </div>
+          )}
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">{ipo.company_name}</h1>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">{ipo.company_name}</h1>
               <StatusPill status={ipo.status} />
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px]" style={{ color: "var(--text-muted)" }}>
+            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10.5px]" style={{ color: "var(--text-muted)" }}>
               <span
-                className="px-2 py-0.5 rounded-md font-semibold border"
+                className="px-1.5 py-0.5 rounded-sm font-semibold uppercase border"
                 style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-primary)" }}
               >
                 {ipo.ipo_type}
               </span>
               <span
-                className="px-2 py-0.5 rounded-md font-semibold border"
+                className="px-1.5 py-0.5 rounded-sm font-semibold border"
                 style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}
               >
                 {ipo.exchange}
               </span>
               {ipo.symbol && (
-                <span className="font-mono-num px-2 py-0.5 rounded-md border" style={{ borderColor: "var(--border-subtle)" }}>
+                <span className="font-mono-num px-1.5 py-0.5 rounded-sm border" style={{ borderColor: "var(--border-subtle)" }}>
                   {ipo.symbol}
                 </span>
               )}
@@ -352,37 +371,64 @@ export function IpoDetailView({ slug }: { slug: string }) {
           </div>
         </div>
 
-        {/* Right Quick-Glance Metrics */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
-          <div
-            className="rounded-xl border px-3 py-2 text-right"
-            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-          >
-            <div className="text-[10px] font-medium" style={{ color: "var(--text-muted)" }}>Price Band</div>
+        {/* Right Quick-Glance Sharp KPI Strip */}
+        <div
+          className="grid grid-cols-3 border divide-x rounded-sm overflow-hidden shrink-0"
+          style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+        >
+          <div className="px-3 py-2 text-right" style={{ borderColor: "var(--border-subtle)" }}>
+            <div className="text-[9.5px] uppercase tracking-wider font-medium" style={{ color: "var(--text-muted)" }}>
+              Price Band
+            </div>
             <div className="text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap">
               {fmtPriceBand(ipo.price_band)}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => navigateDetailTab("gmp")}
-            className="rounded-xl border px-3 py-2 text-right cursor-pointer hover:border-blue-500/60 transition"
-            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
-          >
-            <div className="text-[10px] font-medium" style={{ color: "var(--text-muted)" }}>Est. GMP*</div>
-            <div className={`text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap ${autoGmp.hasIssuePrice ? toneText : ""}`}>
-              {autoGmp.hasIssuePrice
-                ? `${autoGmp.estGmpRs >= 0 ? "+" : ""}₹${autoGmp.estGmpRs.toFixed(1)}`
-                : "—"}
+          {ipo.status === "listed" && ipo.listing_result?.listing_price ? (
+            <div className="px-3 py-2 text-right" style={{ borderColor: "var(--border-subtle)" }}>
+              <div className="text-[9.5px] uppercase tracking-wider font-medium" style={{ color: "var(--text-muted)" }}>
+                Listed Price
+              </div>
+              <div
+                className={`text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap ${
+                  (ipo.listing_result.listing_gain_pct ?? 0) >= 0 ? "text-emerald-500" : "text-rose-500"
+                }`}
+              >
+                ₹{ipo.listing_result.listing_price}
+                {ipo.listing_result.listing_gain_pct != null && (
+                  <span className="ml-1 text-[10px]">
+                    ({ipo.listing_result.listing_gain_pct >= 0 ? "+" : ""}
+                    {ipo.listing_result.listing_gain_pct}%)
+                  </span>
+                )}
+              </div>
             </div>
-          </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigateDetailTab("gmp")}
+              className="px-3 py-2 text-right cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <div className="text-[9.5px] uppercase tracking-wider font-medium" style={{ color: "var(--text-muted)" }}>
+                Est. GMP*
+              </div>
+              <div className={`text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap ${autoGmp.hasIssuePrice ? toneText : ""}`}>
+                {autoGmp.hasIssuePrice
+                  ? `${autoGmp.estGmpRs >= 0 ? "+" : ""}₹${autoGmp.estGmpRs.toFixed(1)}`
+                  : "—"}
+              </div>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navigateDetailTab("score")}
-            className="rounded-xl border px-3 py-2 text-right cursor-pointer hover:border-blue-500/60 transition"
-            style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
+            className="px-3 py-2 text-right cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition"
+            style={{ borderColor: "var(--border-subtle)" }}
           >
-            <div className="text-[10px] font-medium" style={{ color: "var(--text-muted)" }}>Score</div>
+            <div className="text-[9.5px] uppercase tracking-wider font-medium" style={{ color: "var(--text-muted)" }}>
+              Score
+            </div>
             <div className="text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap">
               {overallScore !== null ? `${overallScore}/100` : "—"}
             </div>
@@ -390,10 +436,10 @@ export function IpoDetailView({ slug }: { slug: string }) {
         </div>
       </div>
 
-      {/* Modern Pill Tab Navigation */}
+      {/* Sharp Underline Tab Navigation */}
       <div
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1.5 rounded-2xl border"
-        style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        className="flex items-center overflow-x-auto no-scrollbar border-b"
+        style={{ borderColor: "var(--border-subtle)" }}
       >
         {DETAIL_TABS.map((t) => {
           const Icon = t.icon;
@@ -403,8 +449,8 @@ export function IpoDetailView({ slug }: { slug: string }) {
               key={t.id}
               type="button"
               onClick={() => navigateDetailTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer transition-all ${
-                active ? "bg-blue-600 text-white shadow-sm" : "hover:bg-black/5 dark:hover:bg-white/5"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold whitespace-nowrap cursor-pointer border-b-2 transition ${
+                active ? "border-blue-500 text-blue-500" : "border-transparent hover:opacity-80"
               }`}
               style={active ? undefined : { color: "var(--text-muted)" }}
             >
@@ -421,7 +467,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           {/* Auto-Calculated Est. GMP Highlight Banner */}
           {autoGmp.hasIssuePrice && (
             <div
-              className="rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
+              className="rounded-sm border p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
               <div className="space-y-1">
@@ -458,7 +504,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 <button
                   type="button"
                   onClick={() => navigateDetailTab("gmp")}
-                  className="px-3 py-1.5 rounded-xl bg-blue-600/10 text-blue-500 hover:bg-blue-600/20 text-xs font-semibold cursor-pointer transition whitespace-nowrap"
+                  className="px-3 py-1.5 rounded-sm bg-blue-600/10 text-blue-500 hover:bg-blue-600/20 text-xs font-semibold cursor-pointer transition whitespace-nowrap"
                 >
                   View Formula →
                 </button>
@@ -468,7 +514,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
 
           {/* Visual IPO Timeline Stepper */}
           <div
-            className="rounded-2xl border p-4 sm:p-5"
+            className="rounded-sm border p-4 sm:p-5"
             style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
           >
             <div className="flex items-center gap-2 text-xs font-bold mb-4">
@@ -481,7 +527,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 return (
                   <div
                     key={step.label}
-                    className="rounded-xl border p-3 relative"
+                    className="rounded-sm border p-3 relative"
                     style={{
                       background: isDone ? "rgba(16,185,129,0.06)" : "var(--bg-elevated)",
                       borderColor: isDone ? "rgba(16,185,129,0.35)" : "var(--border-subtle)",
@@ -511,7 +557,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Issue Size & Mix */}
             <div
-              className="rounded-2xl border p-4 sm:p-5 space-y-4"
+              className="rounded-sm border p-4 sm:p-5 space-y-4"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
               <div className="flex items-center gap-2 text-xs font-bold">
@@ -519,21 +565,21 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 <span>Issue Structure</span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Total Issue Size</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">{fmtCr(ipo.issue_details.issue_size_cr)}</div>
                 </div>
-                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Price Band</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">{fmtPriceBand(ipo.price_band)}</div>
                 </div>
-                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Fresh Issue</div>
                   <div className="font-mono-num font-bold text-sm mt-0.5 text-emerald-500">
                     {fmtCr(ipo.issue_details.fresh_issue_cr)}
                   </div>
                 </div>
-                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Offer for Sale (OFS)</div>
                   <div className="font-mono-num font-bold text-sm mt-0.5 text-amber-500">
                     {fmtCr(ipo.issue_details.ofs_cr)}
@@ -556,7 +602,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
 
             {/* Lot Size, Investment & Registrar */}
             <div
-              className="rounded-2xl border p-4 sm:p-5 space-y-4"
+              className="rounded-sm border p-4 sm:p-5 space-y-4"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
               <div className="flex items-center gap-2 text-xs font-bold">
@@ -564,13 +610,13 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 <span>Application &amp; Registrar</span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Lot Size</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">
                     {ipo.price_band.lot_size ? `${ipo.price_band.lot_size} shares` : "—"}
                   </div>
                 </div>
-                <div className="rounded-xl border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Min Investment (1 Lot)</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">
                     {ipo.price_band.min_investment ? `₹${ipo.price_band.min_investment.toLocaleString("en-IN")}` : "—"}
@@ -578,7 +624,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 </div>
               </div>
               <div
-                className="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                className="rounded-sm border p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
                 style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}
               >
                 <div>
@@ -595,7 +641,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       href={ipo.allotment?.registrar_url || ipo.registrar_url || "#"}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700 transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700 transition"
                     >
                       <span>Allotment</span>
                       <ExternalLink className="w-3 h-3" />
@@ -606,7 +652,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       href={rhpDoc.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold hover:border-blue-500 transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm border text-[11px] font-semibold hover:border-blue-500 transition"
                       style={{ borderColor: "var(--border-subtle)" }}
                     >
                       <span>{rhpDoc.doc_type || "RHP"}</span>
@@ -627,7 +673,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           {/* Issue Description */}
           {ipo.description && (
             <div
-              className="rounded-2xl border p-4 sm:p-5 text-xs leading-relaxed"
+              className="rounded-sm border p-4 sm:p-5 text-xs leading-relaxed"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
               <div className="flex items-center gap-2 font-bold mb-1.5">
@@ -651,7 +697,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-sm border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="text-xs font-bold mb-3">Revenue &amp; PAT (₹ Cr)</div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
@@ -667,7 +713,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                   </ResponsiveContainer>
                 </div>
               </div>
-              <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-sm border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="text-xs font-bold mb-3">Debt &amp; EBITDA Margin</div>
                 <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
@@ -684,7 +730,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 </div>
               </div>
             </div>
-            <div className="rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="rounded-sm border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <table className="w-full text-xs text-left">
                 <thead>
                   <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
@@ -739,14 +785,14 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 { k: "EV / EBITDA", v: ipo.valuation.ev_ebitda ? `${ipo.valuation.ev_ebitda}x` : "—" },
                 { k: "Market Cap", v: fmtCr(ipo.valuation.market_cap_cr) },
               ].map((m) => (
-                <div key={m.k} className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div key={m.k} className="rounded-sm border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                   <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{m.k}</div>
                   <div className="text-xl font-bold font-mono-num mt-1">{m.v}</div>
                 </div>
               ))}
             </div>
             {ipo.valuation.methodology && (
-              <div className="rounded-2xl border p-4 text-xs" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-sm border p-4 text-xs" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
                 <strong>Methodology:</strong> {ipo.valuation.methodology}
               </div>
             )}
@@ -777,7 +823,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                   return (
                     <div
                       key={c.label}
-                      className="rounded-2xl border p-4 space-y-2"
+                      className="rounded-sm border p-4 space-y-2"
                       style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
                     >
                       <div className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>{c.label}</div>
@@ -791,7 +837,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
               </div>
             )}
 
-            <div className="rounded-2xl border p-4 h-64" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="rounded-sm border p-4 h-64" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={ipo.subscriptions}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
@@ -807,7 +853,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
               </ResponsiveContainer>
             </div>
 
-            <div className="rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="rounded-sm border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <table className="w-full text-xs text-left">
                 <thead>
                   <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
@@ -852,7 +898,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
         ) : (
           <div className="space-y-3">
             {ipo.risks.map((r, i) => (
-              <div key={i} className="rounded-2xl border p-4 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div key={i} className="rounded-sm border p-4 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-sm">{r.title}</span>
                   <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30">
@@ -883,11 +929,11 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 href={d.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-2xl border p-4 flex items-center justify-between gap-3 hover:border-blue-500 transition text-xs group"
+                className="rounded-sm border p-4 flex items-center justify-between gap-3 hover:border-blue-500 transition text-xs group"
                 style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-sm bg-blue-500/10 text-blue-500 flex items-center justify-center shrink-0">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
@@ -915,23 +961,23 @@ export function IpoDetailView({ slug }: { slug: string }) {
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-2xl border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-sm border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Overall Research Score</div>
                 <div className="text-3xl font-bold font-mono-num mt-1">
                   {ipo.score.overall_score ?? "—"}
                   <span className="text-base font-normal" style={{ color: "var(--text-muted)" }}>/100</span>
                 </div>
               </div>
-              <div className="rounded-2xl border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-sm border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Data Completeness</div>
                 <div className="text-3xl font-bold font-mono-num mt-1">{ipo.score.data_completeness_pct}%</div>
               </div>
-              <div className="rounded-2xl border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+              <div className="rounded-sm border p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                 <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Model Confidence</div>
                 <div className="text-3xl font-bold mt-1">{ipo.score.model_confidence}</div>
               </div>
             </div>
-            <div className="rounded-2xl border p-5 space-y-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="rounded-sm border p-5 space-y-3" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <div className="text-xs font-bold">Category Breakdown</div>
               {Object.entries(ipo.score.category_scores || {}).map(([k, v]) => (
                 <div key={k} className="space-y-1.5 text-xs">
@@ -958,7 +1004,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
       {/* H. AUTO-CALCULATED MODEL GMP + COMPLIANCE-GATED VALIDATION */}
       {tab === "gmp" && (
         <div className="space-y-4">
-          <div className="rounded-2xl border p-5 space-y-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+          <div className="rounded-sm border p-5 space-y-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -986,7 +1032,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
             ) : (
               <>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="rounded-sm border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                     <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. GMP / Share</div>
                     <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.estGmpRs >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                       {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)}
@@ -995,7 +1041,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       Range: ₹{autoGmp.estGmpLowRs.toFixed(2)} – ₹{autoGmp.estGmpHighRs.toFixed(2)}
                     </div>
                   </div>
-                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="rounded-sm border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                     <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Price</div>
                     <div className="text-xl font-bold font-mono-num mt-0.5">
                       ₹{autoGmp.estListingPrice.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
@@ -1004,7 +1050,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       Issue: ₹{autoGmp.issuePrice.toLocaleString("en-IN")}
                     </div>
                   </div>
-                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="rounded-sm border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                     <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Listing Gain</div>
                     <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.estGainPct >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                       {autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(2)}%
@@ -1013,7 +1059,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                       {autoGmp.hasSubscription ? "Live-demand adjusted" : "Pre-open baseline"}
                     </div>
                   </div>
-                  <div className="rounded-xl border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                  <div className="rounded-sm border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                     <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit (1 Lot · {autoGmp.lotSize} sh)</div>
                     <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
                       {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
@@ -1024,7 +1070,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                   </div>
                 </div>
 
-                <div className="rounded-xl border overflow-hidden" style={{ borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border overflow-hidden" style={{ borderColor: "var(--border-subtle)" }}>
                   <div className="px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider border-b" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)", color: "var(--text-muted)" }}>
                     Model Calculation Breakdown
                   </div>
@@ -1047,7 +1093,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           </div>
 
           {gmpBlockedMsg ? (
-            <div className="rounded-2xl border p-4 space-y-1.5 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="rounded-sm border p-4 space-y-1.5 text-xs" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <div className="flex items-center gap-2 text-amber-500 font-bold">
                 <Lock className="w-4 h-4" />
                 <span>External GMP Benchmark Storage Locked</span>
@@ -1059,20 +1105,20 @@ export function IpoDetailView({ slug }: { slug: string }) {
             </div>
           ) : gmpData ? (
             <div className="space-y-3 text-xs">
-              <div className="rounded-xl border px-3.5 py-2.5 flex items-center gap-2 text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
+              <div className="rounded-sm border px-3.5 py-2.5 flex items-center gap-2 text-amber-500" style={{ borderColor: "rgba(245,158,11,0.35)", background: "rgba(245,158,11,0.08)" }}>
                 <ShieldAlert className="w-4 h-4 shrink-0" />
                 <span>{gmpData.unofficial_notice}</span>
               </div>
               <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                   <div style={{ color: "var(--text-muted)" }}>Avg Diff (₹)</div>
                   <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_difference_rs ?? "—"}</div>
                 </div>
-                <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                   <div style={{ color: "var(--text-muted)" }}>Avg Rel. Diff (%)</div>
                   <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.avg_relative_diff_pct ?? "—"}</div>
                 </div>
-                <div className="rounded-2xl border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+                <div className="rounded-sm border p-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
                   <div style={{ color: "var(--text-muted)" }}>Directional Agree</div>
                   <div className="text-lg font-bold font-mono-num mt-1">{gmpData.metrics?.directional_agreement_pct ?? "—"}%</div>
                 </div>
