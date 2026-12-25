@@ -843,6 +843,15 @@ def sync_live_nse_ipos(db: Session, *, force: bool = False) -> Dict[str, Any]:
                 errors = fb_errors
             else:
                 errors.extend(fb_errors)
+        else:
+            # NSE public-past-issues omits listing_price; enrich missing listing prices from IPOJi listed feed
+            missing_lp = (
+                db.query(IPOMaster)
+                .filter(IPOMaster.status == "listed")
+                .all()
+            )
+            if any(not x.listing_result or x.listing_result.listing_price is None for x in missing_lp):
+                _sync_from_ipoji_fallback(db, today_iso)
 
         status_str = "success" if processed > 0 and not errors else ("partial" if processed > 0 else "error")
         db.add(
