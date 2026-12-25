@@ -5031,7 +5031,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               <div className="md:hidden flex justify-center pt-2 pb-1 shrink-0" onClick={() => setRightPanel(null)}>
                 <div className="w-10 h-1 rounded-full bg-slate-500/40" />
               </div>
-              <div className="flex-1 min-h-0 flex [&>*]:w-full md:[&>*]:w-auto [&>*]:h-full">
+              <div className="flex-1 min-h-0 flex w-full [&>*]:w-full [&>*]:h-full">
                 <TradingViewWatchlistSidebar
                   activeSymbol={symbol}
                   activeSymbolName={symbolName}
