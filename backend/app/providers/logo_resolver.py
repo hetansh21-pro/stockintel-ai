@@ -90,6 +90,7 @@ _KNOWN_DOMAINS: Dict[str, str] = {
     "NYKAA": "nykaa.com",
     "POLICYBZR": "policybazaar.com",
     "RENTOMOJO": "rentomojo.com",
+    "CARLINDIA": "carlsberg.com",
     "TEAMLEASE": "teamleasegroup.com",
     "QUESS": "quesscorp.com",
     "SIS": "sisindia.com",
@@ -366,6 +367,30 @@ def _fetch_tradingview_nse_logo(sym: str, name: str = "") -> Optional[Tuple[byte
                                     return sr.content, (ct or "image/svg+xml")
                     except Exception:
                         continue
+            # Fallback 1b: Newly listed subsidiaries often have logoid=None on NSE/BSE
+            # even though the parent/global brand has a crisp official vector SVG on TradingView.
+            brand_q = _clean_company_query(name, sym)
+            if brand_q and len(brand_q) >= 4 and not brand_q.isdigit() and not is_crypto:
+                brand_tok = re.findall(r"[a-z0-9]+", brand_q.lower())[0] if re.findall(r"[a-z0-9]+", brand_q.lower()) else ""
+                if len(brand_tok) >= 5:
+                    try:
+                        r = client.get(
+                            "https://symbol-search.tradingview.com/symbol_search/v3/",
+                            params={"text": brand_tok, "search_type": "stocks"},
+                        )
+                        if r.status_code == 200:
+                            for item in ((r.json() or {}).get("symbols") or [])[:12]:
+                                logoid = str(item.get("logoid") or "").strip()
+                                desc = re.sub(r"<[^>]+>", "", str(item.get("description") or "")).lower()
+                                it_sym = re.sub(r"<[^>]+>", "", str(item.get("symbol") or "")).lower()
+                                if logoid and (brand_tok in desc.split()[0:2] or desc.startswith(brand_tok) or it_sym.startswith(brand_tok)):
+                                    svg_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg"
+                                    sr = client.get(svg_url)
+                                    ct = sr.headers.get("Content-Type", "image/svg+xml").split(";")[0].strip()
+                                    if sr.status_code == 200 and sr.content and len(sr.content) >= 64:
+                                        return sr.content, (ct or "image/svg+xml")
+                    except Exception:
+                        pass
     except Exception:
         pass
     return None
@@ -377,23 +402,25 @@ def fetch_verified_company_logo(symbol: str, domain: str = "", name: str = "") -
         return None
 
     # Fast path: in-memory cache by symbol
-    sym_cache_key = f"logo_v7:{sym}"
+    sym_cache_key = f"logo_v8:{sym}"
     cached = cache.get(sym_cache_key)
     if cached is not None:
         if cached == "__NONE__":
             return None
         return base64.b64decode(cached["b64"]), cached["ct"]
 
-    # Second fast path: persistent disk cache (survives restarts/reloads)
+    # Second fast path: persistent disk cache (survives restarts/reloads) — skip stale tiny favicons if v8 miss
     disk = _load_disk_logo(sym)
     if disk is not None:
         data, ct = disk
-        cache.set(
-            sym_cache_key,
-            {"b64": base64.b64encode(data).decode("ascii"), "ct": ct},
-            ttl_seconds=86400 * 30,
-        )
-        return data, ct
+        is_tiny_raster = "svg" not in (ct or "").lower() and len(data) < 600
+        if not is_tiny_raster:
+            cache.set(
+                sym_cache_key,
+                {"b64": base64.b64encode(data).decode("ascii"), "ct": ct},
+                ttl_seconds=86400 * 30,
+            )
+            return data, ct
 
     # Layer 1: TradingView NSE/BSE official vector SVG logo CDN (covers nearly every Indian stock)
     tv_logo = _fetch_tradingview_nse_logo(sym, name=name)
@@ -414,9 +441,9 @@ def fetch_verified_company_logo(symbol: str, domain: str = "", name: str = "") -
         return None
 
     candidates = [
+        f"https://unavatar.io/{dom}?fallback=false",
         f"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://{dom}&size=128",
         f"https://www.google.com/s2/favicons?domain={dom}&sz=128",
-        f"https://unavatar.io/{dom}?fallback=false",
         f"https://icons.duckduckgo.com/ip3/{dom}.ico",
         f"https://www.{dom}/favicon.ico",
     ]
