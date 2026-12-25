@@ -633,7 +633,7 @@ export function DirectChartTradingOverlay({
                   className="px-2.5 py-1.5 text-[11px] font-mono-num font-semibold"
                   style={{ color: isDark ? "#e5e7eb" : "#0f172a" }}
                 >
-                  ₹{activeOpenTrade.entryPrice.toFixed(2)}
+                  {cSym}{activeOpenTrade.entryPrice.toFixed(2)}
                 </span>
                 <span
                   className={`px-2.5 py-1.5 text-[11px] font-mono-num font-bold border-l ${
@@ -643,7 +643,9 @@ export function DirectChartTradingOverlay({
                   }`}
                   style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)" }}
                 >
-                  {activeUnrealized >= 0 ? "+" : "-"}₹{Math.abs(activeUnrealized).toFixed(0)}
+                  {isUsdMarket
+                    ? `${activeUnrealized >= 0 ? "+" : "-"}$${Math.abs(activeUnrealized).toFixed(2)} (${activeUnrealized >= 0 ? "+" : "-"}₹${Math.abs(activeUnrealized * usdInrRate).toFixed(0)})`
+                    : `${activeUnrealized >= 0 ? "+" : "-"}₹${Math.abs(activeUnrealized).toFixed(0)}`}
                 </span>
                 <span
                   className="px-2 py-1.5 text-[10px] font-semibold border-l opacity-80"
@@ -681,7 +683,7 @@ export function DirectChartTradingOverlay({
                 <span
                   className="px-2 py-1 text-[11px] font-mono-num font-semibold text-rose-400"
                 >
-                  ₹
+                  {cSym}
                   {(dragState?.kind === "SL"
                     ? dragState.currentPrice
                     : pendingConfirmDrag?.kind === "SL"
@@ -714,7 +716,7 @@ export function DirectChartTradingOverlay({
                   TP
                 </span>
                 <span className="px-2 py-1 text-[11px] font-mono-num font-semibold text-emerald-400">
-                  ₹
+                  {cSym}
                   {(dragState?.kind === "TP"
                     ? dragState.currentPrice
                     : pendingConfirmDrag?.kind === "TP"
