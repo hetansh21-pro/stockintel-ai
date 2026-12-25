@@ -407,7 +407,7 @@ export function TradingViewWatchlistSidebar({
 
   return (
     <aside
-      className="w-72 sm:w-80 shrink-0 border-l flex flex-col overflow-hidden text-xs select-none"
+      className="w-full md:w-80 shrink-0 border-l flex flex-col overflow-hidden text-xs select-none"
       style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
     >
       {/* 1. WATCHLIST HEADER BAR */}

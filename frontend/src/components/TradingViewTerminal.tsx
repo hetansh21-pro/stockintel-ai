@@ -5027,7 +5027,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               className="fixed inset-0 z-30 bg-black/45 md:hidden"
               onClick={() => setRightPanel(null)}
             />
-            <div className="fixed inset-x-0 bottom-0 h-[68vh] rounded-t-3xl overflow-hidden z-40 shadow-2xl border-t md:border-t-0 md:rounded-none md:inset-x-auto md:right-[42px] md:top-11 md:bottom-8 md:h-auto lg:static lg:flex lg:h-full lg:shadow-none flex flex-col" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <div className="fixed inset-x-0 bottom-0 h-[68vh] rounded-t-3xl overflow-hidden z-40 shadow-2xl border-t md:border-t-0 md:rounded-none md:inset-x-auto md:right-[42px] md:top-11 md:bottom-8 md:h-auto md:w-80 lg:static lg:w-80 lg:flex lg:h-full lg:shadow-none shrink-0 flex flex-col" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <div className="md:hidden flex justify-center pt-2 pb-1 shrink-0" onClick={() => setRightPanel(null)}>
                 <div className="w-10 h-1 rounded-full bg-slate-500/40" />
               </div>
@@ -5065,7 +5065,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               onClick={() => setTradeDrawerOpen(false)}
             />
             <aside
-              className="fixed inset-x-0 bottom-0 max-h-[75vh] rounded-t-3xl border-t z-40 shadow-2xl overflow-y-auto p-4 pt-2 space-y-4 md:static md:w-80 lg:w-96 md:max-h-none md:rounded-none md:border-t-0 md:border-l md:shadow-none md:p-3.5 shrink-0"
+              className="fixed inset-x-0 bottom-0 max-h-[75vh] rounded-t-3xl border-t z-40 shadow-2xl overflow-y-auto p-4 pt-2 space-y-4 md:static md:w-80 lg:w-80 md:max-h-none md:rounded-none md:border-t-0 md:border-l md:shadow-none md:p-3.5 shrink-0"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
               <div className="md:hidden flex justify-center pb-1" onClick={() => setTradeDrawerOpen(false)}>
