@@ -442,6 +442,33 @@ def list_allotments(db: Session = Depends(get_db)):
 def list_listed_ipos(db: Session = Depends(get_db)):
     items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
     serialized = [_serialize_summary(i) for i in items]
+
+    # Enrich listed IPOs with real live current prices via bulk quote fetcher (no fabricated prices)
+    syms = [x["symbol"].strip().upper() for x in serialized if x.get("symbol")]
+    live_map: Dict[str, float] = {}
+    if syms:
+        try:
+            from app.providers.price_chart_provider import get_batch_live_ticks
+
+            raw_quotes = get_batch_live_ticks(syms[:40]) or {}
+            for k, v in raw_quotes.items():
+                if isinstance(v, dict):
+                    p = v.get("price") or v.get("ltp")
+                    if p is not None and float(p) > 0:
+                        live_map[k.strip().upper()] = round(float(p), 2)
+        except Exception:
+            pass
+
+    for x in serialized:
+        sym_u = (x.get("symbol") or "").strip().upper()
+        cur_p = live_map.get(sym_u)
+        lr = x.get("listing_result")
+        if cur_p and lr:
+            lr["current_price"] = cur_p
+            base_lp = lr.get("listing_price")
+            if base_lp and base_lp > 0:
+                lr["change_since_listing_pct"] = round(((cur_p - base_lp) / base_lp) * 100.0, 2)
+
     with_gain = [x for x in serialized if x["listing_result"] and x["listing_result"]["listing_gain_pct"] is not None]
 
     best = sorted(with_gain, key=lambda x: x["listing_result"]["listing_gain_pct"], reverse=True)[:5]

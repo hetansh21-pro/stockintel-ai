@@ -572,7 +572,9 @@ def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[st
                         continue
                     chunks = re.split(r'(?=data-testid="ipo-card-)', r.text)
                     for chunk in chunks[1:]:
-                        processed_chunk = chunk[:5500]
+                        # Stop strictly before the next <article tag so fields never bleed across cards
+                        next_art = chunk.find("<article")
+                        processed_chunk = chunk[:next_art] if next_art > 100 else chunk[:7500]
                         if len(processed_chunk) < 100:
                             continue
                         hm = re.search(r'data-agent-href="(/ipo/([a-z0-9-]+))"', processed_chunk)
@@ -652,11 +654,21 @@ def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[st
                         if sm:
                             sub_x = _safe_float(sm.group(1))
 
+                        # Extract exact NSE symbol if present (e.g. "NSE : UJINPHARMA")
+                        sym_m = re.search(r"NSE\s*:\s*([A-Z0-9&-]{2,20})", plain)
+                        nse_sym = sym_m.group(1).strip().upper() if sym_m else None
+
+                        # Extract exact Listing Price if present (e.g. "Listing Price: ₹166.0 at a Premium of 8.50%")
+                        list_price = None
+                        lpm = re.search(r"Listing\s+Price\s*:\s*₹?\s*([\d,]+(?:\.\d+)?)", plain, re.I)
+                        if lpm:
+                            list_price = _safe_float(lpm.group(1))
+
                         sub_breakdown = {"total_x": sub_x} if sub_x is not None else {}
                         ipo = _upsert_nse_ipo(
                             db,
                             company_name=company_name,
-                            symbol=None,
+                            symbol=nse_sym,
                             status=status,
                             ipo_type=ipo_type,
                             open_date=open_dt,
@@ -669,6 +681,18 @@ def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[st
                             source_url=f"https://www.ipoji.com{rel_href}",
                             sub_breakdown=sub_breakdown,
                         )
+                        if list_price is not None and list_price > 0 and status == "listed":
+                            if not ipo.listing_result:
+                                ipo.listing_result = IPOListingResult(ipo_id=ipo.id)
+                            ref_issue = ipo.listing_result.issue_price or p_high or p_low
+                            ipo.listing_result.issue_price = ref_issue
+                            ipo.listing_result.listing_price = list_price
+                            if ref_issue and ref_issue > 0:
+                                ipo.listing_result.listing_gain_pct = round(
+                                    ((list_price - ref_issue) / ref_issue) * 100.0, 2
+                                )
+                            if not ipo.listing_result.exchange_source:
+                                ipo.listing_result.exchange_source = "NSE / IPOJi"
                         if logo_url and hasattr(ipo, "logo_url") and not ipo.logo_url:
                             ipo.logo_url = logo_url
                         info_extra: Dict[str, Any] = {}

@@ -133,9 +133,27 @@ def _clean_company_query(name: str, sym: str) -> str:
     return re.sub(r"[^A-Za-z0-9 ]", "", sym).strip()
 
 
+def _clearbit_result_matches(query: str, cand_name: str, cand_domain: str) -> bool:
+    """Strictly verify Clearbit suggestion actually matches the queried Indian company (prevents wrong logos)."""
+    stop = {"ltd", "limited", "pvt", "private", "india", "inc", "corp", "co", "the", "of", "and", "group", "holdings", "industries"}
+    q_tokens = [t for t in re.findall(r"[a-z0-9]+", query.lower()) if len(t) >= 3 and t not in stop]
+    if not q_tokens:
+        return False
+    hay = f"{cand_name} {cand_domain}".lower()
+    # First distinctive word must appear in candidate name or domain
+    first_tok = q_tokens[0]
+    if first_tok not in hay:
+        return False
+    # If query has 2+ distinctive words, require at least half to match
+    if len(q_tokens) >= 2:
+        hits = sum(1 for t in q_tokens if t in hay)
+        return hits >= 2 or (first_tok in cand_domain.lower() and len(first_tok) >= 5)
+    return True
+
+
 def _discover_domain_for_symbol(sym: str, name: str = "") -> str:
     """Auto-discover a company's official website domain once via Clearbit Autocomplete, Screener.in, or Yahoo Finance."""
-    dom_cache_key = f"logo_dom_v2:{sym}"
+    dom_cache_key = f"logo_dom_v3:{sym}"
     cached_dom = cache.get(dom_cache_key)
     if cached_dom is not None:
         return "" if cached_dom == "__NONE__" else str(cached_dom)
@@ -175,10 +193,13 @@ def _discover_domain_for_symbol(sym: str, name: str = "") -> str:
                     if r.status_code == 200:
                         items = r.json() or []
                         if isinstance(items, list) and items:
-                            first = items[0]
-                            d = _clean_domain(str(first.get("domain") or ""))
-                            if d:
-                                discovered = d
+                            for cand in items[:4]:
+                                c_name = str(cand.get("name") or "")
+                                c_dom = _clean_domain(str(cand.get("domain") or ""))
+                                if c_dom and _clearbit_result_matches(q, c_name, c_dom):
+                                    discovered = c_dom
+                                    break
+                            if discovered:
                                 break
                 except Exception:
                     continue
@@ -356,7 +377,7 @@ def fetch_verified_company_logo(symbol: str, domain: str = "", name: str = "") -
         return None
 
     # Fast path: in-memory cache by symbol
-    sym_cache_key = f"logo_v6:{sym}"
+    sym_cache_key = f"logo_v7:{sym}"
     cached = cache.get(sym_cache_key)
     if cached is not None:
         if cached == "__NONE__":
