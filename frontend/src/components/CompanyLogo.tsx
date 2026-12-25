@@ -117,6 +117,40 @@ function getBadgeColor(symbol?: string, name?: string): string {
   return PALETTE[hash % PALETTE.length];
 }
 
+const FAIL_CACHE_KEY = "stockintel_logo_fail_v1";
+const FAIL_TTL_MS = 6 * 60 * 60 * 1000;
+const _memFailCache = new Map<string, number>();
+
+function isRecentlyFailed(sym: string): boolean {
+  const now = Date.now();
+  const memTs = _memFailCache.get(sym);
+  if (memTs && now - memTs < FAIL_TTL_MS) return true;
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(FAIL_CACHE_KEY);
+    if (!raw) return false;
+    const map = JSON.parse(raw) as Record<string, number>;
+    const ts = map[sym];
+    if (ts && now - ts < FAIL_TTL_MS) {
+      _memFailCache.set(sym, ts);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function markLogoFailed(sym: string): void {
+  const now = Date.now();
+  _memFailCache.set(sym, now);
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(FAIL_CACHE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    map[sym] = now;
+    localStorage.setItem(FAIL_CACHE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
 export function CompanyLogo({
   symbol,
   name,
@@ -135,7 +169,7 @@ export function CompanyLogo({
   const [mounted, setMounted] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
   const domain = extractDomain(website, symbol);
-  const cleanSym = (symbol || "").replace(/\.(NS|BO)$/i, "");
+  const cleanSym = (symbol || "").replace(/\.(NS|BO)$/i, "").toUpperCase();
   const fallbackText = (initials || cleanSym.slice(0, 3) || (name || "?").slice(0, 2)).toUpperCase();
 
   useEffect(() => {
@@ -143,7 +177,7 @@ export function CompanyLogo({
   }, []);
 
   useEffect(() => {
-    setImgFailed(false);
+    setImgFailed(cleanSym ? isRecentlyFailed(cleanSym) : false);
   }, [domain, cleanSym]);
 
   const sizeClass =
@@ -157,9 +191,10 @@ export function CompanyLogo({
       ? "h-12 w-12 text-sm rounded-xl"
       : "h-14 w-14 text-base rounded-2xl";
 
-  const canFetchLogo = mounted && !imgFailed && (Boolean(domain) || Boolean(cleanSym));
+  // Keep cache key stable across Search, Home, Watchlist, Screener, and Detail pages
+  const canFetchLogo = mounted && !imgFailed && Boolean(cleanSym);
   const src = canFetchLogo
-    ? `${getApiBase()}/api/logo/${encodeURIComponent(cleanSym)}?domain=${encodeURIComponent(domain || "")}`
+    ? `${getApiBase()}/api/logo/${encodeURIComponent(cleanSym)}${domain ? `?domain=${encodeURIComponent(domain)}` : ""}`
     : null;
 
   if (src) {
@@ -173,8 +208,11 @@ export function CompanyLogo({
           src={src}
           alt={name || symbol}
           className="h-full w-full object-contain rounded-sm"
-          onError={() => setImgFailed(true)}
-          loading="lazy"
+          onError={() => {
+            if (cleanSym) markLogoFailed(cleanSym);
+            setImgFailed(true);
+          }}
+          decoding="async"
         />
       </div>
     );

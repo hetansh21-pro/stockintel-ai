@@ -405,12 +405,15 @@ def get_research_history(
 def get_company_logo(symbol: str, domain: str = Query(default="")):
     resolved = fetch_verified_company_logo(symbol, domain)
     if not resolved:
-        return Response(status_code=404)
+        return Response(
+            status_code=404,
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
     img_bytes, media_type = resolved
     return Response(
         content=img_bytes,
         media_type=media_type,
-        headers={"Cache-Control": "public, max-age=86400"},
+        headers={"Cache-Control": "public, max-age=2592000, immutable"},
     )
 
 

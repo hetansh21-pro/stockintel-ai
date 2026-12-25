@@ -22,3 +22,5 @@ mobile-android/app/build/
 
 # OS
 .DS_Store
+
+backend/.logo_cache/

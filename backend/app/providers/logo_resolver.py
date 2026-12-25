@@ -1,10 +1,19 @@
 import base64
 import hashlib
+import os
+import re
+from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 import httpx
 
 from app.core.cache import cache
+
+_DISK_CACHE_DIR = Path(__file__).resolve().parent.parent.parent / ".logo_cache"
+try:
+    _DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+except Exception:
+    pass
 
 # Known generic placeholder hashes returned by DuckDuckGo (grey arrow circle) & Google (grey globe)
 _PLACEHOLDER_HASHES = {
@@ -109,18 +118,125 @@ def _is_valid_icon(status_code: int, content: bytes, content_type: str) -> bool:
     return True
 
 
+def _discover_domain_for_symbol(sym: str) -> str:
+    """Auto-discover a company's official website domain once via Yahoo Finance or Screener.in."""
+    dom_cache_key = f"logo_dom_v1:{sym}"
+    cached_dom = cache.get(dom_cache_key)
+    if cached_dom is not None:
+        return "" if cached_dom == "__NONE__" else str(cached_dom)
+
+    dom_file = _DISK_CACHE_DIR / f"{re.sub(r'[^A-Z0-9_-]', '', sym)}.dom"
+    try:
+        if dom_file.exists():
+            txt = dom_file.read_text(encoding="utf-8").strip()
+            if txt:
+                val = "" if txt == "__NONE__" else txt
+                cache.set(dom_cache_key, txt, ttl_seconds=86400 * 30 if val else 3600 * 6)
+                return val
+    except Exception:
+        pass
+
+    discovered = ""
+    # 1. Try Yahoo Finance info.website for NSE then BSE
+    try:
+        import yfinance as yf  # type: ignore
+
+        for suffix in (".NS", ".BO"):
+            try:
+                info = yf.Ticker(f"{sym}{suffix}").info or {}
+                w = _clean_domain(str(info.get("website") or ""))
+                if w:
+                    discovered = w
+                    break
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    # 2. Try Screener.in company page header website link if Yahoo lacked it
+    if not discovered:
+        try:
+            with httpx.Client(
+                timeout=3.5,
+                follow_redirects=True,
+                headers={"User-Agent": "Mozilla/5.0"},
+            ) as client:
+                r = client.get(f"https://www.screener.in/company/{sym}/")
+                if r.status_code == 200 and r.text:
+                    m = re.search(r'<div class="company-links[^"]*"[^>]*>(.*?)</div>', r.text, re.S | re.I)
+                    if m:
+                        for href in re.findall(r'href="(https?://[^"]+)"', m.group(1)):
+                            cleaned = _clean_domain(href)
+                            if cleaned and not any(
+                                skip in cleaned
+                                for skip in ("screener.in", "bseindia.com", "nseindia.com", "sebi.gov.in")
+                            ):
+                                discovered = cleaned
+                                break
+        except Exception:
+            pass
+
+    val_to_store = discovered or "__NONE__"
+    cache.set(dom_cache_key, val_to_store, ttl_seconds=86400 * 30 if discovered else 3600 * 6)
+    try:
+        dom_file.write_text(val_to_store, encoding="utf-8")
+    except Exception:
+        pass
+    return discovered
+
+
+def _load_disk_logo(sym: str) -> Optional[Tuple[bytes, str]]:
+    safe = re.sub(r"[^A-Z0-9_-]", "", sym)
+    meta_file = _DISK_CACHE_DIR / f"{safe}.ct"
+    img_file = _DISK_CACHE_DIR / f"{safe}.img"
+    try:
+        if meta_file.exists() and img_file.exists():
+            ct = meta_file.read_text(encoding="utf-8").strip() or "image/png"
+            data = img_file.read_bytes()
+            if len(data) >= 64:
+                return data, ct
+    except Exception:
+        pass
+    return None
+
+
+def _save_disk_logo(sym: str, content: bytes, media_type: str) -> None:
+    safe = re.sub(r"[^A-Z0-9_-]", "", sym)
+    try:
+        (_DISK_CACHE_DIR / f"{safe}.img").write_bytes(content)
+        (_DISK_CACHE_DIR / f"{safe}.ct").write_text(media_type, encoding="utf-8")
+    except Exception:
+        pass
+
+
 def fetch_verified_company_logo(symbol: str, domain: str = "") -> Optional[Tuple[bytes, str]]:
     sym = symbol.strip().upper().replace(".NS", "").replace(".BO", "")
-    dom = _KNOWN_DOMAINS.get(sym) or _clean_domain(domain)
-    if not dom:
+    if not sym:
         return None
 
-    cache_key = f"logo_v2:{sym}:{dom}"
-    cached = cache.get(cache_key)
+    # Fast path: in-memory cache by symbol
+    sym_cache_key = f"logo_v3:{sym}"
+    cached = cache.get(sym_cache_key)
     if cached is not None:
         if cached == "__NONE__":
             return None
         return base64.b64decode(cached["b64"]), cached["ct"]
+
+    # Second fast path: persistent disk cache (survives restarts/reloads)
+    disk = _load_disk_logo(sym)
+    if disk is not None:
+        data, ct = disk
+        cache.set(
+            sym_cache_key,
+            {"b64": base64.b64encode(data).decode("ascii"), "ct": ct},
+            ttl_seconds=86400 * 30,
+        )
+        return data, ct
+
+    dom = _KNOWN_DOMAINS.get(sym) or _clean_domain(domain) or _discover_domain_for_symbol(sym)
+    if not dom:
+        cache.set(sym_cache_key, "__NONE__", ttl_seconds=3600 * 6)
+        return None
 
     candidates = [
         f"https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://{dom}&size=128",
@@ -138,15 +254,16 @@ def fetch_verified_company_logo(symbol: str, domain: str = "") -> Optional[Tuple
                     if _is_valid_icon(resp.status_code, resp.content, ct):
                         media_type = ct or "image/png"
                         cache.set(
-                            cache_key,
+                            sym_cache_key,
                             {"b64": base64.b64encode(resp.content).decode("ascii"), "ct": media_type},
-                            ttl_seconds=86400,
+                            ttl_seconds=86400 * 30,
                         )
+                        _save_disk_logo(sym, resp.content, media_type)
                         return resp.content, media_type
                 except Exception:
                     continue
     except Exception:
         pass
 
-    cache.set(cache_key, "__NONE__", ttl_seconds=3600)
+    cache.set(sym_cache_key, "__NONE__", ttl_seconds=3600 * 6)
     return None
