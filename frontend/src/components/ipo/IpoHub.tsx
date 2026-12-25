@@ -278,7 +278,14 @@ export function IpoHub() {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
+    const hasCachedForTab =
+      (tab === "overview" && Boolean(overview)) ||
+      ((tab === "upcoming" || tab === "open" || tab === "closed" || tab === "analysis") && listItems.length > 0) ||
+      (tab === "allotment" && Boolean(allotmentPayload)) ||
+      (tab === "listed" && Boolean(listedPayload)) ||
+      (tab === "historical" && Boolean(histPayload)) ||
+      (tab === "watchlist" && watchlist.length > 0);
+    if (!hasCachedForTab) setLoading(true);
     setError("");
     const run = async () => {
       try {
@@ -307,6 +314,7 @@ export function IpoHub() {
       }
     };
     run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, loadOverview, loadList, loadWatchlist, histFy, histType, histSector, histGain]);
 
   useEffect(() => {
@@ -1046,7 +1054,51 @@ export function IpoHub() {
           {allotmentPayload.items.length === 0 ? (
             <EmptyState title="No allotments tracked yet" detail="Closed and listed IPOs with official registrar links will appear here once ingested." />
           ) : (
-            <div className="rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <>
+              {/* Sharp Mobile Allotment Cards */}
+              <div className="md:hidden space-y-2.5">
+                {allotmentPayload.items.map((ipo) => (
+                  <div
+                    key={ipo.id}
+                    className="rounded-2xl border p-3.5 space-y-2.5"
+                    style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="min-w-0">
+                        <div className="font-bold text-sm leading-snug truncate">{ipo.company_name}</div>
+                        <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                          {ipo.ipo_type} · {ipo.allotment.exchange_info || ipo.exchange}
+                        </div>
+                      </Link>
+                      <StatusBadge status={ipo.status} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t" style={{ borderColor: "var(--border-subtle)" }}>
+                      <div>
+                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Allotment Date</div>
+                        <div className="font-semibold font-mono-num mt-0.5">{fmtShortDate(ipo.allotment.allotment_date)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Registrar</div>
+                        <div className="font-medium mt-0.5 truncate">{ipo.allotment.registrar_name || "—"}</div>
+                      </div>
+                    </div>
+                    {ipo.allotment.registrar_url && (
+                      <a
+                        href={ipo.allotment.registrar_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 active:scale-[0.99] transition"
+                      >
+                        <span>Check Allotment Status</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Allotment Table */}
+              <div className="hidden md:block rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
                   <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
@@ -1098,6 +1150,7 @@ export function IpoHub() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}
@@ -1131,7 +1184,63 @@ export function IpoHub() {
           {listedPayload.items.length === 0 ? (
             <EmptyState title="No listed IPO results yet" detail="Official exchange listing prices and subsequent market performance will appear here once verified records are loaded." />
           ) : (
-            <div className="rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
+            <>
+              {/* Sharp Mobile Listed IPO Cards */}
+              <div className="md:hidden space-y-2.5">
+                {listedPayload.items.map((ipo: IPOSummary) => {
+                  const lr = ipo.listing_result;
+                  const gain = lr?.listing_gain_pct;
+                  const chg = lr?.change_since_listing_pct;
+                  return (
+                    <Link
+                      key={ipo.id}
+                      href={`/ipo/${ipo.slug}?from=${tab}`}
+                      className="block rounded-2xl border p-3.5 space-y-2.5 active:scale-[0.99] transition"
+                      style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm leading-snug truncate">{ipo.company_name}</div>
+                          <div className="text-[11px] mt-0.5" style={{ color: "var(--text-muted)" }}>
+                            {ipo.ipo_type} · {ipo.exchange} · {fmtShortDate(lr?.listing_date)}
+                          </div>
+                        </div>
+                        {gain !== null && gain !== undefined ? (
+                          <span className={`shrink-0 px-2 py-0.5 rounded-lg font-mono-num font-bold text-xs ${gain >= 0 ? "bg-emerald-500/15 text-emerald-500" : "bg-rose-500/15 text-rose-500"}`}>
+                            {gain >= 0 ? "+" : ""}{gain}%
+                          </span>
+                        ) : (
+                          <span className="text-xs font-mono-num" style={{ color: "var(--text-muted)" }}>—</span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t text-xs font-mono-num" style={{ borderColor: "var(--border-subtle)" }}>
+                        <div>
+                          <div className="text-[10px] font-sans" style={{ color: "var(--text-muted)" }}>Issue</div>
+                          <div className="font-semibold mt-0.5">{lr?.issue_price ? `₹${lr.issue_price}` : "—"}</div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-sans" style={{ color: "var(--text-muted)" }}>Listed</div>
+                          <div className="font-bold mt-0.5">{lr?.listing_price ? `₹${lr.listing_price}` : "—"}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[10px] font-sans" style={{ color: "var(--text-muted)" }}>Current</div>
+                          <div className="font-semibold mt-0.5">
+                            {lr?.current_price ? `₹${lr.current_price}` : "—"}
+                            {chg !== null && chg !== undefined && (
+                              <span className={`block text-[10px] ${chg >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
+                                {chg >= 0 ? "+" : ""}{chg}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Listed IPO Table */}
+              <div className="hidden md:block rounded-2xl border overflow-x-auto" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
                   <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}>
@@ -1177,6 +1286,7 @@ export function IpoHub() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       )}
