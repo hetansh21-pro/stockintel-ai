@@ -660,73 +660,107 @@ export function DirectChartTradingOverlay({
             </div>
           )}
 
-          {/* Draggable Stop-Loss Line — Clean right-side card */}
-          {coords.slY !== null && coords.slY >= 0 && (
-            <div
-              onPointerDown={startDrag("SL", activeOpenTrade.sl || 0)}
-              className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
-              style={{ top: coords.slY - 14, height: 28 }}
-              title="Drag vertically to adjust Stop-Loss"
-            >
-              <div className="w-full border-t border-dashed border-rose-500/75" />
+          {/* Draggable Stop-Loss Line — Clean right-side card with live risk/loss amount */}
+          {coords.slY !== null && coords.slY >= 0 && (() => {
+            const slPrice =
+              dragState?.kind === "SL"
+                ? dragState.currentPrice
+                : pendingConfirmDrag?.kind === "SL"
+                ? pendingConfirmDrag.currentPrice
+                : activeOpenTrade.sl || 0;
+            const slPnl = +(
+              (activeOpenTrade.side === "LONG"
+                ? slPrice - activeOpenTrade.entryPrice
+                : activeOpenTrade.entryPrice - slPrice) * activeOpenTrade.qty
+            ).toFixed(2);
+            const isSlLoss = slPnl < 0;
+            return (
               <div
-                className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
-                style={{
-                  background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
-                  borderColor: "rgba(244, 63, 94, 0.55)",
-                }}
+                onPointerDown={startDrag("SL", activeOpenTrade.sl || 0)}
+                className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
+                style={{ top: coords.slY - 14, height: 28 }}
+                title="Drag vertically to adjust Stop-Loss"
               >
-                <span className="inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white bg-rose-600">
-                  <GripVertical className="w-3 h-3 opacity-80" />
-                  SL
-                </span>
-                <span
-                  className="px-2 py-1 text-[11px] font-mono-num font-semibold text-rose-400"
+                <div className="w-full border-t border-dashed border-rose-500/75" />
+                <div
+                  className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
+                  style={{
+                    background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
+                    borderColor: "rgba(244, 63, 94, 0.55)",
+                  }}
                 >
-                  {cSym}
-                  {(dragState?.kind === "SL"
-                    ? dragState.currentPrice
-                    : pendingConfirmDrag?.kind === "SL"
-                    ? pendingConfirmDrag.currentPrice
-                    : activeOpenTrade.sl || 0
-                  ).toFixed(2)}
-                </span>
+                  <span className="inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white bg-rose-600">
+                    <GripVertical className="w-3 h-3 opacity-80" />
+                    SL
+                  </span>
+                  <span className="px-2 py-1 text-[11px] font-mono-num font-semibold text-rose-400">
+                    {cSym}{slPrice.toFixed(2)}
+                  </span>
+                  <span
+                    className={`px-2 py-1 text-[10.5px] font-mono-num font-bold border-l ${
+                      isSlLoss ? "text-rose-400 bg-rose-500/15" : "text-emerald-400 bg-emerald-500/15"
+                    }`}
+                    style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)" }}
+                  >
+                    {isUsdMarket
+                      ? `${slPnl >= 0 ? "+" : "-"}$${Math.abs(slPnl).toFixed(2)} (${slPnl >= 0 ? "+" : "-"}₹${Math.abs(slPnl * usdInrRate).toFixed(0)})`
+                      : `${slPnl >= 0 ? "+" : "-"}₹${Math.abs(slPnl).toFixed(0)}`}
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
-          {/* Draggable Target Line — Clean right-side card */}
-          {coords.tpY !== null && coords.tpY >= 0 && (
-            <div
-              onPointerDown={startDrag("TP", activeOpenTrade.tp || 0)}
-              className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
-              style={{ top: coords.tpY - 14, height: 28 }}
-              title="Drag vertically to adjust Target"
-            >
-              <div className="w-full border-t border-dashed border-emerald-500/75" />
+          {/* Draggable Target Line — Clean right-side card with live profit amount */}
+          {coords.tpY !== null && coords.tpY >= 0 && (() => {
+            const tpPrice =
+              dragState?.kind === "TP"
+                ? dragState.currentPrice
+                : pendingConfirmDrag?.kind === "TP"
+                ? pendingConfirmDrag.currentPrice
+                : activeOpenTrade.tp || 0;
+            const tpPnl = +(
+              (activeOpenTrade.side === "LONG"
+                ? tpPrice - activeOpenTrade.entryPrice
+                : activeOpenTrade.entryPrice - tpPrice) * activeOpenTrade.qty
+            ).toFixed(2);
+            const isTpGain = tpPnl >= 0;
+            return (
               <div
-                className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
-                style={{
-                  background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
-                  borderColor: "rgba(16, 185, 129, 0.55)",
-                }}
+                onPointerDown={startDrag("TP", activeOpenTrade.tp || 0)}
+                className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
+                style={{ top: coords.tpY - 14, height: 28 }}
+                title="Drag vertically to adjust Target"
               >
-                <span className="inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600">
-                  <GripVertical className="w-3 h-3 opacity-80" />
-                  TP
-                </span>
-                <span className="px-2 py-1 text-[11px] font-mono-num font-semibold text-emerald-400">
-                  {cSym}
-                  {(dragState?.kind === "TP"
-                    ? dragState.currentPrice
-                    : pendingConfirmDrag?.kind === "TP"
-                    ? pendingConfirmDrag.currentPrice
-                    : activeOpenTrade.tp || 0
-                  ).toFixed(2)}
-                </span>
+                <div className="w-full border-t border-dashed border-emerald-500/75" />
+                <div
+                  className="absolute right-1 inline-flex items-center overflow-hidden rounded-lg border shadow-md backdrop-blur-md whitespace-nowrap"
+                  style={{
+                    background: isDark ? "rgba(17, 24, 39, 0.94)" : "rgba(255, 255, 255, 0.97)",
+                    borderColor: "rgba(16, 185, 129, 0.55)",
+                  }}
+                >
+                  <span className="inline-flex items-center gap-0.5 px-2 py-1 text-[10px] font-bold text-white bg-emerald-600">
+                    <GripVertical className="w-3 h-3 opacity-80" />
+                    TP
+                  </span>
+                  <span className="px-2 py-1 text-[11px] font-mono-num font-semibold text-emerald-400">
+                    {cSym}{tpPrice.toFixed(2)}
+                  </span>
+                  <span
+                    className={`px-2 py-1 text-[10.5px] font-mono-num font-bold border-l ${
+                      isTpGain ? "text-emerald-400 bg-emerald-500/15" : "text-rose-400 bg-rose-500/15"
+                    }`}
+                    style={{ borderColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)" }}
+                  >
+                    {isUsdMarket
+                      ? `${tpPnl >= 0 ? "+" : "-"}$${Math.abs(tpPnl).toFixed(2)} (${tpPnl >= 0 ? "+" : "-"}₹${Math.abs(tpPnl * usdInrRate).toFixed(0)})`
+                      : `${tpPnl >= 0 ? "+" : "-"}₹${Math.abs(tpPnl).toFixed(0)}`}
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </>
       )}
 
