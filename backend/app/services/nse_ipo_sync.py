@@ -446,6 +446,10 @@ def _apply_issue_info(db: Session, ipo: IPOMaster, info: Dict[str, Any], close_d
             ipo.price_band.min_investment = round(ipo.price_band.lot_size * ref_p, 2)
     if info.get("face_value") is not None:
         ipo.price_band.face_value = float(info["face_value"])
+    if info.get("issue_size_cr") is not None:
+        sz = float(info["issue_size_cr"])
+        if sz > 0 and (ipo.issue_details.issue_size_cr is None or sz > ipo.issue_details.issue_size_cr):
+            ipo.issue_details.issue_size_cr = round(sz, 2)
     if info.get("fresh_issue_cr") is not None:
         ipo.issue_details.fresh_issue_cr = float(info["fresh_issue_cr"])
     if info.get("ofs_cr") is not None:
