@@ -5238,8 +5238,20 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <span style={{ color: "var(--text-muted)" }}>Order Price ({symbol}):</span>
-                  <strong className="font-mono-num">{currentCandle ? formatINR(currentCandle.close) : "—"}</strong>
+                  <strong className="font-mono-num">
+                    {currentCandle
+                      ? isUsdMarket
+                        ? `${formatUSD(currentCandle.close)} (~${formatINR(usdToInr(currentCandle.close, usdInrRate), 0)})`
+                        : formatINR(currentCandle.close)
+                      : "—"}
+                  </strong>
                 </div>
+                {isUsdMarket && (
+                  <div className="flex items-center justify-between text-[10px]" style={{ color: "var(--text-muted)" }}>
+                    <span>Live FX Conversion:</span>
+                    <span className="font-mono-num font-semibold">$1 = ₹{usdInrRate.toFixed(2)}</span>
+                  </div>
+                )}
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span style={{ color: "var(--text-muted)" }}>Quantity</span>
@@ -5247,11 +5259,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                       <div className="flex gap-1">
                         {[0.25, 0.5, 0.75, 1].map((pct) => {
                           const effCash = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
+                          const unitInr = isUsdMarket ? usdToInr(currentCandle.close, usdInrRate) : currentCandle.close;
                           return (
                             <button
                               key={pct}
                               type="button"
-                              onClick={() => setQtyInput(String(Math.max(1, Math.floor((effCash * pct) / currentCandle.close))))}
+                              onClick={() => setQtyInput(String(Math.max(1, Math.floor((effCash * pct) / unitInr))))}
                               className="px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer hover:opacity-85"
                               style={{ background: "var(--bg-elevated)", color: "var(--text-secondary)" }}
                             >
@@ -5320,16 +5333,34 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   const entryNum = currentCandle?.close || 0;
                   const slNum = slInput ? Number(slInput) : 0;
                   const tpNum = tpInput ? Number(tpInput) : 0;
-                  const orderVal = qtyNum * entryNum;
+                  const fx = isUsdMarket ? usdInrRate : 1;
+                  const orderValNative = qtyNum * entryNum;
+                  const orderValInr = orderValNative * fx;
                   const effCash = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
-                  const afterCash = effCash - orderVal;
-                  const riskAmt = slNum > 0 && entryNum > 0 ? Math.abs(entryNum - slNum) * qtyNum : 0;
-                  const rewardAmt = tpNum > 0 && entryNum > 0 ? Math.abs(tpNum - entryNum) * qtyNum : 0;
+                  const afterCash = effCash - orderValInr;
+                  const riskAmt = slNum > 0 && entryNum > 0 ? Math.abs(entryNum - slNum) * qtyNum * fx : 0;
+                  const rewardAmt = tpNum > 0 && entryNum > 0 ? Math.abs(tpNum - entryNum) * qtyNum * fx : 0;
                   const rrRatio = riskAmt > 0 && rewardAmt > 0 ? (rewardAmt / riskAmt).toFixed(2) : null;
-                  return orderVal > 0 ? (
+                  return orderValNative > 0 ? (
                     <div className="rounded-lg border p-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] font-mono-num" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Order Val</span><span className="font-bold">{formatINR(orderVal, 0)}</span></div>
-                      <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>After</span><span className={afterCash < 0 ? "text-rose-500 font-bold" : "font-semibold"}>{formatINR(afterCash, 0)}</span></div>
+                      <div className="flex justify-between">
+                        <span className="font-sans" style={{ color: "var(--text-muted)" }}>Order Val</span>
+                        <span className="font-bold">
+                          {isUsdMarket ? formatUSD(orderValNative, 0) : formatINR(orderValInr, 0)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="font-sans" style={{ color: "var(--text-muted)" }}>After</span>
+                        <span className={afterCash < 0 ? "text-rose-500 font-bold" : "font-semibold"}>
+                          {formatINR(afterCash, 0)}
+                        </span>
+                      </div>
+                      {isUsdMarket && (
+                        <div className="col-span-2 flex justify-between pt-0.5 border-t text-[9.5px]" style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}>
+                          <span className="font-sans">In INR (@ ₹{usdInrRate.toFixed(2)}/$)</span>
+                          <span className="font-semibold">{formatINR(orderValInr, 0)}</span>
+                        </div>
+                      )}
                       {riskAmt > 0 && <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Est. Risk</span><span className="text-rose-500 font-bold">-₹{riskAmt.toFixed(0)}</span></div>}
                       {rewardAmt > 0 && <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Reward{rrRatio ? ` (1:${rrRatio})` : ""}</span><span className="text-emerald-500 font-bold">+₹{rewardAmt.toFixed(0)}</span></div>}
                     </div>
@@ -5371,7 +5402,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               <div className="font-sans font-bold text-[11px] uppercase tracking-wider" style={{ color: "var(--accent)" }}>
                 Technical Summary
               </div>
-              <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>ATR (14)</span><span>{latestAtr ? `₹${latestAtr}` : "—"}</span></div>
+              <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>ATR (14)</span><span>{latestAtr ? `${isUsdMarket ? "$" : "₹"}${latestAtr}` : "—"}</span></div>
               <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>RSI (14)</span><span>{latestRsi ?? "—"}</span></div>
               <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>MACD</span><span>{latestMacd !== null && latestMacdSig !== null ? (latestMacd >= latestMacdSig ? "Bullish" : "Bearish") : "—"}</span></div>
               <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Pattern</span><span className="font-sans">{indicators.pattern.name}</span></div>
