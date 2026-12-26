@@ -42,6 +42,7 @@ import { useApp } from "@/context/AppContext";
 import { pick4 } from "@/lib/i18n";
 import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
+import { fetchIpoDetailFast, getCachedIpoDetail, setCachedIpoDetail } from "@/lib/ipoDetailCache";
 import { IpoOverviewFullSections, type IpoJiProfile } from "@/components/ipo/IpoOverviewFullSections";
 
 type DetailTab =
@@ -230,9 +231,16 @@ export function IpoDetailView({ slug }: { slug: string }) {
   const hubTabLabel = HUB_LABELS[fromHubTab] || "IPO Overview";
 
   useEffect(() => {
+    const cached = getCachedIpoDetail(slug);
+    if (cached) {
+      setIpo(cached);
+      setLoading(false);
+      setError("");
+      return;
+    }
     setLoading(true);
     setError("");
-    apiFetch<IPODetailPayload>(`/api/ipo/${encodeURIComponent(slug)}`)
+    fetchIpoDetailFast(slug)
       .then((d) => setIpo(d))
       .catch((e: any) => setError(e?.message || "Failed to load IPO details"))
       .finally(() => setLoading(false));
@@ -248,11 +256,13 @@ export function IpoDetailView({ slug }: { slug: string }) {
         setIpo((prev) => {
           if (!prev) return prev;
           const nextLatest = res.history.length ? res.history[res.history.length - 1] : null;
-          return {
+          const updated = {
             ...prev,
             subscriptions: res.history,
             latest_subscription: nextLatest ?? prev.latest_subscription,
           };
+          setCachedIpoDetail(slug, updated);
+          return updated;
         });
       }
     } catch {

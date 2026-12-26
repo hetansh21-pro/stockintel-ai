@@ -15,6 +15,7 @@ import {
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { prefetchIpoDetail } from "@/lib/ipoDetailCache";
 import { pick4 } from "@/lib/i18n";
 
 type TabId =
@@ -504,7 +505,7 @@ export function IpoHub() {
                 return (
                   <tr key={ipo.id} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03] transition">
                     <td className="py-2.5 px-3">
-                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="flex items-center gap-2.5 min-w-0 group">
+                      <Link href={`/ipo/${ipo.slug}?from=${tab}`} onMouseEnter={() => prefetchIpoDetail(ipo.slug)} onTouchStart={() => prefetchIpoDetail(ipo.slug)} className="flex items-center gap-2.5 min-w-0 group">
                         <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                         <div className="min-w-0">
                           <div className="font-bold text-[12.5px] group-hover:text-blue-500 truncate">{ipo.company_name}</div>
@@ -665,7 +666,7 @@ export function IpoHub() {
                   </div>
                   <div className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
                     {allItems.filter((x) => x.status === "upcoming").slice(0, 6).map((ipo) => (
-                      <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=overview`} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
+                      <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=overview`} onMouseEnter={() => prefetchIpoDetail(ipo.slug)} onTouchStart={() => prefetchIpoDetail(ipo.slug)} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                         <div className="flex items-center gap-2 min-w-0">
                           <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                           <div className="min-w-0">
@@ -690,7 +691,7 @@ export function IpoHub() {
                     {(listedData?.items || []).slice(0, 6).map((ipo: IPOSummary) => {
                       const g = ipo.listing_result?.listing_gain_pct;
                       return (
-                        <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=overview`} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
+                        <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=overview`} onMouseEnter={() => prefetchIpoDetail(ipo.slug)} onTouchStart={() => prefetchIpoDetail(ipo.slug)} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                           <div className="flex items-center gap-2 min-w-0">
                             <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                             <div className="min-w-0">
@@ -888,7 +889,7 @@ export function IpoHub() {
                   const g = lr?.listing_gain_pct;
                   const chg = lr?.change_since_listing_pct;
                   return (
-                    <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=listed`} className="block p-3 active:opacity-80">
+                    <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=listed`} onMouseEnter={() => prefetchIpoDetail(ipo.slug)} onTouchStart={() => prefetchIpoDetail(ipo.slug)} className="block p-3 active:opacity-80">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
@@ -955,7 +956,7 @@ export function IpoHub() {
                       return (
                         <tr key={ipo.id} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                           <td className="py-2.5 px-3">
-                            <Link href={`/ipo/${ipo.slug}?from=listed`} className="flex items-center gap-2.5 group">
+                            <Link href={`/ipo/${ipo.slug}?from=listed`} onMouseEnter={() => prefetchIpoDetail(ipo.slug)} onTouchStart={() => prefetchIpoDetail(ipo.slug)} className="flex items-center gap-2.5 group">
                               <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                               <div>
                                 <div className="font-bold text-[12.5px] group-hover:text-blue-500">{ipo.company_name}</div>

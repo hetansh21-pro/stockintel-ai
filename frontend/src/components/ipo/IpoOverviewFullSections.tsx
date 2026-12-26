@@ -450,6 +450,21 @@ export function IpoOverviewFullSections({
         </div>
       )}
 
+      {/* 7.5 Anchor Investors */}
+      {(profile?.anchor_investors || []).length > 0 && (
+        <div
+          className="rounded-sm border overflow-hidden"
+          style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
+        >
+          <CardHeader icon={Users} title={`${ipo.company_name} — Anchor Investors`} />
+          <div className="p-4 space-y-2.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+            {(profile?.anchor_investors || []).map((p, idx) => (
+              <p key={idx}>{p}</p>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 8. Peers Comparison */}
       {peers.length > 0 && (
         <div

@@ -166,14 +166,22 @@ def parse_ipoji_full_profile(html: str) -> Dict[str, Any]:
                     objectives.append(lt)
     profile["objectives"] = objectives[:8]
 
-    # 8. Anchor Investors (heading containing "Anchor Investors")
+    # 8. Anchor Investors (matches "<p>...has allocated ... to anchor investors...</p>")
     anchor_paras: List[str] = []
-    m_anc = re.search(r"<h[23][^>]*>[^<]*Anchor Investors[^<]*</h[23]>(.*?)(?:<h[23]|</section>)", html, re.S | re.I)
+    m_anc = re.search(r"<p[^>]*>((?:(?!</p>).)*?allocated(?:(?!</p>).)*?anchor\s+investors(?:(?!</p>).)*?)</p>", html, re.S | re.I)
     if m_anc:
-        for p in re.findall(r"<p[^>]*>(.*?)</p>", m_anc.group(1), re.S | re.I):
-            pt = _strip_tags(p)
+        raw_parts = re.split(r"<br\s*/?>\s*<br\s*/?>", m_anc.group(1), flags=re.I)
+        for rp in raw_parts:
+            pt = _strip_tags(rp)
             if len(pt) >= 35:
                 anchor_paras.append(pt)
+    if not anchor_paras:
+        m_anc2 = re.search(r"Anchor Investors</h[23]>(.*?)(?:<h[23]|</section>|</div>\s*</div>)", html, re.S | re.I)
+        if m_anc2:
+            for p in re.findall(r"<p[^>]*>(.*?)</p>", m_anc2.group(1), re.S | re.I):
+                pt = _strip_tags(p)
+                if len(pt) >= 35:
+                    anchor_paras.append(pt)
     profile["anchor_investors"] = anchor_paras[:4]
 
     # 9. Peers Comparison table
@@ -198,7 +206,7 @@ def parse_ipoji_full_profile(html: str) -> Dict[str, Any]:
 
 
 def fetch_ipoji_full_profile(ipo: Any) -> Optional[Dict[str, Any]]:
-    cache_key = f"ipoji_full_profile_v1:{ipo.slug}"
+    cache_key = f"ipoji_full_profile_v2:{ipo.slug}"
     cached = cache.get(cache_key)
     if cached is not None:
         return None if cached == "__NONE__" else cached
