@@ -22,10 +22,22 @@ interface CachePolicy {
   staleMs: number;
 }
 
-const STORAGE_PREFIX = "stockintel_cache_v1:";
+const STORAGE_PREFIX = "stockintel_cache_v2:";
 const MAX_MEM_ENTRIES = 120;
 const MAX_STORAGE_ENTRIES = 60;
 const MAX_ENTRY_BYTES = 250_000;
+
+// Drop stale v1 localStorage cache once on startup so updated API shapes show immediately
+if (typeof window !== "undefined") {
+  try {
+    const staleKeys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith("stockintel_cache_v1:")) staleKeys.push(k);
+    }
+    staleKeys.forEach((k) => window.localStorage.removeItem(k));
+  } catch {}
+}
 
 const _GET_CACHE = new Map<string, CacheEntry>();
 const _INFLIGHT = new Map<string, Promise<any>>();
@@ -47,6 +59,9 @@ function _getCachePolicy(cleanPath: string): CachePolicy {
   if (cleanPath.startsWith("/api/screener/presets")) {
     return { freshMs: 30 * 60_000, staleMs: 24 * 60 * 60_000 };
   }
+  if (cleanPath.includes("refresh=1")) {
+    return { freshMs: 0, staleMs: 0 };
+  }
   if (
     cleanPath.startsWith("/api/ipo/overview") ||
     cleanPath.startsWith("/api/ipo/list") ||
@@ -54,10 +69,10 @@ function _getCachePolicy(cleanPath: string): CachePolicy {
     cleanPath.startsWith("/api/ipo/listed") ||
     cleanPath.startsWith("/api/ipo/analytics/")
   ) {
-    return { freshMs: 10 * 60_000, staleMs: 24 * 60 * 60_000 };
+    return { freshMs: 30_000, staleMs: 5 * 60_000 };
   }
   if (cleanPath.startsWith("/api/ipo/")) {
-    return { freshMs: 5 * 60_000, staleMs: 12 * 60 * 60_000 };
+    return { freshMs: 30_000, staleMs: 5 * 60_000 };
   }
   if (cleanPath.startsWith("/api/stocks/")) {
     return { freshMs: 3 * 60_000, staleMs: 6 * 60 * 60_000 };
