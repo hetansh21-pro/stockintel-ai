@@ -1758,33 +1758,97 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     setSelectingCut(false);
 
     const isIntradayFetch = /^\d+(m|h)$/i.test(interval);
-    apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}${isIntradayFetch ? "&fresh=1" : ""}`)
-      .then((res) => {
-        if (!active) return;
-        const bars: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
+    const cryptoPairMatch = symbol.toUpperCase().match(/^([A-Z0-9]+)-(USD|USDT)$/);
+
+    const loadBackendOhlcv = () =>
+      apiFetch<any>(`/api/stocks/${encodeURIComponent(symbol)}/ohlcv?interval=${encodeURIComponent(interval)}&range=${encodeURIComponent(tfRange)}${isIntradayFetch ? "&fresh=1" : ""}`)
+        .then((res) => {
+          if (!active) return;
+          const bars: OhlcvCandle[] = Array.isArray(res?.candles) ? res.candles : [];
+          dataKeyRef.current = reqKey;
+          savedRangeRef.current = null;
+          shouldFitRef.current = true;
+          setAllCandles(bars);
+          setDataSource(res?.source || "");
+          if (bars.length > 0) {
+            const defStart = Math.max(20, Math.floor(bars.length * 0.65));
+            setReplayStartIdx(defStart);
+            setReplayIdx(bars.length - 1);
+            setHoverBar(null);
+          } else {
+            setLoadError(`No candlestick bars returned for ${symbol} (${formatTimeframeLabel(interval)}).`);
+          }
+        });
+
+    const loadCryptoFromBinance = async (): Promise<boolean> => {
+      if (!cryptoPairMatch) return false;
+      const bnMap: Record<string, string> = {
+        "1m": "1m",
+        "3m": "3m",
+        "5m": "5m",
+        "15m": "15m",
+        "30m": "30m",
+        "1h": "1h",
+        "4h": "4h",
+        "1d": "1d",
+        "1w": "1w",
+        "1mo": "1M",
+      };
+      const bnIv = bnMap[interval.toLowerCase()];
+      if (!bnIv) return false;
+      const bnSym = `${cryptoPairMatch[1]}USDT`;
+      try {
+        const resp = await fetch(`https://api.binance.com/api/v3/klines?symbol=${bnSym}&interval=${bnIv}&limit=500`);
+        if (!resp.ok) return false;
+        const raw = (await resp.json()) as any[];
+        if (!Array.isArray(raw) || raw.length === 0) return false;
+        const bars: OhlcvCandle[] = raw.map((k) => {
+          const openSec = Math.floor(Number(k[0]) / 1000);
+          const istSec = openSec + 19800;
+          const dateStr = isIntradayFetch
+            ? formatIstBucketDateStr(istSec)
+            : new Date(openSec * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
+          return {
+            time: (isIntradayFetch ? istSec : dateStr) as Time,
+            date: dateStr,
+            open: Number(k[1]),
+            high: Number(k[2]),
+            low: Number(k[3]),
+            close: Number(k[4]),
+            volume: Number(k[5] || 0),
+          };
+        });
+        if (!active) return true;
         dataKeyRef.current = reqKey;
         savedRangeRef.current = null;
         shouldFitRef.current = true;
         setAllCandles(bars);
-        setDataSource(res?.source || "");
-        if (bars.length > 0) {
-          const defStart = Math.max(20, Math.floor(bars.length * 0.65));
-          setReplayStartIdx(defStart);
-          setReplayIdx(bars.length - 1);
-          setHoverBar(null);
-        } else {
-          setLoadError(`No candlestick bars returned for ${symbol} (${formatTimeframeLabel(interval)}).`);
+        setDataSource(`Binance Live (${bnSym})`);
+        const defStart = Math.max(20, Math.floor(bars.length * 0.65));
+        setReplayStartIdx(defStart);
+        setReplayIdx(bars.length - 1);
+        setHoverBar(null);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    (async () => {
+      try {
+        const loadedBn = await loadCryptoFromBinance();
+        if (!loadedBn && active) {
+          await loadBackendOhlcv();
         }
-      })
-      .catch((err) => {
+      } catch (err: any) {
         if (!active) return;
         dataKeyRef.current = "";
         setAllCandles([]);
         setLoadError(err?.message || "Failed to load chart candles.");
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    })();
     return () => {
       active = false;
     };
@@ -2574,6 +2638,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     const tfRange = getTimeframeRange(interval);
 
     const scheduleClosedBarReconcile = (bucketKey: string) => {
+      if (isCryptoSymbol(symbol)) return; // Crypto uses pure Binance klines + Binance WebSocket ($0.00 gap)
       if (reconciledBuckets.has(bucketKey)) return;
       reconciledBuckets.add(bucketKey);
       if (reconcileTimer) clearTimeout(reconcileTimer);
