@@ -2506,6 +2506,69 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     let binanceWs: WebSocket | null = null;
     let pendingBarRaf = 0;
     let queuedLiveBar: OhlcvCandle | null = null;
+    // Smooth 2–3s micro-tick price queue: interpolates between real prices so bars glide instead of jumping
+    const priceQueue: number[] = [];
+    let queueTimer: ReturnType<typeof setInterval> | null = null;
+    let lastVisualPrice: number | null = null;
+
+    const drainPriceQueue = () => {
+      if (cancelled || priceQueue.length === 0) {
+        if (queueTimer) {
+          clearInterval(queueTimer);
+          queueTimer = null;
+        }
+        return;
+      }
+      const stepPrice = priceQueue.shift()!;
+      const curWork = liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null;
+      if (!curWork) return;
+      lastVisualPrice = stepPrice;
+      const steppedBar: OhlcvCandle = {
+        ...curWork,
+        high: Math.max(curWork.high, stepPrice),
+        low: Math.min(curWork.low, stepPrice),
+        close: stepPrice,
+      };
+      queuedLiveBar = steppedBar;
+      if (!pendingBarRaf) {
+        pendingBarRaf = requestAnimationFrame(() => {
+          pendingBarRaf = 0;
+          if (!cancelled && queuedLiveBar) {
+            pushBarToChart(queuedLiveBar);
+          }
+        });
+      }
+    };
+
+    const enqueueSmoothPrice = (targetPrice: number, targetBar: OhlcvCandle, flushNow = false) => {
+      if (flushNow || lastVisualPrice === null || !Number.isFinite(lastVisualPrice)) {
+        priceQueue.length = 0;
+        lastVisualPrice = targetPrice;
+        queuedLiveBar = targetBar;
+        if (!pendingBarRaf) {
+          pendingBarRaf = requestAnimationFrame(() => {
+            pendingBarRaf = 0;
+            if (!cancelled && queuedLiveBar) pushBarToChart(queuedLiveBar);
+          });
+        }
+        return;
+      }
+      const from = lastVisualPrice;
+      const diff = targetPrice - from;
+      if (Math.abs(diff) < 1e-6) return;
+      // Keep queue bounded to ~2.2 seconds (max 10 steps * ~220ms) so live price never lags behind reality
+      priceQueue.length = 0;
+      const steps = 10;
+      for (let i = 1; i <= steps; i++) {
+        // Ease-out step so movement starts responsive and settles gently
+        const t = 1 - Math.pow(1 - i / steps, 2);
+        priceQueue.push(from + diff * t);
+      }
+      if (!queueTimer) {
+        drainPriceQueue();
+        queueTimer = setInterval(drainPriceQueue, 220);
+      }
+    };
     const reconciledBuckets = new Set<string>();
     const isIntraday = /^\d+(m|h)$/i.test(interval);
     const tfRange = getTimeframeRange(interval);
@@ -2714,16 +2777,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       liveWorkingBarRef.current = updatedBar;
       liveWorkingKeyRef.current = expectedKey;
-      // Coalesce high-frequency ticks onto a single display frame (60Hz/120Hz silky smooth)
-      queuedLiveBar = updatedBar;
-      if (!pendingBarRaf) {
-        pendingBarRaf = requestAnimationFrame(() => {
-          pendingBarRaf = 0;
-          if (!cancelled && queuedLiveBar) {
-            pushBarToChart(queuedLiveBar);
-          }
-        });
-      }
+      // Smooth 2–3s queued glide for ticks within the active candle; instant exact render on candle roll
+      enqueueSmoothPrice(updatedBar.close, updatedBar, rolled);
 
       if (rolled) {
         shouldFitRef.current = false;
@@ -2735,13 +2790,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             savedRangeRef.current = atRightEdge ? { from: rng.from + 1, to: rng.to + 1 } : rng;
           }
         } catch {}
-        setAllCandles((prev) => {
-          if (prev.length === 0) return prev;
-          const lastIdx = prev.length - 1;
-          const cmp = compareCandleTime(updatedBar.time, prev[lastIdx].time);
-          if (cmp < 0) return prev;
-          if (cmp === 0) return [...prev.slice(0, -1), updatedBar];
-          return [...prev, updatedBar];
+        // Non-blocking transition so new candle creation NEVER freezes the chart UI
+        React.startTransition(() => {
+          setAllCandles((prev) => {
+            if (prev.length === 0) return prev;
+            const lastIdx = prev.length - 1;
+            const cmp = compareCandleTime(updatedBar.time, prev[lastIdx].time);
+            if (cmp < 0) return prev;
+            if (cmp === 0) return [...prev.slice(0, -1), updatedBar];
+            return [...prev, updatedBar];
+          });
         });
         scheduleClosedBarReconcile(String(updatedBar.time));
       }
@@ -2838,6 +2896,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
     return () => {
       cancelled = true;
+      priceQueue.length = 0;
+      if (queueTimer) clearInterval(queueTimer);
       if (pendingBarRaf) cancelAnimationFrame(pendingBarRaf);
       if (binanceWs) {
         try {
