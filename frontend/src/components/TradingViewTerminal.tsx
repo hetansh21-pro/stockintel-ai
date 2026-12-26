@@ -2503,6 +2503,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     let fallbackTimer: ReturnType<typeof setInterval> | null = null;
     let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
     let es: EventSource | null = null;
+    let binanceWs: WebSocket | null = null;
+    let pendingBarRaf = 0;
+    let queuedLiveBar: OhlcvCandle | null = null;
     const reconciledBuckets = new Set<string>();
     const isIntraday = /^\d+(m|h)$/i.test(interval);
     const tfRange = getTimeframeRange(interval);
@@ -2711,7 +2714,16 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
 
       liveWorkingBarRef.current = updatedBar;
       liveWorkingKeyRef.current = expectedKey;
-      pushBarToChart(updatedBar);
+      // Coalesce high-frequency ticks onto a single display frame (60Hz/120Hz silky smooth)
+      queuedLiveBar = updatedBar;
+      if (!pendingBarRaf) {
+        pendingBarRaf = requestAnimationFrame(() => {
+          pendingBarRaf = 0;
+          if (!cancelled && queuedLiveBar) {
+            pushBarToChart(queuedLiveBar);
+          }
+        });
+      }
 
       if (rolled) {
         shouldFitRef.current = false;
@@ -2757,30 +2769,81 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       fallbackTimer = setInterval(pollLiveTick, 750);
     };
 
-    if (typeof EventSource !== "undefined") {
-      try {
-        es = new EventSource(`${getApiBase()}/api/stocks/${encodeURIComponent(symbol)}/live-stream`);
-        es.onmessage = (ev) => {
-          try {
-            applyIncomingTick(JSON.parse(ev.data));
-          } catch {}
-        };
-        es.onerror = () => {
-          try {
-            es?.close();
-          } catch {}
-          es = null;
+    const startSseOrPolling = () => {
+      if (cancelled || es) return;
+      if (typeof EventSource !== "undefined") {
+        try {
+          es = new EventSource(`${getApiBase()}/api/stocks/${encodeURIComponent(symbol)}/live-stream`);
+          es.onmessage = (ev) => {
+            try {
+              applyIncomingTick(JSON.parse(ev.data));
+            } catch {}
+          };
+          es.onerror = () => {
+            try {
+              es?.close();
+            } catch {}
+            es = null;
+            startFallbackPolling();
+          };
+        } catch {
           startFallbackPolling();
-        };
-      } catch {
+        }
+      } else {
         startFallbackPolling();
       }
+    };
+
+    // Real-time direct Binance WebSocket for Crypto pairs (*-USD / *-USDT) — true sub-second live ticks
+    const cryptoMatch = symbol.toUpperCase().match(/^([A-Z0-9]+)-(USD|USDT)$/);
+    if (cryptoMatch && typeof WebSocket !== "undefined") {
+      const wsSym = `${cryptoMatch[1].toLowerCase()}usdt`;
+      let gotWsTick = false;
+      try {
+        binanceWs = new WebSocket(`wss://stream.binance.com:9443/ws/${wsSym}@trade`);
+        const guardTimer = setTimeout(() => {
+          if (!cancelled && !gotWsTick) startSseOrPolling();
+        }, 2500);
+        binanceWs.onmessage = (ev) => {
+          if (cancelled) return;
+          try {
+            const msg = JSON.parse(ev.data);
+            const p = Number(msg?.p);
+            if (Number.isFinite(p) && p > 0) {
+              gotWsTick = true;
+              clearTimeout(guardTimer);
+              applyIncomingTick({
+                symbol,
+                price: p,
+                timestamp: msg?.T ? msg.T / 1000 : Date.now() / 1000,
+                market_open: true,
+              });
+            }
+          } catch {}
+        };
+        binanceWs.onerror = () => {
+          clearTimeout(guardTimer);
+          startSseOrPolling();
+        };
+        binanceWs.onclose = () => {
+          clearTimeout(guardTimer);
+          if (!cancelled) startSseOrPolling();
+        };
+      } catch {
+        startSseOrPolling();
+      }
     } else {
-      startFallbackPolling();
+      startSseOrPolling();
     }
 
     return () => {
       cancelled = true;
+      if (pendingBarRaf) cancelAnimationFrame(pendingBarRaf);
+      if (binanceWs) {
+        try {
+          binanceWs.close();
+        } catch {}
+      }
       if (es) {
         try {
           es.close();
