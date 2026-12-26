@@ -37,6 +37,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { CompanyLogo } from "@/components/CompanyLogo";
 import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
 
@@ -398,6 +399,8 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 className="w-full h-full object-contain"
               />
             </div>
+          ) : ipo.symbol ? (
+            <CompanyLogo symbol={ipo.symbol} name={ipo.company_name} initials={getInitials(ipo.company_name)} size="lg" className="rounded-sm" />
           ) : (
             <div
               className="w-11 h-11 rounded-sm border font-bold text-sm flex items-center justify-center shrink-0"

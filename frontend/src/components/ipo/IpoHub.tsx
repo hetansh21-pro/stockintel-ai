@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
+import { CompanyLogo } from "@/components/CompanyLogo";
 
 type TabId =
   | "overview"
@@ -166,7 +167,15 @@ function getAutoGmp(ipo: IPOSummary): { gmpRs: number; gmpPct: number; lotPnl: n
   return { gmpRs, gmpPct: pct, lotPnl: lot ? gmpRs * lot : null };
 }
 
-function SharpIpoLogo({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+function SharpIpoLogo({
+  name,
+  logoUrl,
+  symbol,
+}: {
+  name: string;
+  logoUrl?: string | null;
+  symbol?: string | null;
+}) {
   const [failed, setFailed] = useState(false);
   const initials = (name || "IP")
     .replace(/[^A-Za-z0-9 ]/g, "")
@@ -193,6 +202,9 @@ function SharpIpoLogo({ name, logoUrl }: { name: string; logoUrl?: string | null
         />
       </div>
     );
+  }
+  if (symbol) {
+    return <CompanyLogo symbol={symbol} name={name} initials={initials} size="sm" className="rounded-sm" />;
   }
   return (
     <div
@@ -419,7 +431,7 @@ export function IpoHub() {
               >
                 <div className="flex items-start justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                    <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                     <div className="min-w-0">
                       <div className="text-[13px] font-bold leading-tight truncate">{ipo.company_name}</div>
                       <div className="flex items-center gap-1.5 mt-0.5 text-[10px]" style={{ color: "var(--text-muted)" }}>
@@ -492,7 +504,7 @@ export function IpoHub() {
                   <tr key={ipo.id} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03] transition">
                     <td className="py-2.5 px-3">
                       <Link href={`/ipo/${ipo.slug}?from=${tab}`} className="flex items-center gap-2.5 min-w-0 group">
-                        <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                        <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                         <div className="min-w-0">
                           <div className="font-bold text-[12.5px] group-hover:text-blue-500 truncate">{ipo.company_name}</div>
                           <div className="text-[10px] flex items-center gap-1.5" style={{ color: "var(--text-muted)" }}>
@@ -654,7 +666,7 @@ export function IpoHub() {
                     {allItems.filter((x) => x.status === "upcoming").slice(0, 6).map((ipo) => (
                       <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=overview`} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                         <div className="flex items-center gap-2 min-w-0">
-                          <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                          <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                           <div className="min-w-0">
                             <div className="text-xs font-bold truncate">{ipo.company_name}</div>
                             <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{ipo.ipo_type} · {fmtDate(ipo.dates?.open_date)}</div>
@@ -679,7 +691,7 @@ export function IpoHub() {
                       return (
                         <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=overview`} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                           <div className="flex items-center gap-2 min-w-0">
-                            <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                            <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                             <div className="min-w-0">
                               <div className="text-xs font-bold truncate">{ipo.company_name}</div>
                               <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
@@ -761,7 +773,7 @@ export function IpoHub() {
                   <div key={ipo.id} className="p-3 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                        <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                         <div className="min-w-0">
                           <Link href={`/ipo/${ipo.slug}?from=allotment`} className="font-bold text-xs hover:text-blue-500 truncate block">
                             {ipo.company_name}
@@ -808,7 +820,7 @@ export function IpoHub() {
                       <tr key={ipo.id} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                         <td className="py-2.5 px-3">
                           <Link href={`/ipo/${ipo.slug}?from=allotment`} className="flex items-center gap-2.5 group">
-                            <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                            <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                             <div>
                               <div className="font-bold text-[12.5px] group-hover:text-blue-500">{ipo.company_name}</div>
                               <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{ipo.exchange}{ipo.symbol ? ` · ${ipo.symbol}` : ""}</div>
@@ -878,7 +890,7 @@ export function IpoHub() {
                     <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=listed`} className="block p-3 active:opacity-80">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                          <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                           <div className="min-w-0">
                             <div className="text-[13px] font-bold truncate">{ipo.company_name}</div>
                             <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
@@ -943,7 +955,7 @@ export function IpoHub() {
                         <tr key={ipo.id} className="hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                           <td className="py-2.5 px-3">
                             <Link href={`/ipo/${ipo.slug}?from=listed`} className="flex items-center gap-2.5 group">
-                              <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                              <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                               <div>
                                 <div className="font-bold text-[12.5px] group-hover:text-blue-500">{ipo.company_name}</div>
                                 <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>{ipo.ipo_type} · {ipo.exchange}{ipo.symbol ? ` · ${ipo.symbol}` : ""}</div>
@@ -982,7 +994,7 @@ export function IpoHub() {
                 return (
                   <Link key={ipo.id} href={`/ipo/${ipo.slug}?from=analysis`} className="flex items-center justify-between gap-3 p-3 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} />
+                      <SharpIpoLogo name={ipo.company_name} logoUrl={ipo.logo_url} symbol={ipo.symbol} />
                       <div className="min-w-0">
                         <div className="text-xs sm:text-[13px] font-bold truncate">{ipo.company_name}</div>
                         <div className="text-[10px] uppercase" style={{ color: "var(--text-muted)" }}>{ipo.ipo_type} · {ipo.status}</div>

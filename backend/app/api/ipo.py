@@ -455,7 +455,7 @@ def list_listed_ipos(db: Session = Depends(get_db)):
     if "PYTEST_CURRENT_TEST" not in os.environ:
         missing_lp_items = [
             i for i in items if not (i.listing_result and i.listing_result.listing_price)
-        ][:15]
+        ][:25]
         if missing_lp_items:
             from app.services.nse_ipo_sync import enrich_ipo_details_from_ipoji
 
