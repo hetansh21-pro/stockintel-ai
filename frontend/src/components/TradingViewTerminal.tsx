@@ -5788,21 +5788,29 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               <div className="border-t pt-3 space-y-2 text-xs" style={{ borderColor: "var(--border-subtle)" }}>
                 <div className="font-bold">Recent Practice Trades ({trades.length})</div>
                 <div className="space-y-1.5">
-                  {trades.slice(0, 12).map((tr) => (
-                    <div key={tr.id} className="p-2 rounded border flex items-center justify-between gap-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                      <div>
-                        <div className="font-bold">
-                          <span className={tr.side === "LONG" ? "text-emerald-500" : "text-rose-500"}>{tr.side}</span> · {tr.symbol} ({tr.qty})
+                  {trades.slice(0, 12).map((tr) => {
+                    const trIsUsd = isGlobalNonIndianSymbol(tr.symbol);
+                    const fmtTr = (v: number) => (trIsUsd ? formatUSD(v) : formatINR(v));
+                    return (
+                      <div key={tr.id} className="p-2 rounded border flex items-center justify-between gap-2" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
+                        <div>
+                          <div className="font-bold">
+                            <span className={tr.side === "LONG" ? "text-emerald-500" : "text-rose-500"}>{tr.side}</span> · {tr.symbol} ({tr.qty})
+                          </div>
+                          <div className="text-[11px] font-mono-num" style={{ color: "var(--text-muted)" }}>
+                            {fmtTr(tr.entryPrice)} → {tr.exitPrice ? fmtTr(tr.exitPrice) : "Open"}
+                          </div>
                         </div>
-                        <div className="text-[11px] font-mono-num" style={{ color: "var(--text-muted)" }}>
-                          {formatINR(tr.entryPrice)} → {tr.exitPrice ? formatINR(tr.exitPrice) : "Open"}
+                        <div className={`font-mono-num font-bold text-right ${tr.pnl !== undefined ? ((tr.pnl >= 0) ? "text-emerald-500" : "text-rose-500") : ""}`}>
+                          {tr.pnl !== undefined
+                            ? trIsUsd
+                              ? `${tr.pnl >= 0 ? "+" : "-"}${formatUSD(Math.abs(tr.pnl))}`
+                              : `${tr.pnl >= 0 ? "+" : ""}${formatINR(tr.pnl)}`
+                            : "OPEN"}
                         </div>
                       </div>
-                      <div className={`font-mono-num font-bold ${tr.pnl !== undefined ? ((tr.pnl >= 0) ? "text-emerald-500" : "text-rose-500") : ""}`}>
-                        {tr.pnl !== undefined ? `${tr.pnl >= 0 ? "+" : ""}${formatINR(tr.pnl)}` : "OPEN"}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
