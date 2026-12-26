@@ -2651,10 +2651,90 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     const tfRange = getTimeframeRange(interval);
 
     const scheduleClosedBarReconcile = (bucketKey: string) => {
-      if (isCryptoSymbol(symbol)) return; // Crypto uses pure Binance klines + Binance WebSocket ($0.00 gap)
       if (reconciledBuckets.has(bucketKey)) return;
       reconciledBuckets.add(bucketKey);
       if (reconcileTimer) clearTimeout(reconcileTimer);
+
+      // Crypto: reconcile the last 3 official Binance klines (~80ms) so the just-closed candle settles to its exact O/H/L/C/V shape with ZERO refresh!
+      const cMatch = symbol.toUpperCase().match(/^([A-Z0-9]+)-(USD|USDT)$/);
+      if (cMatch) {
+        const bnMap: Record<string, string> = {
+          "1m": "1m",
+          "3m": "3m",
+          "5m": "5m",
+          "15m": "15m",
+          "30m": "30m",
+          "1h": "1h",
+          "4h": "4h",
+          "1d": "1d",
+          "1w": "1w",
+          "1mo": "1M",
+        };
+        const bnIv = bnMap[interval.toLowerCase()];
+        const bnSym = `${cMatch[1]}${cMatch[2] === "USDT" ? "USDT" : "USDC"}`;
+        if (bnIv) {
+          reconcileTimer = setTimeout(async () => {
+            if (cancelled || dataKeyRef.current !== expectedKey) return;
+            try {
+              const resp = await fetch(`https://api.binance.com/api/v3/klines?symbol=${bnSym}&interval=${bnIv}&limit=4`);
+              if (!resp.ok) return;
+              const raw = (await resp.json()) as any[];
+              if (!Array.isArray(raw) || raw.length === 0 || cancelled || dataKeyRef.current !== expectedKey) return;
+              const official: OhlcvCandle[] = raw.map((k) => {
+                const openSec = Math.floor(Number(k[0]) / 1000);
+                const istSec = openSec + 19800;
+                const dateStr = isIntraday
+                  ? formatIstBucketDateStr(istSec)
+                  : new Date(openSec * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
+                return {
+                  time: (isIntraday ? istSec : dateStr) as Time,
+                  date: dateStr,
+                  open: Number(k[1]),
+                  high: Number(k[2]),
+                  low: Number(k[3]),
+                  close: Number(k[4]),
+                  volume: Number(k[5] || 0),
+                };
+              });
+              // Push exact settled closed bar(s) directly to the canvas series without flickering
+              const tailOfficial = official[official.length - 1];
+              if (tailOfficial) {
+                const curWork = liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null;
+                if (curWork && compareCandleTime(curWork.time, tailOfficial.time) === 0) {
+                  liveWorkingBarRef.current = {
+                    ...tailOfficial,
+                    high: Math.max(tailOfficial.high, curWork.high),
+                    low: Math.min(tailOfficial.low, curWork.low),
+                    close: curWork.close,
+                    volume: Math.max(tailOfficial.volume, curWork.volume),
+                  };
+                } else {
+                  liveWorkingBarRef.current = { ...tailOfficial };
+                }
+                liveWorkingKeyRef.current = expectedKey;
+              }
+              React.startTransition(() => {
+                setAllCandles((prev) => {
+                  if (prev.length === 0) return prev;
+                  const map = new Map<string, OhlcvCandle>();
+                  for (const b of prev) map.set(String(b.time), b);
+                  for (const ob of official) map.set(String(ob.time), ob);
+                  const curWork = liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null;
+                  if (curWork) map.set(String(curWork.time), { ...curWork });
+                  shouldFitRef.current = false;
+                  try {
+                    const tsApi = chartRef.current?.timeScale();
+                    if (tsApi) savedRangeRef.current = tsApi.getVisibleLogicalRange();
+                  } catch {}
+                  return ensureSortedUniqueCandles(Array.from(map.values()));
+                });
+              });
+            } catch {}
+          }, 1200);
+        }
+        return;
+      }
+
       reconcileTimer = setTimeout(() => {
         if (cancelled || dataKeyRef.current !== expectedKey) return;
         apiFetch<any>(
