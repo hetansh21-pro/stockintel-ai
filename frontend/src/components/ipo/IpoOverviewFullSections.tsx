@@ -27,6 +27,7 @@ import {
 import { fmtCr, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
 import { useApp } from "@/context/AppContext";
 import { pick4 } from "@/lib/i18n";
+import { useAutoTranslateList } from "@/lib/autoTranslate";
 
 export interface IpoJiProfile {
   details?: { label: string; value: string }[];
@@ -109,11 +110,18 @@ export function IpoOverviewFullSections({
   }
 
   const latestSub = ipo.latest_subscription;
-  const aboutParas = profile?.about || [];
+  const rawAbout = profile?.about || [];
   const promoters = profile?.promoters;
-  const objectives = profile?.objectives || [];
+  const rawObjectives = profile?.objectives || [];
+  const rawAnchors = profile?.anchor_investors || [];
   const peers = profile?.peers || [];
   const financials = ipo.financials || [];
+
+  // Auto-translate company prose paragraphs when Hindi / Gujarati is selected (cached permanently)
+  const aboutParas = useAutoTranslateList(rawAbout, lang);
+  const objectives = useAutoTranslateList(rawObjectives, lang);
+  const anchorParas = useAutoTranslateList(rawAnchors, lang);
+  const [promoterTextTr] = useAutoTranslateList(promoters?.text ? [promoters.text] : [], lang);
 
   const hasLotFallback = !lotSizes.length && ipo.price_band.lot_size && (ipo.price_band.high || ipo.price_band.low);
   const effectiveLots = hasLotFallback
@@ -426,7 +434,7 @@ export function IpoOverviewFullSections({
               <div className="p-4 space-y-3 text-xs">
                 {promoters?.text && (
                   <p className="leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-                    {promoters.text}
+                    {promoterTextTr || promoters.text}
                   </p>
                 )}
                 {(promoters?.pre_holding || promoters?.post_holding) && (
@@ -481,7 +489,7 @@ export function IpoOverviewFullSections({
       )}
 
       {/* 7.5 Anchor Investors */}
-      {(profile?.anchor_investors || []).length > 0 && (
+      {anchorParas.length > 0 && (
         <div
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
@@ -491,7 +499,7 @@ export function IpoOverviewFullSections({
             title={`${ipo.company_name} — ${pick4(lang, "Anchor Investors", "Anchor Investors", "एंकर निवेशक", "એન્કર રોકાણકારો")}`}
           />
           <div className="p-4 space-y-2.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
-            {(profile?.anchor_investors || []).map((p, idx) => (
+            {anchorParas.map((p, idx) => (
               <p key={idx}>{p}</p>
             ))}
           </div>

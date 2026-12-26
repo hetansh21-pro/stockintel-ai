@@ -1184,6 +1184,82 @@ def get_audit_logs(
     }
 
 
+class TranslateRequest(BaseModel):
+    target: str = Field(..., description="Target language code: hi or gu")
+    texts: List[str] = Field(default_factory=list, max_length=24)
+
+
+def _split_for_mymemory(text: str, max_chars: int = 430) -> List[str]:
+    clean = (text or "").strip()
+    if len(clean) <= max_chars:
+        return [clean] if clean else []
+    sentences = re.split(r"(?<=[.!?])\s+", clean)
+    chunks: List[str] = []
+    cur = ""
+    for s in sentences:
+        if len(cur) + len(s) + 1 <= max_chars:
+            cur = f"{cur} {s}".strip()
+        else:
+            if cur:
+                chunks.append(cur)
+            cur = s[:max_chars] if len(s) > max_chars else s
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def _translate_single_text(text: str, target: str) -> str:
+    import hashlib
+    import urllib.parse
+    import httpx
+    from app.core.cache import cache as _cache
+
+    clean = (text or "").strip()
+    if not clean or len(clean) < 3:
+        return text
+    tl = "hi" if target in ("hi", "hindi") else "gu"
+    key = f"tr_v1:{tl}:{hashlib.sha256(clean.encode('utf-8')).hexdigest()[:20]}"
+    hit = _cache.get(key)
+    if hit is not None:
+        return str(hit)
+
+    parts_out: List[str] = []
+    try:
+        with httpx.Client(timeout=6.0, headers={"User-Agent": "Mozilla/5.0"}) as client:
+            for chunk in _split_for_mymemory(clean):
+                r = client.get(
+                    "https://api.mymemory.translated.net/get",
+                    params={"q": chunk, "langpair": f"en|{tl}"},
+                )
+                if r.status_code == 200:
+                    data = r.json() or {}
+                    tr = ((data.get("responseData") or {}).get("translatedText") or "").strip()
+                    parts_out.append(tr if tr and "MYMEMORY WARNING" not in tr.upper() else chunk)
+                else:
+                    parts_out.append(chunk)
+    except Exception:
+        return text
+
+    result = " ".join(parts_out).strip() or text
+    _cache.set(key, result, ttl_seconds=86400 * 30)
+    return result
+
+
+@router.post("/translate")
+def translate_ipo_prose(req: TranslateRequest):
+    tl = req.target.strip().lower()
+    if tl not in ("hi", "gu", "hindi"):
+        return {"translations": req.texts}
+    from concurrent.futures import ThreadPoolExecutor
+
+    texts = (req.texts or [])[:24]
+    if not texts:
+        return {"translations": []}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda t: _translate_single_text(t, tl), texts))
+    return {"translations": results}
+
+
 @router.get("/{slug}")
 def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
     from app.core.cache import cache as _cache
