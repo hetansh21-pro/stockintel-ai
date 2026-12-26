@@ -825,7 +825,7 @@ export function DirectChartTradingOverlay({
                   className="px-2 py-1 text-[11px] font-mono-num font-semibold"
                   style={{ color: isDark ? "#e5e7eb" : "#0f172a" }}
                 >
-                  ₹{displayPrice.toFixed(2)}
+                  {cSym}{displayPrice.toFixed(2)}
                 </span>
                 <button
                   type="button"
@@ -852,9 +852,9 @@ export function DirectChartTradingOverlay({
           style={{ background: panelBg, borderColor: panelBorder }}
         >
           <span className="font-semibold whitespace-nowrap">
-            Move {pendingConfirmDrag.kind === "ORDER" ? "Order" : pendingConfirmDrag.kind} from ₹
+            Move {pendingConfirmDrag.kind === "ORDER" ? "Order" : pendingConfirmDrag.kind} from {cSym}
             {pendingConfirmDrag.originalPrice.toFixed(2)} →{" "}
-            <strong className="text-blue-500">₹{pendingConfirmDrag.currentPrice.toFixed(2)}</strong>
+            <strong className="text-blue-500">{cSym}{pendingConfirmDrag.currentPrice.toFixed(2)}</strong>
           </span>
           <button
             type="button"
@@ -893,7 +893,7 @@ export function DirectChartTradingOverlay({
             style={{ left: ctxMenu.x, top: ctxMenu.y, background: panelBg, borderColor: panelBorder }}
           >
             <div className="px-2.5 py-1 text-[10px] font-bold font-mono-num border-b mb-1" style={{ borderColor: panelBorder, color: "var(--text-muted)" }}>
-              {symbol} @ ₹{ctxMenu.price.toFixed(2)}
+              {symbol} @ {cSym}{ctxMenu.price.toFixed(2)}
             </div>
             <button
               type="button"
@@ -910,7 +910,7 @@ export function DirectChartTradingOverlay({
               }}
               className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-emerald-500/15 text-emerald-500 font-semibold cursor-pointer"
             >
-              {currentPrice && ctxMenu.price < currentPrice ? "Buy Limit" : "Buy Stop"} @ ₹{ctxMenu.price.toFixed(2)}
+              {currentPrice && ctxMenu.price < currentPrice ? "Buy Limit" : "Buy Stop"} @ {cSym}{ctxMenu.price.toFixed(2)}
             </button>
             <button
               type="button"
@@ -927,7 +927,7 @@ export function DirectChartTradingOverlay({
               }}
               className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-rose-500/15 text-rose-500 font-semibold cursor-pointer"
             >
-              {currentPrice && ctxMenu.price > currentPrice ? "Sell Limit" : "Sell Stop"} @ ₹{ctxMenu.price.toFixed(2)}
+              {currentPrice && ctxMenu.price > currentPrice ? "Sell Limit" : "Sell Stop"} @ {cSym}{ctxMenu.price.toFixed(2)}
             </button>
             {activeOpenTrade && (
               <>
@@ -939,7 +939,7 @@ export function DirectChartTradingOverlay({
                   }}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 font-medium cursor-pointer"
                 >
-                  Set Stop-Loss @ ₹{ctxMenu.price.toFixed(2)}
+                  Set Stop-Loss @ {cSym}{ctxMenu.price.toFixed(2)}
                 </button>
                 <button
                   type="button"
@@ -949,7 +949,7 @@ export function DirectChartTradingOverlay({
                   }}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-white/10 font-medium cursor-pointer"
                 >
-                  Set Target @ ₹{ctxMenu.price.toFixed(2)}
+                  Set Target @ {cSym}{ctxMenu.price.toFixed(2)}
                 </button>
               </>
             )}
@@ -1155,7 +1155,7 @@ export function DirectChartTradingOverlay({
               <div>
                 <div className="font-bold text-sm">Manage {activeOpenTrade.symbol}</div>
                 <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  {activeOpenTrade.side} · {activeOpenTrade.qty} shares @ ₹{activeOpenTrade.entryPrice.toFixed(2)}
+                  {activeOpenTrade.side} · {activeOpenTrade.qty} {isUsdMarket ? "units" : "shares"} @ {cSym}{activeOpenTrade.entryPrice.toFixed(2)}
                 </div>
               </div>
               <button type="button" onClick={() => setPosMenuOpen(false)}><X className="w-4 h-4" /></button>
@@ -1164,7 +1164,9 @@ export function DirectChartTradingOverlay({
             <div className="rounded-xl border p-3 flex items-center justify-between font-mono-num" style={{ borderColor: panelBorder }}>
               <span className="font-sans" style={{ color: "var(--text-muted)" }}>Unrealised P&amp;L</span>
               <span className={`text-sm font-bold ${activeUnrealized >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                {activeUnrealized >= 0 ? "+" : ""}{formatINR(activeUnrealized)}
+                {isUsdMarket
+                  ? `${activeUnrealized >= 0 ? "+" : "-"}$${Math.abs(activeUnrealized).toFixed(2)} (${activeUnrealized >= 0 ? "+" : "-"}${formatINR(Math.abs(activeUnrealized * usdInrRate))})`
+                  : `${activeUnrealized >= 0 ? "+" : ""}${formatINR(activeUnrealized)}`}
               </span>
             </div>
 
@@ -1210,7 +1212,7 @@ export function DirectChartTradingOverlay({
               }}
               className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-40"
             >
-              Confirm Close {Math.max(1, Math.min(activeOpenTrade.qty, Math.floor(Number(closeQtyInput) || activeOpenTrade.qty)))} Share(s) @ ₹{currentPrice?.toFixed(2) ?? "—"}
+              Confirm Close {Math.max(1, Math.min(activeOpenTrade.qty, Math.floor(Number(closeQtyInput) || activeOpenTrade.qty)))} {isUsdMarket ? "Unit(s)" : "Share(s)"} @ {cSym}{currentPrice?.toFixed(2) ?? "—"}
             </button>
           </div>
         </div>
