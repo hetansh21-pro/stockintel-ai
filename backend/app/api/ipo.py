@@ -1286,5 +1286,11 @@ def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
     summary["score"] = get_ipo_score(slug, db)
     summary["gmp_module_approved"] = bool(_get_active_compliance(db, "gmp_validation"))
     if "PYTEST_CURRENT_TEST" not in os.environ:
+        try:
+            from app.services.ipoji_profile import fetch_ipoji_full_profile
+
+            summary["ipoji_profile"] = fetch_ipoji_full_profile(ipo)
+        except Exception:
+            summary["ipoji_profile"] = None
         _cache.set(cache_key, summary, ttl_seconds=60)
     return summary

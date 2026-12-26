@@ -42,6 +42,7 @@ import { useApp } from "@/context/AppContext";
 import { pick4 } from "@/lib/i18n";
 import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
+import { IpoOverviewFullSections, type IpoJiProfile } from "@/components/ipo/IpoOverviewFullSections";
 
 type DetailTab =
   | "overview"
@@ -747,7 +748,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           </div>
 
           {/* Issue Description */}
-          {ipo.description && (
+          {ipo.description && !(ipo as any).ipoji_profile?.about?.length && (
             <div
               className="rounded-sm border p-4 sm:p-5 text-xs leading-relaxed"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
@@ -759,6 +760,12 @@ export function IpoDetailView({ slug }: { slug: string }) {
               <p style={{ color: "var(--text-secondary)" }}>{ipo.description}</p>
             </div>
           )}
+
+          {/* Full Institutional Company Sections (Details, Market Lot, Reservation Pie, Subscription, Valuations, Financials, About, Promoters, Objectives, Peers) */}
+          <IpoOverviewFullSections
+            ipo={ipo}
+            profile={(ipo as IPODetailPayload & { ipoji_profile?: IpoJiProfile | null }).ipoji_profile}
+          />
         </div>
       )}
 
