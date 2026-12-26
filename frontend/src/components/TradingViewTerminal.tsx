@@ -5222,19 +5222,21 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                     OPEN {activeOpenTrade.side} · {activeOpenTrade.qty} {symbol}
                   </span>
                   <span className={openUnrealized >= 0 ? "text-emerald-500" : "text-rose-500"}>
-                    {openUnrealized >= 0 ? "+" : ""}{formatINR(openUnrealized)}
+                    {isUsdMarket
+                      ? `${openUnrealized >= 0 ? "+" : "-"}${formatUSD(Math.abs(openUnrealized))} (${openUnrealized >= 0 ? "+" : "-"}${formatINR(usdToInr(Math.abs(openUnrealized), usdInrRate), 0)})`
+                      : `${openUnrealized >= 0 ? "+" : ""}${formatINR(openUnrealized)}`}
                   </span>
                 </div>
                 <div className="text-[11px] font-mono-num space-y-0.5" style={{ color: "var(--text-secondary)" }}>
-                  <div>Entry: {formatINR(activeOpenTrade.entryPrice)} ({activeOpenTrade.entryDate})</div>
-                  <div>Now: {currentCandle ? formatINR(currentCandle.close) : "—"} {activeOpenTrade.sl ? `· SL ${activeOpenTrade.sl}` : ""} {activeOpenTrade.tp ? `· TP ${activeOpenTrade.tp}` : ""}</div>
+                  <div>Entry: {isUsdMarket ? formatUSD(activeOpenTrade.entryPrice) : formatINR(activeOpenTrade.entryPrice)} ({activeOpenTrade.entryDate})</div>
+                  <div>Now: {currentCandle ? (isUsdMarket ? formatUSD(currentCandle.close) : formatINR(currentCandle.close)) : "—"} {activeOpenTrade.sl ? `· SL ${activeOpenTrade.sl}` : ""} {activeOpenTrade.tp ? `· TP ${activeOpenTrade.tp}` : ""}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => closeOpenTrade(activeOpenTrade.id)}
                   className="w-full py-2 rounded text-xs font-bold bg-amber-500 text-white hover:opacity-90 cursor-pointer"
                 >
-                  Close Position @ {currentCandle ? formatINR(currentCandle.close) : "Market"}
+                  Close Position @ {currentCandle ? (isUsdMarket ? formatUSD(currentCandle.close) : formatINR(currentCandle.close)) : "Market"}
                 </button>
               </div>
             ) : (
