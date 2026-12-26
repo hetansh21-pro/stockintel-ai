@@ -2706,19 +2706,23 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       let rolled = false;
       let updatedBar: OhlcvCandle = { ...prevTail };
 
-      if (isIntraday && typeof d.market_time_ist === "number" && d.market_time_ist > 0) {
+      if (isIntraday && ((typeof d.market_time_ist === "number" && d.market_time_ist > 0) || isCryptoSymbol(symbol) || symbol.endsWith("=X") || symbol.endsWith("=F"))) {
         const nowIstSec = Math.floor(Date.now() / 1000) + 19800;
+        const incomingIstSec =
+          typeof d.market_time_ist === "number" && d.market_time_ist > 0
+            ? Number(d.market_time_ist)
+            : typeof d.timestamp === "number" && d.timestamp > 0
+            ? Math.floor(Number(d.timestamp)) + 19800
+            : nowIstSec;
         const nowIstDate = new Date((nowIstSec - 19800) * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
-        const nowDayStart = Math.floor(nowIstSec / 86400) * 86400;
-        const minsInDay = Math.floor((nowIstSec - nowDayStart) / 60);
         const isGlobalContinuous = isCryptoSymbol(symbol) || symbol.endsWith("=X") || symbol.endsWith("=F");
         const symStatus = getSymbolMarketStatus(symbol);
         const isAfterClose = !isGlobalContinuous && !symStatus.isOpen;
         const inTodaySession =
           isGlobalContinuous || (String(prevTail.date || "").startsWith(nowIstDate) && symStatus.isOpen);
         const effectiveIstSec = inTodaySession
-          ? Math.max(Number(d.market_time_ist), nowIstSec)
-          : Number(d.market_time_ist);
+          ? Math.max(incomingIstSec, nowIstSec)
+          : incomingIstSec;
         const targetBucket = snapIstBucketStart(effectiveIstSec, interval);
         const curBucket = Number(prevTail.time);
         if (targetBucket > curBucket && !isAfterClose) {
@@ -2870,10 +2874,15 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             if (Number.isFinite(p) && p > 0) {
               gotWsTick = true;
               clearTimeout(guardTimer);
+              const utcSec = msg?.T ? msg.T / 1000 : Date.now() / 1000;
+              const istSec = Math.floor(utcSec) + 19800;
+              const istDate = new Date(utcSec * 1000).toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 10);
               applyIncomingTick({
                 symbol,
                 price: p,
-                timestamp: msg?.T ? msg.T / 1000 : Date.now() / 1000,
+                timestamp: utcSec,
+                market_time_ist: istSec,
+                market_date: istDate,
                 market_open: true,
               });
             }
