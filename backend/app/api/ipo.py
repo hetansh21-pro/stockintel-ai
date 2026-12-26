@@ -451,19 +451,34 @@ def list_listed_ipos(db: Session = Depends(get_db)):
 
     items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
 
-    # Best-effort backfill of missing listing prices (capped so response stays fast; persisted permanently to DB)
+    # Best-effort parallel backfill of missing listing prices (persisted permanently to DB; thread-safe sessions)
     if "PYTEST_CURRENT_TEST" not in os.environ:
-        missing_lp_items = [
-            i for i in items if not (i.listing_result and i.listing_result.listing_price)
-        ][:25]
-        if missing_lp_items:
+        missing_slugs = [
+            i.slug for i in items if not (i.listing_result and i.listing_result.listing_price)
+        ][:24]
+        if missing_slugs:
+            from concurrent.futures import ThreadPoolExecutor
+            from app.core.database import SessionLocal
             from app.services.nse_ipo_sync import enrich_ipo_details_from_ipoji
 
-            for ipo_obj in missing_lp_items:
+            def _enrich_worker(s_slug: str) -> None:
+                s_db = SessionLocal()
                 try:
-                    enrich_ipo_details_from_ipoji(db, ipo_obj)
+                    obj = s_db.query(IPOMaster).filter(IPOMaster.slug == s_slug).first()
+                    if obj:
+                        enrich_ipo_details_from_ipoji(s_db, obj)
                 except Exception:
-                    continue
+                    try:
+                        s_db.rollback()
+                    except Exception:
+                        pass
+                finally:
+                    s_db.close()
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                list(pool.map(_enrich_worker, missing_slugs))
+            db.expire_all()
+            items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
 
     serialized = [_serialize_summary(i) for i in items]
 
@@ -648,6 +663,9 @@ def get_ipo_subscription(
 
             if enrich_subscription_breakdown_from_ipoji(db, ipo, force=refresh):
                 db.refresh(ipo)
+                from app.core.cache import cache as _cache
+
+                _cache.set(f"ipo_detail_v1:{slug}", None, ttl_seconds=1)
         except Exception:
             pass
     history = sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)
@@ -1168,6 +1186,14 @@ def get_audit_logs(
 
 @router.get("/{slug}")
 def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
+    from app.core.cache import cache as _cache
+
+    cache_key = f"ipo_detail_v1:{slug}"
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        cached = _cache.get(cache_key)
+        if cached is not None:
+            return cached
+
     ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
     if not ipo:
         raise HTTPException(status_code=404, detail="IPO not found.")
@@ -1259,4 +1285,6 @@ def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
     ]
     summary["score"] = get_ipo_score(slug, db)
     summary["gmp_module_approved"] = bool(_get_active_compliance(db, "gmp_validation"))
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        _cache.set(cache_key, summary, ttl_seconds=60)
     return summary

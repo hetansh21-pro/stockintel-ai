@@ -696,13 +696,19 @@ def enrich_ipo_details_from_ipoji(
     if not force and has_fin and has_val and has_risks and not needs_lp and not needs_sub:
         return False
 
+    from app.core.cache import cache as _cache
+
+    miss_key = f"ipoji_detail_miss:{ipo.slug}"
+    if not force and _cache.get(miss_key):
+        return False
+
     hdrs = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
     html = ""
     used_url = None
     try:
-        with httpx.Client(headers=hdrs, timeout=6.5, follow_redirects=True) as client:
+        with httpx.Client(headers=hdrs, timeout=5.0, follow_redirects=True) as client:
             for url in _ipoji_candidate_urls(ipo):
                 try:
                     r = client.get(url)
@@ -716,11 +722,31 @@ def enrich_ipo_details_from_ipoji(
         return False
 
     if not html:
+        _cache.set(miss_key, True, ttl_seconds=900)
         return False
 
     changed = False
     txt = re.sub(r"<[^>]+>", " | ", html)
     txt = re.sub(r"(\s*\|\s*)+", " | ", txt)
+
+    # 0. Persist direct IPOJi source_url & logo_url when missing
+    if used_url and (not ipo.source_url or "ipoji.com/ipo/" not in ipo.source_url):
+        ipo.source_url = used_url
+        changed = True
+    if not ipo.logo_url:
+        m_logo = re.search(
+            r'https?://[^"\'\s]+?(?:logo|uploads|images)[^"\'\s]+?\.(?:png|jpe?g|webp|svg)',
+            html,
+            re.I,
+        )
+        if m_logo and "ipoji" not in m_logo.group(0).lower().split("/")[-1]:
+            ipo.logo_url = m_logo.group(0)
+            changed = True
+    if not ipo.description or len(ipo.description) < 30:
+        m_desc = re.search(r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']{40,400})["\']', html, re.I)
+        if m_desc:
+            ipo.description = m_desc.group(1).strip()
+            changed = True
 
     def _grab(pattern: str, src: str = txt) -> Optional[float]:
         m = re.search(pattern, src, re.I)
