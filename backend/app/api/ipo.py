@@ -445,34 +445,64 @@ def list_allotments(db: Session = Depends(get_db)):
 def list_listed_ipos(db: Session = Depends(get_db)):
     from app.core.cache import cache as _cache
 
-    cached_resp = _cache.get("ipo_listed_resp_v1")
+    cached_resp = _cache.get("ipo_listed_resp_v2")
     if cached_resp is not None:
         return cached_resp
 
     items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
+
+    # Best-effort backfill of missing listing prices (capped so response stays fast; persisted permanently to DB)
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        missing_lp_items = [
+            i for i in items if not (i.listing_result and i.listing_result.listing_price)
+        ][:15]
+        if missing_lp_items:
+            from app.services.nse_ipo_sync import enrich_ipo_details_from_ipoji
+
+            for ipo_obj in missing_lp_items:
+                try:
+                    enrich_ipo_details_from_ipoji(db, ipo_obj)
+                except Exception:
+                    continue
+
     serialized = [_serialize_summary(i) for i in items]
 
-    # Enrich listed IPOs with real live current prices via bulk quote fetcher (cached 2 min)
+    # Enrich ALL listed IPOs with real live current prices in chunks of 40 (cached 2 min)
     syms = [x["symbol"].strip().upper() for x in serialized if x.get("symbol")]
     live_map: Dict[str, float] = {}
     if syms:
         try:
             from app.providers.price_chart_provider import get_batch_live_ticks
 
-            raw_quotes = get_batch_live_ticks(syms[:40]) or {}
-            for k, v in raw_quotes.items():
-                if isinstance(v, dict):
-                    p = v.get("price") or v.get("ltp")
-                    if p is not None and float(p) > 0:
-                        live_map[k.strip().upper()] = round(float(p), 2)
+            for start in range(0, len(syms), 40):
+                batch = syms[start : start + 40]
+                raw_quotes = get_batch_live_ticks(batch) or {}
+                for k, v in raw_quotes.items():
+                    if isinstance(v, dict):
+                        p = v.get("price") or v.get("ltp")
+                        if p is not None and float(p) > 0:
+                            live_map[k.strip().upper()] = round(float(p), 2)
         except Exception:
             pass
 
     for x in serialized:
         sym_u = (x.get("symbol") or "").strip().upper()
         cur_p = live_map.get(sym_u)
+        if not cur_p:
+            continue
         lr = x.get("listing_result")
-        if cur_p and lr:
+        if not lr:
+            issue_p = (x.get("price_band") or {}).get("high") or (x.get("price_band") or {}).get("low")
+            lr = {
+                "listing_date": (x.get("dates") or {}).get("listing_date"),
+                "issue_price": issue_p,
+                "listing_price": None,
+                "listing_gain_pct": None,
+                "current_price": cur_p,
+                "change_since_listing_pct": None,
+            }
+            x["listing_result"] = lr
+        else:
             lr["current_price"] = cur_p
             base_lp = lr.get("listing_price")
             if base_lp and base_lp > 0:
@@ -482,7 +512,8 @@ def list_listed_ipos(db: Session = Depends(get_db)):
     serialized.sort(
         key=lambda x: (
             1 if (x.get("listing_result") and x["listing_result"].get("listing_price")) else 0,
-            (x.get("listing_result") or {}).get("listing_date") or "",
+            1 if (x.get("listing_result") and x["listing_result"].get("current_price")) else 0,
+            (x.get("listing_result") or {}).get("listing_date") or (x.get("dates") or {}).get("listing_date") or "",
         ),
         reverse=True,
     )
@@ -517,7 +548,7 @@ def list_listed_ipos(db: Session = Depends(get_db)):
             for m, vals in sorted(monthly.items())
         ],
     }
-    _cache.set("ipo_listed_resp_v1", payload, ttl_seconds=120)
+    _cache.set("ipo_listed_resp_v2", payload, ttl_seconds=120)
     return payload
 
 
@@ -1148,25 +1179,14 @@ def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
         from app.services.nse_ipo_sync import enrich_single_nse_ipo
 
         enrich_single_nse_ipo(db, ipo)
-    if (
-        (ipo.status or "").lower() in ("open", "closed", "listed")
-        and "PYTEST_CURRENT_TEST" not in os.environ
-    ):
-        latest_sub = (
-            sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
-            if ipo.subscriptions
-            else None
-        )
-        if not latest_sub or any(
-            v is None for v in (latest_sub.retail_x, latest_sub.nii_x, latest_sub.qib_x)
-        ):
-            try:
-                from app.services.nse_ipo_sync import enrich_subscription_breakdown_from_ipoji
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        try:
+            from app.services.nse_ipo_sync import enrich_ipo_details_from_ipoji
 
-                if enrich_subscription_breakdown_from_ipoji(db, ipo):
-                    db.refresh(ipo)
-            except Exception:
-                pass
+            if enrich_ipo_details_from_ipoji(db, ipo):
+                db.refresh(ipo)
+        except Exception:
+            pass
     summary = _serialize_summary(ipo)
     summary["description"] = ipo.description
     summary["documents"] = [

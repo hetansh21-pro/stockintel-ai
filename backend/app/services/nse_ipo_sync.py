@@ -660,6 +660,253 @@ def enrich_subscription_breakdown_from_ipoji(
     return True
 
 
+def enrich_ipo_details_from_ipoji(
+    db: Session, ipo: IPOMaster, force: bool = False
+) -> bool:
+    """
+    Single-fetch enricher from IPOJi's public detail page that populates:
+      - Listing price & gain % (when missing on listed IPOs)
+      - Fundamentals (IPOFinancial: Revenue, PAT, Assets, Net Worth/Reserves, Borrowings)
+      - Valuation (IPOValuation: P/E, P/B, Market Cap, EPS/RoNW note)
+      - Risks & Strengths (ipo.risks_json)
+      - Subscription breakdown (QIB, NII, Retail, Employee, Total) if still missing
+    Persists all results to DB so each IPO only fetches once.
+    """
+    import json
+    from app.models.ipo_models import IPOFinancial, IPOValuation
+
+    has_fin = bool(ipo.financials)
+    has_val = bool(ipo.valuation and (ipo.valuation.pe_ratio is not None or ipo.valuation.market_cap_cr is not None))
+    has_risks = bool(ipo.risks_json and len(ipo.risks_json) > 5)
+    needs_lp = (ipo.status or "").lower() == "listed" and not (
+        ipo.listing_result and ipo.listing_result.listing_price
+    )
+    latest_sub = (
+        sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
+        if ipo.subscriptions
+        else None
+    )
+    needs_sub = not latest_sub or any(
+        v is None for v in (latest_sub.retail_x, latest_sub.nii_x, latest_sub.qib_x)
+    )
+
+    if not force and has_fin and has_val and has_risks and not needs_lp and not needs_sub:
+        return False
+
+    hdrs = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    }
+    html = ""
+    used_url = None
+    try:
+        with httpx.Client(headers=hdrs, timeout=6.5, follow_redirects=True) as client:
+            for url in _ipoji_candidate_urls(ipo):
+                try:
+                    r = client.get(url)
+                    if r.status_code == 200 and r.text and len(r.text) > 5000:
+                        html = r.text
+                        used_url = url
+                        break
+                except Exception:
+                    continue
+    except Exception:
+        return False
+
+    if not html:
+        return False
+
+    changed = False
+    txt = re.sub(r"<[^>]+>", " | ", html)
+    txt = re.sub(r"(\s*\|\s*)+", " | ", txt)
+
+    def _grab(pattern: str, src: str = txt) -> Optional[float]:
+        m = re.search(pattern, src, re.I)
+        return _safe_float(m.group(1)) if m else None
+
+    # 1. Listing Price & Gain %
+    if needs_lp or force:
+        lp = _grab(r"(?:Listing Price|Listed at|Listed Price)\s*[:\|]?\s*₹?\s*([\d,]+(?:\.\d+)?)")
+        if lp and lp > 0:
+            lr = ipo.listing_result
+            if not lr:
+                lr = IPOListingResult(ipo_id=ipo.id)
+                db.add(lr)
+                ipo.listing_result = lr
+            lr.listing_price = lp
+            issue_p = None
+            if ipo.price_band:
+                issue_p = ipo.price_band.price_high or ipo.price_band.price_low
+            if issue_p and issue_p > 0:
+                lr.issue_price = issue_p
+                lr.listing_gain_pct = round(((lp - issue_p) / issue_p) * 100.0, 2)
+            if not lr.listing_date and ipo.dates and ipo.dates.listing_date:
+                lr.listing_date = ipo.dates.listing_date
+            lr.source = "IPOJi"
+            changed = True
+
+    # 2. Subscription Breakdown
+    if needs_sub or force:
+        q = _grab(r"QIBs?\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+        n = _grab(r"NIIs?\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+        rt = _grab(r"(?:RIIs?|Retail)\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+        em = _grab(r"Employees?\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+        tot = _grab(r"Total\s*\)?\s*\|\s*([\d,]+(?:\.\d+)?)\s*x")
+        if any(v is not None for v in (q, n, rt)):
+            now = datetime.now(timezone.utc)
+            if latest_sub:
+                if q is not None and (force or latest_sub.qib_x is None):
+                    latest_sub.qib_x = q
+                if n is not None and (force or latest_sub.nii_x is None):
+                    latest_sub.nii_x = n
+                if rt is not None and (force or latest_sub.retail_x is None):
+                    latest_sub.retail_x = rt
+                if em is not None and (force or latest_sub.employee_x is None):
+                    latest_sub.employee_x = em
+                if tot is not None and (force or latest_sub.total_x is None):
+                    latest_sub.total_x = tot
+                if used_url:
+                    latest_sub.source = "NSE / IPOJi"
+                    latest_sub.source_url = used_url
+            else:
+                db.add(
+                    IPOSubscription(
+                        ipo_id=ipo.id,
+                        recorded_at=now,
+                        day_label=now.strftime("%d %b"),
+                        qib_x=q,
+                        nii_x=n,
+                        retail_x=rt,
+                        employee_x=em,
+                        total_x=tot,
+                        source="NSE / IPOJi",
+                        source_url=used_url,
+                    )
+                )
+            changed = True
+
+    # 3. Valuation (P/E, P/B, Market Cap, EPS/RoNW)
+    if not has_val or force:
+        pe = _grab(r"P/E\s*(?:Ratio)?\s*[:\|]?\s*([\d,]+(?:\.\d+)?)")
+        pb = _grab(r"P/B\s*(?:Ratio)?\s*[:\|]?\s*([\d,]+(?:\.\d+)?)")
+        mcap = _grab(r"market\s*cap\s*[:\|]?\s*₹?\s*([\d,]+(?:\.\d+)?)\s*Cr")
+        eps = _grab(r"EPS\s*[:\|]?\s*₹?\s*(-?[\d,]+(?:\.\d+)?)")
+        ronw = _grab(r"RoNW\s*[:\|]?\s*(-?[\d,]+(?:\.\d+)?)\s*%")
+        if any(v is not None for v in (pe, pb, mcap)):
+            val = ipo.valuation
+            if not val:
+                val = IPOValuation(ipo_id=ipo.id)
+                db.add(val)
+                ipo.valuation = val
+            if pe is not None:
+                val.pe_ratio = pe
+            if pb is not None:
+                val.pb_ratio = pb
+            if mcap is not None:
+                val.market_cap_cr = mcap
+            notes = []
+            if eps is not None:
+                notes.append(f"EPS ₹{eps}")
+            if ronw is not None:
+                notes.append(f"RoNW {ronw}%")
+            notes.append("Source: IPOJi / RHP filing snapshot")
+            val.methodology = " · ".join(notes)
+            changed = True
+
+    # 4. Fundamentals table (id="financials")
+    if not has_fin or force:
+        m_fin = re.search(r'id=["\']financials["\']', html, re.I)
+        if m_fin:
+            fin_html = html[m_fin.start() : m_fin.start() + 12000]
+            rows = re.findall(r"<tr[^>]*>(.*?)</tr>", fin_html, re.S | re.I)
+            if len(rows) >= 2:
+                def _cells(tr: str) -> List[str]:
+                    raw = re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, re.S | re.I)
+                    return [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in raw]
+
+                headers = _cells(rows[0])
+                periods = [h for h in headers[1:] if h and len(h) <= 24]
+                parsed_by_period: Dict[str, Dict[str, float]] = {p: {} for p in periods}
+                for tr in rows[1:]:
+                    cols = _cells(tr)
+                    if len(cols) < 2:
+                        continue
+                    label = cols[0].lower()
+                    field = None
+                    if "revenue" in label or "total income" in label:
+                        field = "revenue_cr"
+                    elif "profit after tax" in label or re.search(r"\bpat\b", label):
+                        field = "pat_cr"
+                    elif "ebitda" in label:
+                        field = "ebitda_cr"
+                    elif "asset" in label:
+                        field = "total_assets_cr"
+                    elif "borrow" in label or "debt" in label:
+                        field = "borrowings_cr"
+                    elif "net worth" in label or "reserves" in label:
+                        field = "net_worth_cr"
+                    if not field:
+                        continue
+                    for idx, p in enumerate(periods):
+                        if idx + 1 < len(cols):
+                            v = _safe_float(cols[idx + 1])
+                            if v is not None:
+                                parsed_by_period[p][field] = v
+
+                existing_map = {f.period_label: f for f in ipo.financials}
+                for p, metrics in parsed_by_period.items():
+                    if not metrics:
+                        continue
+                    fin_obj = existing_map.get(p)
+                    if not fin_obj:
+                        fin_obj = IPOFinancial(ipo_id=ipo.id, period_label=p, source_ref="IPOJi / RHP")
+                        db.add(fin_obj)
+                    for k, v in metrics.items():
+                        setattr(fin_obj, k, v)
+                    if fin_obj.revenue_cr and fin_obj.ebitda_cr and fin_obj.revenue_cr > 0:
+                        fin_obj.ebitda_margin_pct = round((fin_obj.ebitda_cr / fin_obj.revenue_cr) * 100.0, 2)
+                    changed = True
+
+    # 5. Risks & Strengths (ipo.risks_json)
+    if not has_risks or force:
+        risk_items: List[Dict[str, str]] = []
+        m_sr = re.search(r"(Strengths|Key Risks|Risks)\s*\|(.{40,3500})", txt, re.I)
+        if m_sr:
+            segment = m_sr.group(2)
+            # Split cleanly on " | " and keep real "Title: Detail" bullets
+            parts = [p.strip() for p in segment.split(" | ") if p.strip()]
+            current_cat = "Risk" if "risk" in m_sr.group(1).lower() else "Strength"
+            for p in parts:
+                pl = p.lower()
+                if pl in ("strengths", "key strengths"):
+                    current_cat = "Strength"
+                    continue
+                if pl in ("risks", "key risks", "weaknesses", "concerns"):
+                    current_cat = "Risk"
+                    continue
+                if any(stop in pl for stop in ("about ", "frequently asked", "ipo timeline", "financials", "subscription status", "how to apply")):
+                    break
+                if ":" in p and 25 <= len(p) <= 420:
+                    t_part, d_part = p.split(":", 1)
+                    if 3 <= len(t_part.strip()) <= 75 and len(d_part.strip()) >= 15:
+                        risk_items.append(
+                            {
+                                "title": t_part.strip(),
+                                "category": current_cat,
+                                "detail": d_part.strip(),
+                                "doc_ref": "IPOJi / RHP",
+                            }
+                        )
+                        if len(risk_items) >= 8:
+                            break
+        if risk_items:
+            ipo.risks_json = json.dumps(risk_items)
+            changed = True
+
+    if changed:
+        db.commit()
+    return changed
+
+
 def _parse_ipoji_date(raw: Optional[str]) -> Optional[str]:
     if not raw:
         return None
