@@ -2747,48 +2747,52 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             if (freshBars.length === 0) return;
             const freshTail = freshBars[freshBars.length - 1];
 
-            setAllCandles((prev) => {
-              const newerLiveBars = prev.filter((b) => compareCandleTime(b.time, freshTail.time) > 0);
-              const merged = [...freshBars, ...newerLiveBars];
-              const curWork = liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null;
-              if (curWork && merged.length > 0) {
-                const tailIdx = merged.length - 1;
-                const mergedTail = merged[tailIdx];
-                if (compareCandleTime(curWork.time, mergedTail.time) === 0) {
-                  merged[tailIdx] = {
-                    ...mergedTail,
-                    high: Math.max(mergedTail.high, curWork.high),
-                    low: Math.min(mergedTail.low, curWork.low),
-                    close: curWork.close,
-                    volume: Math.max(mergedTail.volume, curWork.volume),
-                  };
-                } else if (compareCandleTime(curWork.time, mergedTail.time) > 0) {
-                  merged.push({ ...curWork });
+            React.startTransition(() => {
+              setAllCandles((prev) => {
+                const newerLiveBars = prev.filter((b) => compareCandleTime(b.time, freshTail.time) > 0);
+                const merged = [...freshBars, ...newerLiveBars];
+                const curWork = liveWorkingKeyRef.current === expectedKey ? liveWorkingBarRef.current : null;
+                if (curWork && merged.length > 0) {
+                  const tailIdx = merged.length - 1;
+                  const mergedTail = merged[tailIdx];
+                  if (compareCandleTime(curWork.time, mergedTail.time) === 0) {
+                    merged[tailIdx] = {
+                      ...mergedTail,
+                      high: Math.max(mergedTail.high, curWork.high),
+                      low: Math.min(mergedTail.low, curWork.low),
+                      close: curWork.close,
+                      volume: Math.max(mergedTail.volume, curWork.volume),
+                    };
+                  } else if (compareCandleTime(curWork.time, mergedTail.time) > 0) {
+                    merged.push({ ...curWork });
+                  }
+                  liveWorkingBarRef.current = { ...merged[merged.length - 1] };
+                  liveWorkingKeyRef.current = expectedKey;
                 }
-                liveWorkingBarRef.current = { ...merged[merged.length - 1] };
-                liveWorkingKeyRef.current = expectedKey;
-              }
-              // Only trigger React state update if closed history or tail actually changed
-              if (
-                prev.length === merged.length &&
-                prev.length >= 2 &&
-                prev[prev.length - 1].close === merged[merged.length - 1].close &&
-                prev[prev.length - 2].close === merged[merged.length - 2].close &&
-                prev[prev.length - 2].high === merged[merged.length - 2].high &&
-                prev[prev.length - 2].low === merged[merged.length - 2].low
-              ) {
-                return prev;
-              }
-              shouldFitRef.current = false;
-              try {
-                const tsApi = chartRef.current?.timeScale();
-                if (tsApi) savedRangeRef.current = tsApi.getVisibleLogicalRange();
-              } catch {}
-              return ensureSortedUniqueCandles(merged);
+                // Only skip state update when both the closed bar (O/H/L/C/V) and active tail match exactly
+                if (
+                  prev.length === merged.length &&
+                  prev.length >= 2 &&
+                  prev[prev.length - 1].close === merged[merged.length - 1].close &&
+                  prev[prev.length - 2].open === merged[merged.length - 2].open &&
+                  prev[prev.length - 2].high === merged[merged.length - 2].high &&
+                  prev[prev.length - 2].low === merged[merged.length - 2].low &&
+                  prev[prev.length - 2].close === merged[merged.length - 2].close &&
+                  prev[prev.length - 2].volume === merged[merged.length - 2].volume
+                ) {
+                  return prev;
+                }
+                shouldFitRef.current = false;
+                try {
+                  const tsApi = chartRef.current?.timeScale();
+                  if (tsApi) savedRangeRef.current = tsApi.getVisibleLogicalRange();
+                } catch {}
+                return ensureSortedUniqueCandles(merged);
+              });
             });
           })
           .catch(() => {});
-      }, 3500);
+      }, 1200);
     };
 
     const pushBarToChart = (bar: OhlcvCandle) => {
