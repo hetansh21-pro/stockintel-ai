@@ -752,9 +752,28 @@ def enrich_ipo_details_from_ipoji(
         m = re.search(pattern, src, re.I)
         return _safe_float(m.group(1)) if m else None
 
-    # 1. Listing Price & Gain %
+    # 1. Listing Price & Gain % (Source 1: IPOJi official; Source 2 fallback: Yahoo Finance listing-day Open)
     if needs_lp or force:
         lp = _grab(r"(?:Listing Price|Listed at|Listed Price)\s*[:\|]?\s*₹?\s*([\d,]+(?:\.\d+)?)")
+        lp_src = "IPOJi"
+        if (not lp or lp <= 0) and ipo.symbol and not re.search(r"^\d", ipo.symbol):
+            try:
+                import yfinance as yf  # type: ignore
+
+                sym_u = ipo.symbol.strip().upper()
+                for suffix in (".NS", ".BO"):
+                    try:
+                        hist = yf.Ticker(f"{sym_u}{suffix}").history(period="6mo")
+                        if hist is not None and not hist.empty:
+                            first_open = float(hist["Open"].iloc[0])
+                            if first_open > 0:
+                                lp = round(first_open, 2)
+                                lp_src = f"Yahoo Finance ({suffix})"
+                                break
+                    except Exception:
+                        continue
+            except Exception:
+                pass
         if lp and lp > 0:
             lr = ipo.listing_result
             if not lr:
@@ -770,7 +789,7 @@ def enrich_ipo_details_from_ipoji(
                 lr.listing_gain_pct = round(((lp - issue_p) / issue_p) * 100.0, 2)
             if not lr.listing_date and ipo.dates and ipo.dates.listing_date:
                 lr.listing_date = ipo.dates.listing_date
-            lr.source = "IPOJi"
+            lr.source = lp_src
             changed = True
 
     # 2. Subscription Breakdown
