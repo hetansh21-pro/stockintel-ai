@@ -177,13 +177,11 @@ export function DirectChartTradingOverlay({
     window.addEventListener("pointercancel", onUp);
   };
 
-  // Synced Y pixel coordinates for entry, SL, TP, and pending orders
-  const [coords, setCoords] = useState<{
-    entryY: number | null;
-    slY: number | null;
-    tpY: number | null;
-    orders: Record<number, number | null>;
-  }>({ entryY: null, slY: null, tpY: null, orders: {} });
+  // Direct DOM refs for zero-jiggle, zero-rerender GPU transform updates (same technique as drawing overlays)
+  const entryLineRef = useRef<HTMLDivElement | null>(null);
+  const slLineRef = useRef<HTMLDivElement | null>(null);
+  const tpLineRef = useRef<HTMLDivElement | null>(null);
+  const orderLineRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   // Order confirmation preview modal / bottom sheet
   const [orderDraft, setOrderDraft] = useState<OrderPreviewDraft | null>(null);
@@ -210,13 +208,24 @@ export function DirectChartTradingOverlay({
     setDragError("");
   }, [symbol]);
 
-  const recalcCoords = useCallback(() => {
+  const syncLinePositions = useCallback(() => {
     const s = seriesRef.current;
-    if (!s) return;
-    const toY = (price?: number | null): number | null => {
-      if (price === undefined || price === null || !Number.isFinite(price)) return null;
+    const container = containerRef.current;
+    if (!s || !container) return;
+    const maxH = container.clientHeight || 2000;
+    const apply = (el: HTMLDivElement | null | undefined, price: number | null | undefined, halfH: number) => {
+      if (!el) return;
+      if (price === undefined || price === null || !Number.isFinite(price)) {
+        el.style.visibility = "hidden";
+        return;
+      }
       const y = s.priceToCoordinate(price);
-      return typeof y === "number" && Number.isFinite(y) ? y : null;
+      if (typeof y !== "number" || !Number.isFinite(y) || y < -halfH || y > maxH + halfH) {
+        el.style.visibility = "hidden";
+        return;
+      }
+      el.style.transform = `translate3d(0, ${(y - halfH).toFixed(2)}px, 0)`;
+      el.style.visibility = "visible";
     };
 
     const drag = dragActiveRef.current || pendingConfirmDrag;
@@ -225,49 +234,55 @@ export function DirectChartTradingOverlay({
     const tpPrice =
       drag && drag.kind === "TP" ? drag.currentPrice : activeOpenTrade?.tp ?? null;
 
-    const orderCoords: Record<number, number | null> = {};
+    apply(entryLineRef.current, activeOpenTrade?.entryPrice ?? null, 16);
+    apply(slLineRef.current, activeOpenTrade && slPrice ? slPrice : null, 14);
+    apply(tpLineRef.current, activeOpenTrade && tpPrice ? tpPrice : null, 14);
+
     for (const o of pendingOrders) {
       const p =
         drag && drag.kind === "ORDER" && drag.orderId === o.id
           ? drag.currentPrice
           : o.order_price;
-      orderCoords[o.id] = toY(p);
+      apply(orderLineRefs.current[o.id], p, 14);
     }
+  }, [seriesRef, containerRef, activeOpenTrade, pendingOrders, pendingConfirmDrag]);
 
-    setCoords({
-      entryY: activeOpenTrade ? toY(activeOpenTrade.entryPrice) : null,
-      slY: activeOpenTrade ? toY(slPrice) : null,
-      tpY: activeOpenTrade ? toY(tpPrice) : null,
-      orders: orderCoords,
-    });
-  }, [seriesRef, activeOpenTrade, pendingOrders, pendingConfirmDrag]);
-
-  // Keep overlay lines strictly synchronized with chart zoom, pan, resize, and price changes
+  // Keep overlay lines pixel-locked synchronously on zoom, pan, wheel, resize, and price changes (ZERO React rerenders)
   useEffect(() => {
-    let rafId = 0;
-    const schedule = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(recalcCoords);
-    };
-    schedule();
+    syncLinePositions();
     const chart = chartRef.current;
     const ts = chart?.timeScale?.();
+    const onChartChange = () => syncLinePositions();
     if (ts?.subscribeVisibleLogicalRangeChange) {
-      ts.subscribeVisibleLogicalRangeChange(schedule);
+      ts.subscribeVisibleLogicalRangeChange(onChartChange);
     }
     const container = containerRef.current;
-    const ro = container ? new ResizeObserver(schedule) : null;
+    const ro = container ? new ResizeObserver(onChartChange) : null;
     if (ro && container) ro.observe(container);
-    const id = setInterval(schedule, 350);
+    let rafId = 0;
+    const onPointerOrWheel = () => {
+      syncLinePositions();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(syncLinePositions);
+    };
+    if (container) {
+      container.addEventListener("wheel", onPointerOrWheel, { passive: true });
+      container.addEventListener("pointermove", onPointerOrWheel, { passive: true });
+      container.addEventListener("touchmove", onPointerOrWheel, { passive: true });
+    }
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       if (ts?.unsubscribeVisibleLogicalRangeChange) {
-        ts.unsubscribeVisibleLogicalRangeChange(schedule);
+        ts.unsubscribeVisibleLogicalRangeChange(onChartChange);
+      }
+      if (container) {
+        container.removeEventListener("wheel", onPointerOrWheel);
+        container.removeEventListener("pointermove", onPointerOrWheel);
+        container.removeEventListener("touchmove", onPointerOrWheel);
       }
       ro?.disconnect();
-      clearInterval(id);
     };
-  }, [chartRef, containerRef, recalcCoords, currentPrice]);
+  }, [chartRef, containerRef, syncLinePositions, currentPrice, dragState]);
 
   // Attach right-click context menu (desktop) and long-press (mobile) to the chart container
   useEffect(() => {
@@ -366,7 +381,7 @@ export function DirectChartTradingOverlay({
       dragActiveRef.current = updated;
       dragConfirmedRef.current = updated;
       setDragState(updated);
-      recalcCoords();
+      syncLinePositions();
     };
 
     const onUp = () => {
@@ -384,24 +399,24 @@ export function DirectChartTradingOverlay({
         if (final.kind === "SL") {
           if (activeOpenTrade.side === "LONG" && final.currentPrice >= currentPrice) {
             setDragError(`Stop-Loss for LONG must be below current price (${formatINR(currentPrice)}).`);
-            recalcCoords();
+            syncLinePositions();
             return;
           }
           if (activeOpenTrade.side === "SHORT" && final.currentPrice <= currentPrice) {
             setDragError(`Stop-Loss for SHORT must be above current price (${formatINR(currentPrice)}).`);
-            recalcCoords();
+            syncLinePositions();
             return;
           }
         }
         if (final.kind === "TP") {
           if (activeOpenTrade.side === "LONG" && final.currentPrice <= currentPrice) {
             setDragError(`Target for LONG must be above current price (${formatINR(currentPrice)}).`);
-            recalcCoords();
+            syncLinePositions();
             return;
           }
           if (activeOpenTrade.side === "SHORT" && final.currentPrice >= currentPrice) {
             setDragError(`Target for SHORT must be below current price (${formatINR(currentPrice)}).`);
-            recalcCoords();
+            syncLinePositions();
             return;
           }
         }
@@ -593,11 +608,11 @@ export function DirectChartTradingOverlay({
       {showOverlays && activeOpenTrade && (
         <>
           {/* Entry Price Line (click right-side card to Manage / Partial Close) */}
-          {coords.entryY !== null && coords.entryY >= 0 && (
-            <div
-              className="pointer-events-auto absolute left-0 right-16 flex items-center"
-              style={{ top: coords.entryY - 16, height: 32 }}
-            >
+          <div
+            ref={entryLineRef}
+            className="pointer-events-auto absolute left-0 right-16 top-0 flex items-center"
+            style={{ height: 32, willChange: "transform", visibility: "hidden" }}
+          >
               <div
                 className="w-full h-[1px]"
                 style={{
@@ -658,10 +673,9 @@ export function DirectChartTradingOverlay({
                 </span>
               </button>
             </div>
-          )}
 
           {/* Draggable Stop-Loss Line — Clean right-side card with live risk/loss amount */}
-          {coords.slY !== null && coords.slY >= 0 && (() => {
+          {(activeOpenTrade.sl || (dragState?.kind === "SL") || (pendingConfirmDrag?.kind === "SL")) && (() => {
             const slPrice =
               dragState?.kind === "SL"
                 ? dragState.currentPrice
@@ -676,9 +690,10 @@ export function DirectChartTradingOverlay({
             const isSlLoss = slPnl < 0;
             return (
               <div
+                ref={slLineRef}
                 onPointerDown={startDrag("SL", activeOpenTrade.sl || 0)}
-                className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
-                style={{ top: coords.slY - 14, height: 28 }}
+                className="pointer-events-auto absolute left-0 right-16 top-0 flex items-center cursor-ns-resize touch-none"
+                style={{ height: 28, willChange: "transform", visibility: "hidden" }}
                 title="Drag vertically to adjust Stop-Loss"
               >
                 <div className="w-full border-t border-dashed border-rose-500/75" />
@@ -712,7 +727,7 @@ export function DirectChartTradingOverlay({
           })()}
 
           {/* Draggable Target Line — Clean right-side card with live profit amount */}
-          {coords.tpY !== null && coords.tpY >= 0 && (() => {
+          {(activeOpenTrade.tp || (dragState?.kind === "TP") || (pendingConfirmDrag?.kind === "TP")) && (() => {
             const tpPrice =
               dragState?.kind === "TP"
                 ? dragState.currentPrice
@@ -727,9 +742,10 @@ export function DirectChartTradingOverlay({
             const isTpGain = tpPnl >= 0;
             return (
               <div
+                ref={tpLineRef}
                 onPointerDown={startDrag("TP", activeOpenTrade.tp || 0)}
-                className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
-                style={{ top: coords.tpY - 14, height: 28 }}
+                className="pointer-events-auto absolute left-0 right-16 top-0 flex items-center cursor-ns-resize touch-none"
+                style={{ height: 28, willChange: "transform", visibility: "hidden" }}
                 title="Drag vertically to adjust Target"
               >
                 <div className="w-full border-t border-dashed border-emerald-500/75" />
@@ -767,8 +783,6 @@ export function DirectChartTradingOverlay({
       {/* 3. Draggable Pending Order Lines — Clean right-side cards */}
       {showOverlays &&
         pendingOrders.map((o) => {
-          const y = coords.orders[o.id];
-          if (y === null || y === undefined || y < 0) return null;
           const displayPrice =
             dragState?.kind === "ORDER" && dragState.orderId === o.id
               ? dragState.currentPrice
@@ -779,9 +793,12 @@ export function DirectChartTradingOverlay({
           return (
             <div
               key={o.id}
+              ref={(node) => {
+                orderLineRefs.current[o.id] = node;
+              }}
               onPointerDown={startDrag("ORDER", o.order_price, o.id)}
-              className="pointer-events-auto absolute left-0 right-16 flex items-center cursor-ns-resize touch-none"
-              style={{ top: y - 14, height: 28 }}
+              className="pointer-events-auto absolute left-0 right-16 top-0 flex items-center cursor-ns-resize touch-none"
+              style={{ height: 28, willChange: "transform", visibility: "hidden" }}
               title="Drag vertically to modify pending order price"
             >
               <div
@@ -850,7 +867,7 @@ export function DirectChartTradingOverlay({
             type="button"
             onClick={() => {
               setPendingConfirmDrag(null);
-              recalcCoords();
+              syncLinePositions();
             }}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border cursor-pointer"
             style={{ borderColor: panelBorder }}
