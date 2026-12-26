@@ -443,18 +443,6 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 </span>
               )}
               {ipo.sector && <span>· {ipo.sector}</span>}
-              {ipo.source_url && ipo.source_url.includes("ipoji.com") && (
-                <a
-                  href={ipo.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border font-semibold text-blue-500 hover:border-blue-500 transition"
-                  style={{ borderColor: "var(--border-subtle)" }}
-                >
-                  <span>IPOJi</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </a>
-              )}
             </div>
           </div>
         </div>
