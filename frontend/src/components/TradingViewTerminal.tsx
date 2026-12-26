@@ -5722,15 +5722,17 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   const orderValInr = orderValNative * fx;
                   const effCash = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
                   const afterCash = effCash - orderValInr;
-                  const riskAmt = slNum > 0 && entryNum > 0 ? Math.abs(entryNum - slNum) * qtyNum * fx : 0;
-                  const rewardAmt = tpNum > 0 && entryNum > 0 ? Math.abs(tpNum - entryNum) * qtyNum * fx : 0;
-                  const rrRatio = riskAmt > 0 && rewardAmt > 0 ? (rewardAmt / riskAmt).toFixed(2) : null;
+                  const riskNative = slNum > 0 && entryNum > 0 ? Math.abs(entryNum - slNum) * qtyNum : 0;
+                  const rewardNative = tpNum > 0 && entryNum > 0 ? Math.abs(tpNum - entryNum) * qtyNum : 0;
+                  const riskAmt = riskNative * fx;
+                  const rewardAmt = rewardNative * fx;
+                  const rrRatio = riskNative > 0 && rewardNative > 0 ? (rewardNative / riskNative).toFixed(2) : null;
                   return orderValNative > 0 ? (
                     <div className="rounded-lg border p-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px] font-mono-num" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                       <div className="flex justify-between">
                         <span className="font-sans" style={{ color: "var(--text-muted)" }}>Order Val</span>
                         <span className="font-bold">
-                          {isUsdMarket ? formatUSD(orderValNative, 0) : formatINR(orderValInr, 0)}
+                          {isUsdMarket ? formatUSD(orderValNative, 2) : formatINR(orderValInr, 0)}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -5745,8 +5747,28 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                           <span className="font-semibold">{formatINR(orderValInr, 0)}</span>
                         </div>
                       )}
-                      {riskAmt > 0 && <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Est. Risk</span><span className="text-rose-500 font-bold">-₹{riskAmt.toFixed(0)}</span></div>}
-                      {rewardAmt > 0 && <div className="flex justify-between"><span className="font-sans" style={{ color: "var(--text-muted)" }}>Reward{rrRatio ? ` (1:${rrRatio})` : ""}</span><span className="text-emerald-500 font-bold">+₹{rewardAmt.toFixed(0)}</span></div>}
+                      {riskAmt > 0 && (
+                        <div className="col-span-2 flex justify-between">
+                          <span className="font-sans" style={{ color: "var(--text-muted)" }}>Est. Risk</span>
+                          <span className="text-rose-500 font-bold">
+                            {isUsdMarket
+                              ? `-${formatUSD(riskNative, 2)} (-${formatINR(riskAmt, 0)})`
+                              : `-${formatINR(riskAmt, 0)}`}
+                          </span>
+                        </div>
+                      )}
+                      {rewardAmt > 0 && (
+                        <div className="col-span-2 flex justify-between">
+                          <span className="font-sans" style={{ color: "var(--text-muted)" }}>
+                            Est. Reward{rrRatio ? ` (1:${rrRatio})` : ""}
+                          </span>
+                          <span className="text-emerald-500 font-bold">
+                            {isUsdMarket
+                              ? `+${formatUSD(rewardNative, 2)} (+${formatINR(rewardAmt, 0)})`
+                              : `+${formatINR(rewardAmt, 0)}`}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   ) : null;
                 })()}
