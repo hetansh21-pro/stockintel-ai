@@ -1796,12 +1796,25 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       };
       const bnIv = bnMap[interval.toLowerCase()];
       if (!bnIv) return false;
-      const bnSym = `${cryptoPairMatch[1]}USDT`;
+      // Prefer USDC (1:1 real USD, matches TradingView/Google/Yahoo BTC-USD) over USDT (trades at a premium)
+      const bnCandidates =
+        cryptoPairMatch[2] === "USDT"
+          ? [`${cryptoPairMatch[1]}USDT`]
+          : [`${cryptoPairMatch[1]}USDC`, `${cryptoPairMatch[1]}USDT`];
       try {
-        const resp = await fetch(`https://api.binance.com/api/v3/klines?symbol=${bnSym}&interval=${bnIv}&limit=500`);
-        if (!resp.ok) return false;
-        const raw = (await resp.json()) as any[];
-        if (!Array.isArray(raw) || raw.length === 0) return false;
+        let raw: any[] | null = null;
+        let bnSym = bnCandidates[0];
+        for (const cand of bnCandidates) {
+          const resp = await fetch(`https://api.binance.com/api/v3/klines?symbol=${cand}&interval=${bnIv}&limit=500`);
+          if (!resp.ok) continue;
+          const j = (await resp.json()) as any[];
+          if (Array.isArray(j) && j.length > 0) {
+            raw = j;
+            bnSym = cand;
+            break;
+          }
+        }
+        if (!raw || raw.length === 0) return false;
         const bars: OhlcvCandle[] = raw.map((k) => {
           const openSec = Math.floor(Number(k[0]) / 1000);
           const istSec = openSec + 19800;
@@ -2921,10 +2934,11 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       }
     };
 
-    // Real-time direct Binance WebSocket for Crypto pairs (*-USD / *-USDT) — true sub-second live ticks
+    // Real-time direct Binance WebSocket for Crypto pairs (*-USD uses USDC 1:1 real USD; *-USDT uses USDT)
     const cryptoMatch = symbol.toUpperCase().match(/^([A-Z0-9]+)-(USD|USDT)$/);
     if (cryptoMatch && typeof WebSocket !== "undefined") {
-      const wsSym = `${cryptoMatch[1].toLowerCase()}usdt`;
+      const wsQuote = cryptoMatch[2] === "USDT" ? "usdt" : "usdc";
+      const wsSym = `${cryptoMatch[1].toLowerCase()}${wsQuote}`;
       let gotWsTick = false;
       try {
         binanceWs = new WebSocket(`wss://stream.binance.com:9443/ws/${wsSym}@trade`);
