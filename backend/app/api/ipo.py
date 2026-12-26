@@ -1241,7 +1241,8 @@ def _translate_single_text(text: str, target: str) -> str:
         return text
 
     result = " ".join(parts_out).strip() or text
-    _cache.set(key, result, ttl_seconds=86400 * 30)
+    if result != clean:
+        _cache.set(key, result, ttl_seconds=86400 * 30)
     return result
 
 

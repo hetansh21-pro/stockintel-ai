@@ -5,7 +5,7 @@ import { apiFetch } from "@/lib/api";
 import type { Language } from "@/lib/i18n";
 
 const _MEM = new Map<string, string>();
-const LS_PREFIX = "stockintel_tr_v1:";
+const LS_PREFIX = "stockintel_tr_v2:";
 
 function hashKey(target: string, text: string): string {
   let h = 5381;
@@ -31,6 +31,7 @@ function getCached(target: string, text: string): string | null {
 }
 
 function setCached(target: string, text: string, translated: string): void {
+  if (!translated || translated.trim() === text.trim()) return;
   const k = hashKey(target, text);
   _MEM.set(k, translated);
   if (typeof window !== "undefined") {
@@ -40,8 +41,62 @@ function setCached(target: string, text: string, translated: string): void {
   }
 }
 
+function splitChunks(text: string, maxChars = 420): string[] {
+  const clean = text.trim();
+  if (clean.length <= maxChars) return clean ? [clean] : [];
+  const sentences = clean.split(/(?<=[.!?])\s+/);
+  const out: string[] = [];
+  let cur = "";
+  for (const s of sentences) {
+    if ((cur + " " + s).trim().length <= maxChars) {
+      cur = (cur + " " + s).trim();
+    } else {
+      if (cur) out.push(cur);
+      cur = s.slice(0, maxChars);
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+async function translateDirectInBrowser(text: string, tl: "hi" | "gu"): Promise<string | null> {
+  // Primary: MyMemory direct from user's residential IP (CORS enabled, avoids cloud-IP rate limits)
+  try {
+    const chunks = splitChunks(text);
+    const translatedChunks = await Promise.all(
+      chunks.map(async (chunk) => {
+        const u = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=en|${tl}`;
+        const r = await fetch(u);
+        if (!r.ok) return null;
+        const j = (await r.json()) as any;
+        const t = String(j?.responseData?.translatedText || "").trim();
+        if (!t || t.toUpperCase().includes("MYMEMORY WARNING")) return null;
+        return t;
+      })
+    );
+    if (translatedChunks.every((x) => Boolean(x))) {
+      return translatedChunks.join(" ").trim();
+    }
+  } catch {}
+
+  // Secondary: Google translate_a/single direct from browser
+  try {
+    const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${tl}&dt=t&q=${encodeURIComponent(text)}`;
+    const r = await fetch(u);
+    if (r.ok) {
+      const data = (await r.json()) as any;
+      if (Array.isArray(data?.[0])) {
+        const joined = data[0].map((p: any) => p?.[0] || "").join("").trim();
+        if (joined && joined !== text.trim()) return joined;
+      }
+    }
+  } catch {}
+
+  return null;
+}
+
 export function useAutoTranslateList(texts: string[], lang: Language): string[] {
-  const target = lang === "hindi" ? "hi" : lang === "gu" ? "gu" : null;
+  const target: "hi" | "gu" | null = lang === "hindi" ? "hi" : lang === "gu" ? "gu" : null;
   const sig = useMemo(() => texts.join("\u0001"), [texts]);
   const [out, setOut] = useState<string[]>(texts);
 
@@ -65,26 +120,46 @@ export function useAutoTranslateList(texts: string[], lang: Language): string[] 
     if (missingTexts.length === 0) return;
 
     let cancelled = false;
-    apiFetch<{ translations: string[] }>("/api/ipo/translate", {
-      method: "POST",
-      body: JSON.stringify({ target, texts: missingTexts }),
-    })
-      .then((res) => {
-        if (cancelled || !Array.isArray(res?.translations)) return;
-        const next = [...immediate];
-        res.translations.forEach((tr, j) => {
-          const origIdx = missingIdx[j];
-          const orig = missingTexts[j];
-          if (typeof tr === "string" && tr.trim()) {
-            setCached(target, orig, tr);
-            next[origIdx] = tr;
+    (async () => {
+      const next = [...immediate];
+      const stillMissingIdx: number[] = [];
+      const stillMissingTexts: string[] = [];
+
+      await Promise.all(
+        missingTexts.map(async (orig, j) => {
+          const direct = await translateDirectInBrowser(orig, target);
+          if (direct && direct !== orig.trim()) {
+            setCached(target, orig, direct);
+            next[missingIdx[j]] = direct;
+          } else {
+            stillMissingIdx.push(missingIdx[j]);
+            stillMissingTexts.push(orig);
           }
-        });
-        setOut(next);
-      })
-      .catch(() => {
-        // Keep original English text on transient failure
-      });
+        })
+      );
+
+      if (!cancelled) setOut([...next]);
+
+      // Fallback: backend proxy for anything that failed directly
+      if (!cancelled && stillMissingTexts.length > 0) {
+        try {
+          const res = await apiFetch<{ translations: string[] }>("/api/ipo/translate", {
+            method: "POST",
+            body: JSON.stringify({ target, texts: stillMissingTexts }),
+          });
+          if (!cancelled && Array.isArray(res?.translations)) {
+            res.translations.forEach((tr, k) => {
+              const orig = stillMissingTexts[k];
+              if (typeof tr === "string" && tr.trim() && tr.trim() !== orig.trim()) {
+                setCached(target, orig, tr);
+                next[stillMissingIdx[k]] = tr;
+              }
+            });
+            setOut([...next]);
+          }
+        } catch {}
+      }
+    })();
 
     return () => {
       cancelled = true;
