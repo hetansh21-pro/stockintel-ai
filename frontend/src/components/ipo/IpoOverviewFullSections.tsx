@@ -25,6 +25,8 @@ import {
   FileText,
 } from "lucide-react";
 import { fmtCr, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
+import { useApp } from "@/context/AppContext";
+import { pick4 } from "@/lib/i18n";
 
 export interface IpoJiProfile {
   details?: { label: string; value: string }[];
@@ -88,6 +90,7 @@ export function IpoOverviewFullSections({
   ipo: IPODetailPayload;
   profile?: IpoJiProfile | null;
 }) {
+  const { lang } = useApp();
   const details = profile?.details || [];
   const lotSizes = profile?.lot_sizes || [];
   const resChartEntries = Object.entries(profile?.reservation?.chart || {}).filter(([, v]) => v > 0);
@@ -146,7 +149,10 @@ export function IpoOverviewFullSections({
               className="rounded-sm border overflow-hidden"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
-              <CardHeader icon={FileText} title={`${ipo.company_name} IPO Details`} />
+              <CardHeader
+                icon={FileText}
+                title={`${ipo.company_name} ${pick4(lang, "IPO Details", "IPO Details", "IPO विवरण", "IPO વિગતો")}`}
+              />
               <div className="divide-y text-xs" style={{ borderColor: "var(--border-subtle)" }}>
                 {details.map((row) => (
                   <div
@@ -169,7 +175,10 @@ export function IpoOverviewFullSections({
               className="rounded-sm border overflow-hidden"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
-              <CardHeader icon={Building2} title="Market Lot Size" />
+              <CardHeader
+                icon={Building2}
+                title={pick4(lang, "Market Lot Size", "Market Lot Size", "मार्केट लॉट साइज", "માર્કેટ લોટ સાઈઝ")}
+              />
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
@@ -177,10 +186,10 @@ export function IpoOverviewFullSections({
                       className="border-b text-[10.5px] uppercase tracking-wider"
                       style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)" }}
                     >
-                      <th className="py-2 px-4">Application</th>
-                      <th className="py-2 px-3 text-right">Lots</th>
-                      <th className="py-2 px-3 text-right">Shares</th>
-                      <th className="py-2 px-4 text-right">Amount</th>
+                      <th className="py-2 px-4">{pick4(lang, "Application", "Application", "श्रेणी", "અરજી")}</th>
+                      <th className="py-2 px-3 text-right">{pick4(lang, "Lots", "Lots", "लॉट", "લોટ")}</th>
+                      <th className="py-2 px-3 text-right">{pick4(lang, "Shares", "Shares", "शेयर", "શેર")}</th>
+                      <th className="py-2 px-4 text-right">{pick4(lang, "Amount", "Amount", "राशि", "રકમ")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
@@ -206,7 +215,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={PieChartIcon} title={`${ipo.company_name} IPO Reservation`} />
+          <CardHeader
+            icon={PieChartIcon}
+            title={`${ipo.company_name} ${pick4(lang, "IPO Reservation", "IPO Reservation", "IPO आरक्षण", "IPO અનામત")}`}
+          />
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 p-4 items-center">
             {resRows.length > 0 && (
               <div className="lg:col-span-2 overflow-x-auto border rounded-sm" style={{ borderColor: "var(--border-subtle)" }}>
@@ -216,9 +228,9 @@ export function IpoOverviewFullSections({
                       className="border-b text-[10.5px] uppercase tracking-wider"
                       style={{ borderColor: "var(--border-subtle)", color: "var(--text-muted)", background: "var(--bg-elevated)" }}
                     >
-                      <th className="py-2 px-3">Investor Category</th>
-                      <th className="py-2 px-3 text-right">Shares Offered</th>
-                      <th className="py-2 px-3 text-right">Max Allottees</th>
+                      <th className="py-2 px-3">{pick4(lang, "Investor Category", "Category", "निवेशक श्रेणी", "રોકાણકાર શ્રેણી")}</th>
+                      <th className="py-2 px-3 text-right">{pick4(lang, "Shares Offered", "Shares Offered", "प्रस्तावित शेयर", "ઓફર કરેલ શેર")}</th>
+                      <th className="py-2 px-3 text-right">{pick4(lang, "Max Allottees", "Max Allottees", "अधिकतम आवंटी", "મહત્તમ એલોટી")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y" style={{ borderColor: "var(--border-subtle)" }}>
@@ -269,7 +281,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={TrendingUp} title={`${ipo.company_name} Subscription Status`} />
+          <CardHeader
+            icon={TrendingUp}
+            title={`${ipo.company_name} ${pick4(lang, "Subscription Status", "Subscription Status", "सब्सक्रिप्शन स्थिति", "સબ્સ્ક્રિપ્શન સ્થિતિ")}`}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x text-xs" style={{ borderColor: "var(--border-subtle)" }}>
             {[
               { label: "QIB", val: latestSub.qib_x, cls: "text-emerald-500" },
@@ -297,7 +312,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={Scale} title={`${ipo.company_name} Valuations`} />
+          <CardHeader
+            icon={Scale}
+            title={`${ipo.company_name} ${pick4(lang, "Valuations", "Valuations", "वैल्यूएशन", "વેલ્યુએશન")}`}
+          />
           <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x" style={{ borderColor: "var(--border-subtle)" }}>
             {Object.entries(valGroups).map(([group, rows]) => (
               <div key={group} className="p-4 space-y-2.5" style={{ borderColor: "var(--border-subtle)" }}>
@@ -322,7 +340,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={BarChart3} title={`${ipo.company_name} Financials (₹ Cr)`} />
+          <CardHeader
+            icon={BarChart3}
+            title={`${ipo.company_name} ${pick4(lang, "Financials (₹ Cr)", "Financials (₹ Cr)", "वित्तीय आंकड़े (₹ Cr)", "નાણાકીય વિગતો (₹ Cr)")}`}
+          />
           <div className="p-4 space-y-4">
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -378,7 +399,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={Building2} title={`About ${ipo.company_name}`} />
+          <CardHeader
+            icon={Building2}
+            title={`${pick4(lang, "About", "About", "कंपनी परिचय:", "કંપની વિશે:")} ${ipo.company_name}`}
+          />
           <div className="p-4 space-y-2.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {aboutParas.map((p, idx) => (
               <p key={idx}>{p}</p>
@@ -395,7 +419,10 @@ export function IpoOverviewFullSections({
               className="rounded-sm border overflow-hidden"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
-              <CardHeader icon={Users} title={`${ipo.company_name} Promoter(s)`} />
+              <CardHeader
+                icon={Users}
+                title={`${ipo.company_name} ${pick4(lang, "Promoter(s)", "Promoters", "प्रमोटर", "પ્રમોટર્સ")}`}
+              />
               <div className="p-4 space-y-3 text-xs">
                 {promoters?.text && (
                   <p className="leading-relaxed" style={{ color: "var(--text-secondary)" }}>
@@ -437,7 +464,10 @@ export function IpoOverviewFullSections({
               className="rounded-sm border overflow-hidden"
               style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
             >
-              <CardHeader icon={Target} title="Issue Objectives" />
+              <CardHeader
+                icon={Target}
+                title={pick4(lang, "Issue Objectives", "Issue Objectives", "इश्यू के उद्देश्य", "ઇશ્યૂના હેતુઓ")}
+              />
               <ul className="p-4 space-y-2 text-xs list-disc list-inside" style={{ color: "var(--text-secondary)" }}>
                 {objectives.map((o, idx) => (
                   <li key={idx} className="leading-relaxed">
@@ -456,7 +486,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={Users} title={`${ipo.company_name} — Anchor Investors`} />
+          <CardHeader
+            icon={Users}
+            title={`${ipo.company_name} — ${pick4(lang, "Anchor Investors", "Anchor Investors", "एंकर निवेशक", "એન્કર રોકાણકારો")}`}
+          />
           <div className="p-4 space-y-2.5 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
             {(profile?.anchor_investors || []).map((p, idx) => (
               <p key={idx}>{p}</p>
@@ -471,7 +504,10 @@ export function IpoOverviewFullSections({
           className="rounded-sm border overflow-hidden"
           style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
         >
-          <CardHeader icon={Scale} title="Peers Comparison" />
+          <CardHeader
+            icon={Scale}
+            title={pick4(lang, "Peers Comparison", "Peers Comparison", "समान कंपनियों से तुलना", "સમાન કંપનીઓની સરખામણી")}
+          />
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>

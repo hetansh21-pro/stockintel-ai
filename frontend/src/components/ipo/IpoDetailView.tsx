@@ -379,7 +379,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
             className="inline-flex items-center gap-1.5 font-semibold text-blue-500 hover:underline cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Overview</span>
+            <span>{pick4(lang, "Back to Overview", "Back to Overview", "ओवरव्यू पर वापस", "ઓવરવ્યુ પર પાછા")}</span>
           </button>
         ) : (
           <Link
@@ -465,7 +465,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
         >
           <div className="px-3 py-2 text-right" style={{ borderColor: "var(--border-subtle)" }}>
             <div className="text-[9.5px] uppercase tracking-wider font-medium" style={{ color: "var(--text-muted)" }}>
-              Price Band
+              {pick4(lang, "Price Band", "Price Band", "प्राइस बैंड", "પ્રાઈસ બેન્ડ")}
             </div>
             <div className="text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap">
               {fmtPriceBand(ipo.price_band)}
@@ -474,7 +474,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           {ipo.status === "listed" && ipo.listing_result?.listing_price ? (
             <div className="px-3 py-2 text-right" style={{ borderColor: "var(--border-subtle)" }}>
               <div className="text-[9.5px] uppercase tracking-wider font-medium" style={{ color: "var(--text-muted)" }}>
-                Listed Price
+                {pick4(lang, "Listed Price", "Listed Price", "लिस्टिंग प्राइस", "લિસ્ટિંગ પ્રાઈસ")}
               </div>
               <div
                 className={`text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap ${
@@ -606,7 +606,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
           >
             <div className="flex items-center gap-2 text-xs font-bold mb-4">
               <CalendarDays className="w-4 h-4 text-blue-500" />
-              <span>IPO Timeline</span>
+              <span>{pick4(lang, "IPO Timeline", "IPO Timeline", "IPO टाइमलाइन", "IPO ટાઈમલાઈન")}</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               {timelineSteps.map((step, i) => {
@@ -649,11 +649,11 @@ export function IpoDetailView({ slug }: { slug: string }) {
             >
               <div className="flex items-center gap-2 text-xs font-bold">
                 <Building2 className="w-4 h-4 text-blue-500" />
-                <span>Issue Structure</span>
+                <span>{pick4(lang, "Issue Structure", "Issue Structure", "इश्यू संरचना", "ઇશ્યૂ માળખું")}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Total Issue Size</div>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Total Issue Size", "Total Issue Size", "कुल इश्यू साइज", "કુલ ઇશ્યૂ સાઈઝ")}</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">{fmtCr(ipo.issue_details.issue_size_cr)}</div>
                 </div>
                 <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
@@ -661,13 +661,13 @@ export function IpoDetailView({ slug }: { slug: string }) {
                   <div className="font-mono-num font-bold text-base mt-0.5">{fmtPriceBand(ipo.price_band)}</div>
                 </div>
                 <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Fresh Issue</div>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Fresh Issue", "Fresh Issue", "फ्रेश इश्यू", "ફ્રેશ ઇશ્યૂ")}</div>
                   <div className="font-mono-num font-bold text-sm mt-0.5 text-emerald-500">
                     {fmtCr(ipo.issue_details.fresh_issue_cr)}
                   </div>
                 </div>
                 <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Offer for Sale (OFS)</div>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Offer for Sale (OFS)", "OFS", "ऑफर फॉर सेल (OFS)", "ઓફર ફોર સેલ (OFS)")}</div>
                   <div className="font-mono-num font-bold text-sm mt-0.5 text-amber-500">
                     {fmtCr(ipo.issue_details.ofs_cr)}
                   </div>
@@ -694,17 +694,17 @@ export function IpoDetailView({ slug }: { slug: string }) {
             >
               <div className="flex items-center gap-2 text-xs font-bold">
                 <Landmark className="w-4 h-4 text-blue-500" />
-                <span>Application &amp; Registrar</span>
+                <span>{pick4(lang, "Application & Registrar", "Application & Registrar", "आवेदन और रजिस्ट्रार", "અરજી અને રજિસ્ટ્રાર")}</span>
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Lot Size</div>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Lot Size", "Lot Size", "लॉट साइज", "લોટ સાઈઝ")}</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">
                     {ipo.price_band.lot_size ? `${ipo.price_band.lot_size} shares` : "—"}
                   </div>
                 </div>
                 <div className="rounded-sm border p-3" style={{ background: "var(--bg-elevated)", borderColor: "var(--border-subtle)" }}>
-                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Min Investment (1 Lot)</div>
+                  <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>{pick4(lang, "Min Investment (1 Lot)", "Min Investment", "न्यूनतम निवेश (1 लॉट)", "લઘુત્તમ રોકાણ (1 લોટ)")}</div>
                   <div className="font-mono-num font-bold text-base mt-0.5">
                     {ipo.price_band.min_investment ? `₹${ipo.price_band.min_investment.toLocaleString("en-IN")}` : "—"}
                   </div>
@@ -929,7 +929,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${subRefreshing ? "animate-spin" : ""}`} />
-                <span>{subRefreshing ? "Refreshing..." : "Refresh"}</span>
+                <span>{subRefreshing ? pick4(lang, "Refreshing...", "Refreshing...", "रिफ्रेश हो रहा है...", "રિફ્રેશ થાય છે...") : pick4(lang, "Refresh", "Refresh", "रिफ्रेश", "રિફ્રેશ")}</span>
               </button>
             </div>
             {/* Live Category Cards */}
