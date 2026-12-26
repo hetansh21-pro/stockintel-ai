@@ -3127,7 +3127,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           const margin = tr.entryPrice * tr.qty;
           cashDelta += margin + pnl;
           const retPct = margin > 0 ? +((pnl / margin) * 100).toFixed(2) : 0;
-          notice = `${hitReason} on ${symbol} @ ${formatINR(hitPrice)} (${pnl >= 0 ? "+" : ""}${formatINR(pnl)})`;
+          const fmtMoney = (v: number) => (isUsdMarket ? formatUSD(v) : formatINR(v));
+          notice = `${hitReason} on ${symbol} @ ${fmtMoney(hitPrice)} (${pnl >= 0 ? "+" : "-"}${fmtMoney(Math.abs(pnl))})`;
           return {
             ...tr,
             status: "CLOSED" as const,
@@ -3152,8 +3153,77 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         return prev;
       });
     },
-    [symbol, syncCloseToVirtualAccount]
+    [symbol, isUsdMarket, syncCloseToVirtualAccount]
   );
+
+  // Auto-close OPEN trades in real time when live price touches Stop-Loss or Target (same candle or later!)
+  useEffect(() => {
+    if (replayActive) return;
+    const price = liveTick?.price;
+    if (!price || !Number.isFinite(price) || price <= 0) return;
+
+    const toSync: { tr: PaperTrade; hitPrice: number; hitReason: string }[] = [];
+    setTrades((prev) => {
+      let changed = false;
+      let cashDelta = 0;
+      let notice = "";
+      const nowDateStr = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16);
+      const next = prev.map((tr) => {
+        if (tr.symbol !== symbol || tr.status !== "OPEN") return tr;
+
+        let hitPrice: number | null = null;
+        let hitReason = "";
+        if (tr.side === "LONG") {
+          if (tr.sl && price <= tr.sl) {
+            hitPrice = tr.sl;
+            hitReason = "SL Hit";
+          } else if (tr.tp && price >= tr.tp) {
+            hitPrice = tr.tp;
+            hitReason = "TP Hit";
+          }
+        } else {
+          if (tr.sl && price >= tr.sl) {
+            hitPrice = tr.sl;
+            hitReason = "SL Hit";
+          } else if (tr.tp && price <= tr.tp) {
+            hitPrice = tr.tp;
+            hitReason = "TP Hit";
+          }
+        }
+        if (hitPrice === null) return tr;
+
+        changed = true;
+        toSync.push({ tr, hitPrice, hitReason });
+        const rawPnl =
+          tr.side === "LONG" ? (hitPrice - tr.entryPrice) * tr.qty : (tr.entryPrice - hitPrice) * tr.qty;
+        const pnl = +rawPnl.toFixed(2);
+        const margin = tr.entryPrice * tr.qty;
+        cashDelta += margin + pnl;
+        const retPct = margin > 0 ? +((pnl / margin) * 100).toFixed(2) : 0;
+        const fmtMoney = (v: number) => (isUsdMarket ? formatUSD(v) : formatINR(v));
+        notice = `${hitReason} on ${symbol} @ ${fmtMoney(hitPrice)} (${pnl >= 0 ? "+" : "-"}${fmtMoney(Math.abs(pnl))})`;
+        return {
+          ...tr,
+          status: "CLOSED" as const,
+          exitPrice: hitPrice,
+          exitDate: nowDateStr,
+          exitTime: Math.floor(Date.now() / 1000) as Time,
+          exitReason: hitReason,
+          pnl,
+          returnPct: retPct,
+        };
+      });
+      if (!changed) return prev;
+      setPaperCash((c) => +(c + cashDelta).toFixed(2));
+      if (notice) setPracticeMsg(notice);
+      queueMicrotask(() => {
+        for (const item of toSync) {
+          syncCloseToVirtualAccount(item.tr, item.hitPrice, item.hitReason);
+        }
+      });
+      return next;
+    });
+  }, [liveTick?.price, replayActive, symbol, isUsdMarket, syncCloseToVirtualAccount]);
 
   const scrollReplayCandleIntoView = useCallback((targetIdx: number) => {
     const ch = chartRef.current;
