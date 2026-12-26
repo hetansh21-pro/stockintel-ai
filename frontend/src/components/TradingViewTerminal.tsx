@@ -3423,6 +3423,17 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           setPracticeMsg(e?.message || `Failed to save order in ${activeVirtualAcc.name}`);
         });
     }
+    const costInr = toAccountInr(cost, symbol);
+    const availInr = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
+    if (!activeVirtualAcc && costInr > availInr + 0.01) {
+      const maxQty = isUsdMarket
+        ? Math.floor((availInr / (entry * usdInrRate)) * 10000) / 10000
+        : Math.floor(availInr / entry);
+      setPracticeMsg(
+        `Insufficient balance: need ${formatINR(costInr, 0)}, have ${formatINR(availInr, 0)}. Max qty: ${maxQty}`
+      );
+      return;
+    }
     const newTrade: PaperTrade = {
       id: `${Date.now()}`,
       symbol,
@@ -3436,9 +3447,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       tp: tp && tp > 0 ? tp : undefined,
       status: "OPEN",
     };
-    setPaperCash((c) => +(c - toAccountInr(cost, symbol)).toFixed(2));
+    setPaperCash((c) => +(c - costInr).toFixed(2));
     setTrades((prev) => [newTrade, ...prev]);
-    setPracticeMsg(`${side} ${qty} ${symbol} @ ${formatINR(entry)}`);
+    setPracticeMsg(`${side} ${qty} ${symbol} @ ${isUsdMarket ? formatUSD(entry) : formatINR(entry)}`);
   };
 
   const closeOpenTrade = (tradeId: string) => {
@@ -5523,11 +5534,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             </div>
 
             {(() => {
+              const openLockedMarginInr = trades
+                .filter((t) => t.status === "OPEN")
+                .reduce((acc, t) => acc + toAccountInr(t.entryPrice * t.qty, t.symbol), 0);
               const displayCash = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
               const displayRealized = activeVirtualAcc ? Number(activeVirtualAcc.realized_pnl) : totalRealizedPnl;
               const displayEquity = activeVirtualAcc
                 ? Number(activeVirtualAcc.account_equity) + openUnrealizedInr
-                : paperCash + openUnrealizedInr;
+                : paperCash + openLockedMarginInr + openUnrealizedInr;
               return (
                 <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
                   <div className="rounded-lg p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
