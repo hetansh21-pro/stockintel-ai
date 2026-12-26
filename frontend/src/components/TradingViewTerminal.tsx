@@ -3372,14 +3372,27 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   // Paper Trade Orders
   const openPaperTrade = (side: "LONG" | "SHORT") => {
     if (!currentCandle) return;
-    const qty = Math.max(1, Math.floor(Number(qtyInput) || 0));
+    const rawQty = Number(qtyInput);
+    const qty = isUsdMarket
+      ? rawQty > 0 && Number.isFinite(rawQty)
+        ? +rawQty.toFixed(6)
+        : 0
+      : Math.max(1, Math.floor(rawQty || 0));
+    if (qty <= 0) {
+      setPracticeMsg("Enter a valid quantity greater than 0.");
+      return;
+    }
     const entry = currentCandle.close;
     const cost = +(qty * entry).toFixed(2);
+    const costInrCheck = toAccountInr(cost, symbol);
     const availableToCheck = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
-    if (cost > availableToCheck) {
+    if (costInrCheck > availableToCheck + 0.01) {
+      const maxQty = isUsdMarket
+        ? Math.floor((availableToCheck / (entry * usdInrRate)) * 10000) / 10000
+        : Math.floor(availableToCheck / entry);
       setTradeDrawerOpen(true);
       setPracticeMsg(
-        `Insufficient balance (${formatINR(availableToCheck)}${activeVirtualAcc ? ` in ${activeVirtualAcc.name}` : ""}) for ${qty} qty (${formatINR(cost)}).`
+        `Insufficient balance (${formatINR(availableToCheck, 0)}${activeVirtualAcc ? ` in ${activeVirtualAcc.name}` : ""}) for ${qty} qty (${formatINR(costInrCheck, 0)}). Max qty: ${maxQty}`
       );
       return;
     }
