@@ -38,6 +38,8 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { useApp } from "@/context/AppContext";
+import { pick4 } from "@/lib/i18n";
 import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/lib/ipoTypes";
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
 
@@ -51,15 +53,22 @@ type DetailTab =
   | "score"
   | "gmp";
 
-const DETAIL_TABS: { id: DetailTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: "overview", label: "Overview", icon: LayoutGrid },
-  { id: "subscription", label: "Subscription", icon: TrendingUp },
-  { id: "gmp", label: "Est. GMP", icon: Sparkles },
-  { id: "fundamentals", label: "Fundamentals", icon: BarChart3 },
-  { id: "valuation", label: "Valuation", icon: Scale },
-  { id: "risks", label: "Risks", icon: AlertTriangle },
-  { id: "documents", label: "Documents", icon: FileText },
-  { id: "score", label: "Score", icon: Award },
+const DETAIL_TABS: {
+  id: DetailTab;
+  en: string;
+  hi: string;
+  hindi: string;
+  gu: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "overview", en: "Overview", hi: "Overview", hindi: "ओवरव्यू", gu: "ઓવરવ્યુ", icon: LayoutGrid },
+  { id: "subscription", en: "Subscription", hi: "Subscription", hindi: "सब्सक्रिप्शन", gu: "સબ્સ્ક્રિપ્શન", icon: TrendingUp },
+  { id: "gmp", en: "Est. GMP", hi: "Est. GMP", hindi: "अनुमानित GMP", gu: "અંદાજિત GMP", icon: Sparkles },
+  { id: "fundamentals", en: "Fundamentals", hi: "Fundamentals", hindi: "फंडामेंटल्स", gu: "ફંડામેન્ટલ્સ", icon: BarChart3 },
+  { id: "valuation", en: "Valuation", hi: "Valuation", hindi: "वैल्यूएशन", gu: "વેલ્યુએશન", icon: Scale },
+  { id: "risks", en: "Risks", hi: "Risks", hindi: "जोखिम / ताकत", gu: "જોખમ / તાકાત", icon: AlertTriangle },
+  { id: "documents", en: "Documents", hi: "Documents", hindi: "दस्तावेज़", gu: "દસ્તાવેજો", icon: FileText },
+  { id: "score", en: "Score", hi: "Score", hindi: "स्कोर", gu: "સ્કોર", icon: Award },
 ];
 
 const HUB_LABELS: Record<string, string> = {
@@ -163,6 +172,7 @@ const CHART_TOOLTIP_STYLE: React.CSSProperties = {
 };
 
 export function IpoDetailView({ slug }: { slug: string }) {
+  const { lang } = useApp();
   const [ipo, setIpo] = useState<IPODetailPayload | null>(null);
   const [tab, setTab] = useState<DetailTab>("overview");
   const [fromHubTab, setFromHubTab] = useState<string>("overview");
@@ -433,6 +443,18 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 </span>
               )}
               {ipo.sector && <span>· {ipo.sector}</span>}
+              {ipo.source_url && ipo.source_url.includes("ipoji.com") && (
+                <a
+                  href={ipo.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm border font-semibold text-blue-500 hover:border-blue-500 transition"
+                  style={{ borderColor: "var(--border-subtle)" }}
+                >
+                  <span>IPOJi</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -521,7 +543,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
               style={active ? undefined : { color: "var(--text-muted)" }}
             >
               <Icon className="w-3.5 h-3.5" />
-              <span>{t.label}</span>
+              <span>{pick4(lang, t.en, t.hi, t.hindi, t.gu)}</span>
             </button>
           );
         })}

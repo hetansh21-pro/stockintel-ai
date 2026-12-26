@@ -15,6 +15,7 @@ import {
 import { useApp } from "@/context/AppContext";
 import { apiFetch } from "@/lib/api";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { pick4 } from "@/lib/i18n";
 
 type TabId =
   | "overview"
@@ -96,16 +97,16 @@ interface IPOSummary {
   } | null;
 }
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "open", label: "Open" },
-  { id: "upcoming", label: "Upcoming" },
-  { id: "closed", label: "Closed" },
-  { id: "allotment", label: "Allotment" },
-  { id: "listed", label: "Listed" },
-  { id: "analysis", label: "Analysis" },
-  { id: "historical", label: "Historical" },
-  { id: "watchlist", label: "Watchlist" },
+const TABS: { id: TabId; en: string; hi: string; hindi: string; gu: string }[] = [
+  { id: "overview", en: "Overview", hi: "Overview", hindi: "ओवरव्यू", gu: "ઓવરવ્યુ" },
+  { id: "open", en: "Open", hi: "Open", hindi: "खुले", gu: "ખુલ્લા" },
+  { id: "upcoming", en: "Upcoming", hi: "Upcoming", hindi: "आने वाले", gu: "આવનારા" },
+  { id: "closed", en: "Closed", hi: "Closed", hindi: "बंद", gu: "બંધ" },
+  { id: "allotment", en: "Allotment", hi: "Allotment", hindi: "अलॉटमेंट", gu: "એલોટમેન્ટ" },
+  { id: "listed", en: "Listed", hi: "Listed", hindi: "लिस्टेड", gu: "લિસ્ટેડ" },
+  { id: "analysis", en: "Analysis", hi: "Analysis", hindi: "विश्लेषण", gu: "વિશ્લેષણ" },
+  { id: "historical", en: "Historical", hi: "Historical", hindi: "ऐतिहासिक", gu: "ઐતિહાસિક" },
+  { id: "watchlist", en: "Watchlist", hi: "Watchlist", hindi: "वॉचलिस्ट", gu: "વોચલિસ્ટ" },
 ];
 
 function fmtDate(d?: string | null): string {
@@ -234,7 +235,7 @@ function StatusTag({ status }: { status: string }) {
 }
 
 export function IpoHub() {
-  const { user, token, setAuthModalOpen } = useApp();
+  const { user, token, lang, setAuthModalOpen } = useApp();
   const [tab, setTab] = useState<TabId>("overview");
   const [overview, setOverview] = useState<any>(null);
   const [allItems, setAllItems] = useState<IPOSummary[]>([]);
@@ -605,7 +606,7 @@ export function IpoHub() {
               }`}
               style={active ? undefined : { color: "var(--text-muted)" }}
             >
-              <span>{t.label}</span>
+              <span>{pick4(lang, t.en, t.hi, t.hindi, t.gu)}</span>
               {badge !== null && (
                 <span className="text-[9px] font-mono-num font-bold opacity-75">{badge}</span>
               )}
