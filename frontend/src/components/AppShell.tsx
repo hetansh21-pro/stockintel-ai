@@ -95,13 +95,43 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const searchRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mainScrollRef = useRef<HTMLElement>(null);
+  const prevPathnameRef = useRef<string>(pathname);
+  const isPopNavRef = useRef<boolean>(false);
   const isChartWorkspace = pathname === "/charts";
 
   useEffect(() => {
     const onOpenNav = () => setMobileMenuOpen(true);
+    const onPopState = () => {
+      isPopNavRef.current = true;
+    };
     window.addEventListener("stockintel:open-nav", onOpenNav);
-    return () => window.removeEventListener("stockintel:open-nav", onOpenNav);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("stockintel:open-nav", onOpenNav);
+      window.removeEventListener("popstate", onPopState);
+    };
   }, []);
+
+  // Continuously save scroll position of the main scroll container per route
+  useEffect(() => {
+    const el = mainScrollRef.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        try {
+          sessionStorage.setItem(`stockintel_scroll:${pathname}`, String(el.scrollTop));
+        } catch {}
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [pathname]);
 
   useEffect(() => {
     startBackgroundPrefetch(tryLive);
@@ -119,12 +149,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [router]);
 
-  // Clear optimistic pending indicator once the route finishes switching
+  // Restore scroll position when returning to /ipo from an IPO detail page (or via browser Back)
   useEffect(() => {
     setPendingHref(null);
-    if (mainScrollRef.current) {
-      mainScrollRef.current.scrollTop = 0;
+    const prev = prevPathnameRef.current;
+    prevPathnameRef.current = pathname;
+
+    const returningToIpo = pathname === "/ipo" && prev.startsWith("/ipo/");
+    const shouldRestore = returningToIpo || isPopNavRef.current;
+    isPopNavRef.current = false;
+
+    const el = mainScrollRef.current;
+    if (shouldRestore && el) {
+      let saved = 0;
+      try {
+        saved = Number(sessionStorage.getItem(`stockintel_scroll:${pathname}`) || "0") || 0;
+      } catch {}
+      if (saved > 0) {
+        const apply = () => {
+          if (mainScrollRef.current) mainScrollRef.current.scrollTop = saved;
+        };
+        apply();
+        const t1 = window.setTimeout(apply, 60);
+        const t2 = window.setTimeout(apply, 220);
+        return () => {
+          window.clearTimeout(t1);
+          window.clearTimeout(t2);
+        };
+      }
     }
+
+    if (el) el.scrollTop = 0;
     window.scrollTo(0, 0);
   }, [pathname]);
 

@@ -545,13 +545,14 @@ def _ipoji_candidate_urls(ipo: IPOMaster) -> List[str]:
     if ipo.source_url and "ipoji.com/ipo/" in ipo.source_url:
         urls.append(ipo.source_url)
     base_name = _clean_ipoji_name(ipo.company_name or "")
-    stripped = re.sub(
-        r"\b(?:private|pvt\.?|limited|ltd\.?|india|public|corp\.?|corporation|inc\.?|ipo)\b",
+    no_corp = re.sub(
+        r"\b(?:private|pvt\.?|limited|ltd\.?|public|corp\.?|corporation|inc\.?|ipo)\b",
         " ",
         base_name,
         flags=re.I,
     )
-    for variant in (stripped, base_name):
+    stripped = re.sub(r"\bindia\b", " ", no_corp, flags=re.I)
+    for variant in (no_corp, stripped, base_name):
         s = re.sub(r"[^a-z0-9]+", "-", variant.lower()).strip("-")
         if not s:
             continue
@@ -677,7 +678,9 @@ def enrich_ipo_details_from_ipoji(
 
     has_fin = bool(ipo.financials)
     has_val = bool(ipo.valuation and (ipo.valuation.pe_ratio is not None or ipo.valuation.market_cap_cr is not None))
-    has_risks = bool(ipo.risks_json and len(ipo.risks_json) > 5)
+    raw_risks = ipo.risks_json or ""
+    has_bad_risks = bool(re.search(r'"title"\s*:\s*"https?"', raw_risks, re.I)) or ("//www." in raw_risks)
+    has_risks = bool(len(raw_risks) > 5 and not has_bad_risks)
     needs_lp = (ipo.status or "").lower() == "listed" and not (
         ipo.listing_result and ipo.listing_result.listing_price
     )
@@ -885,9 +888,20 @@ def enrich_ipo_details_from_ipoji(
                     continue
                 if any(stop in pl for stop in ("about ", "frequently asked", "ipo timeline", "financials", "subscription status", "how to apply")):
                     break
-                if ":" in p and 25 <= len(p) <= 420:
+                if ":" in p and 30 <= len(p) <= 460:
+                    if re.search(r"https?://|www\.|@[a-z0-9-]+\.", p, re.I):
+                        continue
                     t_part, d_part = p.split(":", 1)
-                    if 3 <= len(t_part.strip()) <= 75 and len(d_part.strip()) >= 15:
+                    tl = t_part.strip().lower()
+                    dl = d_part.strip().lower()
+                    if any(
+                        skip in tl
+                        for skip in ("http", "https", "website", "email", "phone", "tel", "fax", "address", "cin", "registrar", "lead manager", "contact")
+                    ):
+                        continue
+                    if dl.startswith("//") or len(d_part.strip().split()) < 4:
+                        continue
+                    if 4 <= len(t_part.strip()) <= 75 and len(d_part.strip()) >= 20:
                         risk_items.append(
                             {
                                 "title": t_part.strip(),
@@ -900,6 +914,9 @@ def enrich_ipo_details_from_ipoji(
                             break
         if risk_items:
             ipo.risks_json = json.dumps(risk_items)
+            changed = True
+        elif has_bad_risks:
+            ipo.risks_json = json.dumps([])
             changed = True
 
     if changed:

@@ -1249,7 +1249,14 @@ def get_ipo_detail(slug: str, db: Session = Depends(get_db)):
         }
         for s in sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)
     ]
-    summary["risks"] = _loads_safe(ipo.risks_json, [])
+    raw_risks = _loads_safe(ipo.risks_json, [])
+    summary["risks"] = [
+        r
+        for r in (raw_risks if isinstance(raw_risks, list) else [])
+        if isinstance(r, dict)
+        and str(r.get("title") or "").strip().lower() not in ("http", "https", "website", "email", "phone")
+        and not str(r.get("detail") or "").strip().startswith("//")
+    ]
     summary["score"] = get_ipo_score(slug, db)
     summary["gmp_module_approved"] = bool(_get_active_compliance(db, "gmp_validation"))
     return summary
