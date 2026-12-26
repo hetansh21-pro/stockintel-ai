@@ -501,6 +501,12 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
   const [isMarketOpen, setIsMarketOpen] = useState<boolean>(false);
   const usdInrRate = useUsdInrRate();
   const isUsdMarket = isGlobalNonIndianSymbol(symbol);
+  // Convert any USD-quoted trade amount (Crypto/Global Stocks) into INR for Virtual Capital & P&L ledger
+  const toAccountInr = useCallback(
+    (amount: number, sym: string = symbol) =>
+      isGlobalNonIndianSymbol(sym) ? +(amount * usdInrRate).toFixed(2) : amount,
+    [symbol, usdInrRate]
+  );
   useEffect(() => {
     setIsMarketOpen(getSymbolMarketStatus(symbol).isOpen);
   }, [symbol]);
@@ -3125,7 +3131,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
             tr.side === "LONG" ? (hitPrice - tr.entryPrice) * tr.qty : (tr.entryPrice - hitPrice) * tr.qty;
           const pnl = +rawPnl.toFixed(2);
           const margin = tr.entryPrice * tr.qty;
-          cashDelta += margin + pnl;
+          cashDelta += toAccountInr(margin + pnl, tr.symbol);
           const retPct = margin > 0 ? +((pnl / margin) * 100).toFixed(2) : 0;
           const fmtMoney = (v: number) => (isUsdMarket ? formatUSD(v) : formatINR(v));
           notice = `${hitReason} on ${symbol} @ ${fmtMoney(hitPrice)} (${pnl >= 0 ? "+" : "-"}${fmtMoney(Math.abs(pnl))})`;
@@ -3198,7 +3204,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
           tr.side === "LONG" ? (hitPrice - tr.entryPrice) * tr.qty : (tr.entryPrice - hitPrice) * tr.qty;
         const pnl = +rawPnl.toFixed(2);
         const margin = tr.entryPrice * tr.qty;
-        cashDelta += margin + pnl;
+        cashDelta += toAccountInr(margin + pnl, tr.symbol);
         const retPct = margin > 0 ? +((pnl / margin) * 100).toFixed(2) : 0;
         const fmtMoney = (v: number) => (isUsdMarket ? formatUSD(v) : formatINR(v));
         notice = `${hitReason} on ${symbol} @ ${fmtMoney(hitPrice)} (${pnl >= 0 ? "+" : "-"}${fmtMoney(Math.abs(pnl))})`;
@@ -3430,7 +3436,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
       tp: tp && tp > 0 ? tp : undefined,
       status: "OPEN",
     };
-    setPaperCash((c) => +(c - cost).toFixed(2));
+    setPaperCash((c) => +(c - toAccountInr(cost, symbol)).toFixed(2));
     setTrades((prev) => [newTrade, ...prev]);
     setPracticeMsg(`${side} ${qty} ${symbol} @ ${formatINR(entry)}`);
   };
@@ -3445,8 +3451,9 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         const rawPnl = t.side === "LONG" ? (exitPrice - t.entryPrice) * t.qty : (t.entryPrice - exitPrice) * t.qty;
         const pnl = +rawPnl.toFixed(2);
         const margin = t.entryPrice * t.qty;
-        setPaperCash((c) => +(c + margin + pnl).toFixed(2));
-        setPracticeMsg(`Closed ${t.side} @ ${formatINR(exitPrice)} (${pnl >= 0 ? "+" : ""}${formatINR(pnl)})`);
+        setPaperCash((c) => +(c + toAccountInr(margin + pnl, t.symbol)).toFixed(2));
+        const fmtT = (v: number) => (isGlobalNonIndianSymbol(t.symbol) ? formatUSD(v) : formatINR(v));
+        setPracticeMsg(`Closed ${t.side} @ ${fmtT(exitPrice)} (${pnl >= 0 ? "+" : "-"}${fmtT(Math.abs(pnl))})`);
         return {
           ...t,
           status: "CLOSED",
@@ -3633,7 +3640,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         tp: payload.tp,
         status: "OPEN",
       };
-      setPaperCash((c) => +(c - cost).toFixed(2));
+      setPaperCash((c) => +(c - toAccountInr(cost, symbol)).toFixed(2));
       setTrades((prev) => [newTrade, ...prev]);
       setPracticeMsg(`${payload.side} ${qty} ${symbol} @ ${formatINR(price)}`);
       return;
@@ -3684,7 +3691,7 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
     const pnl = +rawPnl.toFixed(2);
     const margin = tr.entryPrice * qty;
 
-    setPaperCash((c) => +(c + margin + pnl).toFixed(2));
+    setPaperCash((c) => +(c + toAccountInr(margin + pnl, tr.symbol)).toFixed(2));
     if (isFull) {
       setTrades((prev) =>
         prev.map((x) =>
@@ -3831,18 +3838,20 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
         ).toFixed(2)
       : 0;
   const closedTrades = trades.filter((t) => t.status === "CLOSED");
-  const totalRealizedPnl = +closedTrades.reduce((acc, t) => acc + (t.pnl || 0), 0).toFixed(2);
+  const openUnrealizedInr = toAccountInr(openUnrealized, symbol);
+  const tradePnlInr = (t: PaperTrade) => toAccountInr(t.pnl || 0, t.symbol);
+  const totalRealizedPnl = +closedTrades.reduce((acc, t) => acc + tradePnlInr(t), 0).toFixed(2);
   const wins = closedTrades.filter((t) => (t.pnl || 0) > 0).length;
   const losses = closedTrades.filter((t) => (t.pnl || 0) < 0).length;
   const winRate = closedTrades.length > 0 ? Math.round((wins / closedTrades.length) * 100) : 0;
-  const grossProfit = +closedTrades.filter((t) => (t.pnl || 0) > 0).reduce((a, t) => a + (t.pnl || 0), 0).toFixed(2);
-  const grossLoss = +Math.abs(closedTrades.filter((t) => (t.pnl || 0) < 0).reduce((a, t) => a + (t.pnl || 0), 0)).toFixed(2);
+  const grossProfit = +closedTrades.filter((t) => (t.pnl || 0) > 0).reduce((a, t) => a + tradePnlInr(t), 0).toFixed(2);
+  const grossLoss = +Math.abs(closedTrades.filter((t) => (t.pnl || 0) < 0).reduce((a, t) => a + tradePnlInr(t), 0)).toFixed(2);
   const profitFactor = grossLoss > 0 ? +(grossProfit / grossLoss).toFixed(2) : grossProfit > 0 ? Infinity : 0;
   let peakEq = 0;
   let runEq = 0;
   let maxDrawdown = 0;
   for (const t of [...closedTrades].reverse()) {
-    runEq += t.pnl || 0;
+    runEq += tradePnlInr(t);
     if (runEq > peakEq) peakEq = runEq;
     const dd = peakEq - runEq;
     if (dd > maxDrawdown) maxDrawdown = dd;
@@ -5517,8 +5526,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
               const displayCash = activeVirtualAcc ? Number(activeVirtualAcc.available_balance) : paperCash;
               const displayRealized = activeVirtualAcc ? Number(activeVirtualAcc.realized_pnl) : totalRealizedPnl;
               const displayEquity = activeVirtualAcc
-                ? Number(activeVirtualAcc.account_equity) + openUnrealized
-                : paperCash + openUnrealized;
+                ? Number(activeVirtualAcc.account_equity) + openUnrealizedInr
+                : paperCash + openUnrealizedInr;
               return (
                 <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
                   <div className="rounded-lg p-2.5 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
@@ -5543,8 +5552,8 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                   </div>
                   <div className="rounded-lg p-2 border" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
                     <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Unrealised P&amp;L</div>
-                    <div className={`font-bold font-mono-num text-xs mt-0.5 ${openUnrealized > 0 ? "text-emerald-500" : openUnrealized < 0 ? "text-rose-500" : ""}`}>
-                      {openUnrealized > 0 ? "+" : ""}{formatINR(openUnrealized, 0)}
+                    <div className={`font-bold font-mono-num text-xs mt-0.5 ${openUnrealizedInr > 0 ? "text-emerald-500" : openUnrealizedInr < 0 ? "text-rose-500" : ""}`}>
+                      {openUnrealizedInr > 0 ? "+" : ""}{formatINR(openUnrealizedInr, 0)}
                     </div>
                   </div>
                 </div>
@@ -5804,7 +5813,14 @@ export function TradingViewTerminal({ initialSymbol = "" }: { initialSymbol?: st
                         <div className={`font-mono-num font-bold text-right ${tr.pnl !== undefined ? ((tr.pnl >= 0) ? "text-emerald-500" : "text-rose-500") : ""}`}>
                           {tr.pnl !== undefined
                             ? trIsUsd
-                              ? `${tr.pnl >= 0 ? "+" : "-"}${formatUSD(Math.abs(tr.pnl))}`
+                              ? (
+                                  <>
+                                    <div>{tr.pnl >= 0 ? "+" : "-"}{formatUSD(Math.abs(tr.pnl))}</div>
+                                    <div className="text-[10px] opacity-80">
+                                      {tr.pnl >= 0 ? "+" : "-"}{formatINR(usdToInr(Math.abs(tr.pnl), usdInrRate), 0)}
+                                    </div>
+                                  </>
+                                )
                               : `${tr.pnl >= 0 ? "+" : ""}${formatINR(tr.pnl)}`
                             : "OPEN"}
                         </div>
