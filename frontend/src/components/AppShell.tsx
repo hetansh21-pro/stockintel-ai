@@ -91,6 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mainScrollRef = useRef<HTMLElement>(null);
@@ -106,12 +107,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     startBackgroundPrefetch(tryLive);
   }, [tryLive]);
 
+  // Warm up Next.js route JS chunks in the background so clicks open immediately
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const item of [...MAIN_NAV, ...WORKSPACE_NAV]) {
+        try {
+          router.prefetch(item.href);
+        } catch {}
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [router]);
+
+  // Clear optimistic pending indicator once the route finishes switching
+  useEffect(() => {
+    setPendingHref(null);
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
     }
     window.scrollTo(0, 0);
   }, [pathname]);
+
+  const handleNavStart = (href: string) => {
+    setMobileMenuOpen(false);
+    if (href !== pathname) {
+      setPendingHref(href);
+    }
+  };
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -148,7 +170,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setCompactSearchOpen(false);
     setMobileMenuOpen(false);
     setQuery("");
-    router.push(`/stocks/${clean}`);
+    const dest = `/stocks/${clean}`;
+    if (dest !== pathname) setPendingHref(dest);
+    router.push(dest);
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -162,7 +186,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const isRouteActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const activePath = pendingHref ?? pathname;
+  const isRouteActive = (href: string) => (href === "/" ? activePath === "/" : activePath.startsWith(href));
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between">
@@ -255,7 +280,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
+                prefetch={true}
+                onClick={() => handleNavStart(item.href)}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[14.5px] transition"
                 style={
                   active
@@ -278,7 +304,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
+                prefetch={true}
+                onClick={() => handleNavStart(item.href)}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[14.5px] transition"
                 style={
                   active
@@ -345,6 +372,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       style={{ background: "var(--bg-app)", color: "var(--text-primary)" }}
     >
       <AuthModal />
+      {pendingHref && (
+        <div
+          className="fixed top-0 left-0 right-0 z-[100] h-[2px] overflow-hidden pointer-events-none"
+          style={{ background: "rgba(59,130,246,0.2)" }}
+          aria-hidden="true"
+        >
+          <div className="h-full w-2/5 bg-blue-500 animate-pulse" style={{ marginLeft: "0%", width: "100%" }} />
+        </div>
+      )}
 
       {/* Mobile Header (< md) — hidden in full-screen Chart Workspace where TradingView bar handles nav */}
       {!isChartWorkspace && (
@@ -634,6 +670,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
+                onClick={() => handleNavStart(item.href)}
                 className="flex flex-col items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] leading-tight"
                 style={{
                   color: active ? "var(--accent)" : "var(--text-muted)",

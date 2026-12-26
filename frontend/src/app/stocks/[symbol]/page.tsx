@@ -3,6 +3,7 @@
 import React, { Suspense } from "react";
 import { useParams } from "next/navigation";
 import { StockDetailTerminal } from "@/components/StockDetailTerminal";
+import { DetailPageSkeleton } from "@/components/PageSkeleton";
 
 function StockSymbolInner() {
   const params = useParams();
@@ -12,7 +13,7 @@ function StockSymbolInner() {
 
 export default function StockSymbolPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm">Loading equity research terminal...</div>}>
+    <Suspense fallback={<DetailPageSkeleton />}>
       <StockSymbolInner />
     </Suspense>
   );
