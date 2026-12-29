@@ -997,6 +997,7 @@ def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[st
     """Fallback live IPO ingestion from ipoji.com when NSE blocks cloud IPs (HTTP 403)."""
     pages = [
         ("https://www.ipoji.com/ipo/current-ipo", "open"),
+        ("https://www.ipoji.com/sme-ipo", "open"),
         ("https://www.ipoji.com/ipo/upcoming-ipo", "upcoming"),
         ("https://www.ipoji.com/ipo/listed-ipo", "listed"),
     ]
@@ -1030,7 +1031,14 @@ def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[st
                             continue
                         board_m = re.search(r'data-ipo-board="([^"]+)"', processed_chunk)
                         board = board_m.group(1).strip().lower() if board_m else "mainboard"
-                        ipo_type = "sme" if "sme" in board else "mainboard"
+                        # IPOJi's /upcoming-ipo page mislabels Mainboard IPOs with data-ipo-board="sme",
+                        # so only trust "sme" when fetched from /sme-ipo or on current/listed pages.
+                        if "/sme-ipo" in url:
+                            ipo_type = "sme"
+                        elif "/upcoming-ipo" in url:
+                            ipo_type = "mainboard"
+                        else:
+                            ipo_type = "sme" if "sme" in board else "mainboard"
 
                         logo_m = re.search(r'<img[^>]+src="(https://[^"]+ipoji\.com/[^"]+)"', processed_chunk)
                         logo_url = logo_m.group(1) if logo_m else None
@@ -1063,6 +1071,8 @@ def _sync_from_ipoji_fallback(db: Session, today_iso: str) -> Tuple[int, List[st
                         elif close_dt and close_dt < today_iso and default_status == "open":
                             status = "closed"
                         elif open_dt and open_dt > today_iso:
+                            status = "upcoming"
+                        elif not open_dt and not close_dt and default_status == "open":
                             status = "upcoming"
 
                         p_low = p_high = None
