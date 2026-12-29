@@ -478,9 +478,14 @@ export function IpoHub() {
                   </div>
                   <div className="text-right">
                     <div className="text-[9px] font-sans uppercase" style={{ color: "var(--text-muted)" }}>Est. GMP</div>
-                    <div className={`font-bold ${gmp ? (gmp.gmpRs > 0 ? "text-emerald-500" : gmp.gmpRs < 0 ? "text-rose-500" : "") : ""}`}>
-                      {gmp ? `${gmp.gmpRs >= 0 ? "+" : ""}₹${gmp.gmpRs}` : "—"}
+                    <div className={`font-bold leading-tight ${gmp ? (gmp.gmpRs > 0 ? "text-emerald-500" : gmp.gmpRs < 0 ? "text-rose-500" : "") : ""}`}>
+                      {gmp ? `${gmp.gmpRs >= 0 ? "+" : ""}₹${gmp.gmpRs} (${gmp.gmpPct >= 0 ? "+" : ""}${gmp.gmpPct}%)` : "—"}
                     </div>
+                    {gmp && gmp.lotPnl != null && (
+                      <div className={`text-[9px] font-semibold leading-tight ${gmp.lotPnl > 0 ? "text-emerald-500/90" : gmp.lotPnl < 0 ? "text-rose-500/90" : ""}`} style={gmp.lotPnl === 0 ? { color: "var(--text-muted)" } : undefined}>
+                        1L: {gmp.lotPnl >= 0 ? "+" : ""}₹{Math.round(gmp.lotPnl).toLocaleString("en-IN")}
+                      </div>
+                    )}
                   </div>
                 </div>
               </Link>
@@ -535,8 +540,21 @@ export function IpoHub() {
                     <td className="py-2.5 px-2.5 font-mono-num text-right font-semibold">
                       {ipo.latest_subscription?.total_x ? `${ipo.latest_subscription.total_x}x` : "—"}
                     </td>
-                    <td className={`py-2.5 px-2.5 font-mono-num text-right font-bold ${gmp ? (gmp.gmpRs > 0 ? "text-emerald-500" : gmp.gmpRs < 0 ? "text-rose-500" : "") : ""}`}>
-                      {gmp ? `${gmp.gmpRs >= 0 ? "+" : ""}₹${gmp.gmpRs} (${gmp.gmpPct >= 0 ? "+" : ""}${gmp.gmpPct}%)` : "—"}
+                    <td className={`py-2.5 px-2.5 font-mono-num text-right font-bold whitespace-nowrap ${gmp ? (gmp.gmpRs > 0 ? "text-emerald-500" : gmp.gmpRs < 0 ? "text-rose-500" : "") : ""}`}>
+                      {gmp ? (
+                        <div>
+                          <div>
+                            {gmp.gmpRs >= 0 ? "+" : ""}₹{gmp.gmpRs} ({gmp.gmpPct >= 0 ? "+" : ""}{gmp.gmpPct}%)
+                          </div>
+                          {gmp.lotPnl != null && (
+                            <div className="text-[10px] font-semibold opacity-85">
+                              1 lot: {gmp.lotPnl >= 0 ? "+" : ""}₹{Math.round(gmp.lotPnl).toLocaleString("en-IN")}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-right">
                       <button
