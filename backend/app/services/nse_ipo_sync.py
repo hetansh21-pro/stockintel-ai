@@ -693,7 +693,8 @@ def enrich_ipo_details_from_ipoji(
         v is None for v in (latest_sub.retail_x, latest_sub.nii_x, latest_sub.qib_x)
     )
 
-    if not force and has_fin and has_val and has_risks and not needs_lp and not needs_sub:
+    needs_lot = bool(ipo.price_band and not ipo.price_band.lot_size)
+    if not force and has_fin and has_val and has_risks and not needs_lp and not needs_sub and not needs_lot:
         return False
 
     from app.core.cache import cache as _cache
@@ -729,10 +730,21 @@ def enrich_ipo_details_from_ipoji(
     txt = re.sub(r"<[^>]+>", " | ", html)
     txt = re.sub(r"(\s*\|\s*)+", " | ", txt)
 
-    # 0. Persist direct IPOJi source_url & logo_url when missing
+    # 0. Persist direct IPOJi source_url, logo_url, description & missing lot_size
     if used_url and (not ipo.source_url or "ipoji.com/ipo/" not in ipo.source_url):
         ipo.source_url = used_url
         changed = True
+    if ipo.price_band and not ipo.price_band.lot_size:
+        m_lot = re.search(r"Lot\s*size\s*\|\s*([\d,]+)\s*(?:shares)?", txt, re.I)
+        if m_lot:
+            lot_f = _safe_float(m_lot.group(1))
+            lot_val = int(lot_f) if lot_f and lot_f > 0 else 0
+            if lot_val > 0:
+                ipo.price_band.lot_size = lot_val
+                p_hi = ipo.price_band.price_high or ipo.price_band.price_low
+                if p_hi and p_hi > 0:
+                    ipo.price_band.min_investment = round(lot_val * p_hi, 2)
+                changed = True
     if not ipo.logo_url:
         m_logo = re.search(
             r'https?://[^"\'\s]+?(?:logo|uploads|images)[^"\'\s]+?\.(?:png|jpe?g|webp|svg)',

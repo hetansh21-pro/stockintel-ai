@@ -167,10 +167,11 @@ function getAutoGmp(ipo: IPOSummary): { gmpRs: number; gmpPct: number; lotPnl: n
       latest_subscription: ipo.latest_subscription ?? null,
     });
     if (!est.hasIssuePrice) return null;
+    const realLot = getLotSize(ipo);
     return {
       gmpRs: +est.estGmpRs.toFixed(1),
       gmpPct: +est.estGainPct.toFixed(1),
-      lotPnl: est.profitPerLot ?? null,
+      lotPnl: realLot && realLot > 0 ? est.profitPerLot : null,
     };
   } catch {
     return null;
