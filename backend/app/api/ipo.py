@@ -282,12 +282,41 @@ def trigger_nse_ipo_sync(db: Session = Depends(get_db)):
 
 @router.get("/overview")
 def get_ipo_overview(db: Session = Depends(get_db)):
+    from app.core.cache import cache as _cache
+
     all_ipos = db.query(IPOMaster).all()
     if len(all_ipos) == 0 and "PYTEST_CURRENT_TEST" not in os.environ:
         from app.services.nse_ipo_sync import sync_live_nse_ipos
 
         sync_live_nse_ipos(db, force=False)
         all_ipos = db.query(IPOMaster).all()
+
+    listed_so_far = sum(1 for i in all_ipos if (i.status or "").lower() == "listed")
+    # Auto-heal in background using IPOJi if NSE dropped listed IPOs after a redeploy (NEVER leaves LISTED = 0!)
+    if listed_so_far < 5 and "PYTEST_CURRENT_TEST" not in os.environ and not _cache.get("ipo_auto_heal_running"):
+        import threading
+        from app.core.database import SessionLocal
+        from app.services.nse_ipo_sync import _sync_from_ipoji_fallback, deduplicate_ipo_records
+
+        _cache.set("ipo_auto_heal_running", True, ttl_seconds=180)
+
+        def _bg_ipoji_heal() -> None:
+            s_db = SessionLocal()
+            try:
+                today_iso = datetime.now(timezone.utc).date().isoformat()
+                _sync_from_ipoji_fallback(s_db, today_iso)
+                deduplicate_ipo_records(s_db)
+                _cache.set("ipo_listed_resp_v2", None, ttl_seconds=1)
+            except Exception:
+                try:
+                    s_db.rollback()
+                except Exception:
+                    pass
+            finally:
+                s_db.close()
+                _cache.set("ipo_auto_heal_running", False, ttl_seconds=1)
+
+        threading.Thread(target=_bg_ipoji_heal, daemon=True).start()
     today = datetime.now(timezone.utc).date()
     week_end = today + timedelta(days=7)
 

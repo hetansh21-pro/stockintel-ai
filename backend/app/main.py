@@ -81,20 +81,52 @@ def _seed_demo_account():
         db.close()
 
 
+def _sync_ipos_with_ipoji_safety():
+    from datetime import datetime, timezone
+    from app.models.ipo_models import IPOMaster
+    from app.services.nse_ipo_sync import (
+        _sync_from_ipoji_fallback,
+        deduplicate_ipo_records,
+        sync_live_nse_ipos,
+    )
+
+    db = SessionLocal()
+    try:
+        sync_live_nse_ipos(db, force=False)
+        listed_cnt = db.query(IPOMaster).filter(IPOMaster.status == "listed").count()
+        if listed_cnt < 5:
+            today_iso = datetime.now(timezone.utc).date().isoformat()
+            _sync_from_ipoji_fallback(db, today_iso)
+            deduplicate_ipo_records(db)
+    except Exception:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+    finally:
+        db.close()
+
+
 def _warm_caches():
+    import time
+
     try:
         from app.api.stocks import dashboard_overview
         from app.providers.news_provider import fetch_live_news
-        from app.services.nse_ipo_sync import sync_live_nse_ipos
+
+        _sync_ipos_with_ipoji_safety()
         dashboard_overview(try_live=True)
         fetch_live_news(limit=24)
-        db = SessionLocal()
-        try:
-            sync_live_nse_ipos(db, force=False)
-        finally:
-            db.close()
     except Exception:
         pass
+
+    # Periodic automatic background refresh every 20 min — user never needs to click Sync manually
+    while True:
+        time.sleep(1200)
+        try:
+            _sync_ipos_with_ipoji_safety()
+        except Exception:
+            pass
 
 
 @asynccontextmanager

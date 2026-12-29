@@ -591,7 +591,7 @@ export function IpoHub() {
             </span>
           </div>
           <p className="text-[11px] mt-0.5 truncate" style={{ color: "var(--text-muted)" }}>
-            {allItems.length} IPOs tracked · {summary.total_upcoming} upcoming · {counts.listed} listed
+            {(allItems.length || summary.total_records || 0)} IPOs tracked · {summary.total_upcoming} upcoming · {counts.listed} listed
           </p>
         </div>
 
