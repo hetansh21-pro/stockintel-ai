@@ -343,5 +343,15 @@ class GMPResearchObservation(Base):
     is_unofficial_disclaimer = Column(Boolean, default=True, nullable=False)
 
 
+class IPOProfileSnapshot(Base):
+    """Persistent DB store for full structured IPOJi profile JSON (cached in Redis in front)."""
+    __tablename__ = "ipo_profile_snapshots"
+
+    id = Column(Integer, primary_key=True, index=True)
+    slug = Column(String(128), unique=True, nullable=False, index=True)
+    profile_json = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
 Index("ix_ipo_status_type", IPOMaster.status, IPOMaster.ipo_type)
 Index("ix_ipo_sub_ipo_time", IPOSubscription.ipo_id, IPOSubscription.recorded_at)

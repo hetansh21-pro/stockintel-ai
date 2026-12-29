@@ -178,10 +178,15 @@ app.include_router(virtual_account.router)
 @app.get("/")
 @app.get("/health")
 def root_status():
+    from app.core.cache import cache as _cache
+
+    db_kind = "postgresql" if not settings.DATABASE_URL.startswith("sqlite") else "sqlite"
     return {
         "status": "ok",
         "app": settings.APP_NAME,
         "version": settings.APP_VERSION,
+        "database_backend": db_kind,
+        "cache_backend": _cache.backend_name,
         "health": "/api/health",
         "docs": "/docs",
         "message": "StockIntel AI Backend API is live. Connect your Vercel frontend via NEXT_PUBLIC_API_URL.",

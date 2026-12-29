@@ -206,10 +206,34 @@ def parse_ipoji_full_profile(html: str) -> Dict[str, Any]:
 
 
 def fetch_ipoji_full_profile(ipo: Any) -> Optional[Dict[str, Any]]:
+    """
+    3-tier fast read-through cache:
+      1. Redis / in-memory cache (~1ms)
+      2. Persistent SQL Database (`ipo_profile_snapshots`, ~3ms — survives restarts/deploys!)
+      3. Live fetch from ipoji.com -> saved permanently to DB + cached in Redis
+    """
     cache_key = f"ipoji_full_profile_v2:{ipo.slug}"
     cached = cache.get(cache_key)
     if cached is not None:
         return None if cached == "__NONE__" else cached
+
+    # Tier 2: Check persistent Database before hitting the external website
+    try:
+        from app.core.database import SessionLocal
+        from app.models.ipo_models import IPOProfileSnapshot
+
+        s_db = SessionLocal()
+        try:
+            snap = s_db.query(IPOProfileSnapshot).filter(IPOProfileSnapshot.slug == ipo.slug).first()
+            if snap and snap.profile_json:
+                loaded = json.loads(snap.profile_json)
+                if isinstance(loaded, dict) and loaded:
+                    cache.set(cache_key, loaded, ttl_seconds=21600)
+                    return loaded
+        finally:
+            s_db.close()
+    except Exception:
+        pass
 
     from app.services.nse_ipo_sync import _ipoji_candidate_urls
 
@@ -235,5 +259,27 @@ def fetch_ipoji_full_profile(ipo: Any) -> Optional[Dict[str, Any]]:
         return None
 
     profile = parse_ipoji_full_profile(html)
-    cache.set(cache_key, profile, ttl_seconds=21600)  # 6 hours
+    cache.set(cache_key, profile, ttl_seconds=21600)  # Redis / memory cache (6h)
+
+    # Persist permanently to Database so subsequent deploys/restarts never re-fetch
+    try:
+        from app.core.database import SessionLocal
+        from app.models.ipo_models import IPOProfileSnapshot
+
+        s_db = SessionLocal()
+        try:
+            snap = s_db.query(IPOProfileSnapshot).filter(IPOProfileSnapshot.slug == ipo.slug).first()
+            raw_json = json.dumps(profile, default=str)
+            if snap:
+                snap.profile_json = raw_json
+            else:
+                s_db.add(IPOProfileSnapshot(slug=ipo.slug, profile_json=raw_json))
+            s_db.commit()
+        except Exception:
+            s_db.rollback()
+        finally:
+            s_db.close()
+    except Exception:
+        pass
+
     return profile
