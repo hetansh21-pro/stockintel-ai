@@ -17,6 +17,7 @@ import { apiFetch } from "@/lib/api";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { prefetchIpoDetail } from "@/lib/ipoDetailCache";
 import { pick4 } from "@/lib/i18n";
+import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
 
 type TabId =
   | "overview"
@@ -61,6 +62,8 @@ interface IPOSummary {
     lot_size?: number | null;
     min_investment?: number | null;
     issue_size_cr?: number | null;
+    fresh_issue_cr?: number | null;
+    ofs_cr?: number | null;
   };
   latest_subscription: {
     total_x: number | null;
@@ -146,27 +149,32 @@ function fmtCr(v?: number | null): string {
 }
 
 function getAutoGmp(ipo: IPOSummary): { gmpRs: number; gmpPct: number; lotPnl: number | null } | null {
-  if (ipo.auto_gmp && typeof ipo.auto_gmp.est_gmp_rs === "number") {
+  try {
+    const est = computeAutoGmpEstimate({
+      ...(ipo as any),
+      price_band: {
+        low: getPriceLow(ipo.price_band),
+        high: getPriceHigh(ipo.price_band),
+        final_issue_price: ipo.price_band?.final_issue_price ?? null,
+        lot_size: getLotSize(ipo),
+        min_investment: null,
+      },
+      issue_details: {
+        issue_size_cr: ipo.issue_details?.issue_size_cr ?? null,
+        fresh_issue_cr: ipo.issue_details?.fresh_issue_cr ?? null,
+        ofs_cr: ipo.issue_details?.ofs_cr ?? null,
+      },
+      latest_subscription: ipo.latest_subscription ?? null,
+    });
+    if (!est.hasIssuePrice) return null;
     return {
-      gmpRs: ipo.auto_gmp.est_gmp_rs,
-      gmpPct: ipo.auto_gmp.est_gmp_pct || 0,
-      lotPnl: ipo.auto_gmp.est_lot_pnl_rs ?? null,
+      gmpRs: +est.estGmpRs.toFixed(1),
+      gmpPct: +est.estGainPct.toFixed(1),
+      lotPnl: est.profitPerLot ?? null,
     };
+  } catch {
+    return null;
   }
-  const price = getPriceHigh(ipo.price_band) || getPriceLow(ipo.price_band);
-  if (!price || price <= 0) return null;
-  const sub = ipo.latest_subscription?.total_x ?? 0;
-  let pct = 0;
-  if (sub >= 100) pct = 28;
-  else if (sub >= 50) pct = 18;
-  else if (sub >= 20) pct = 12;
-  else if (sub >= 5) pct = 6;
-  else if (sub >= 1.5) pct = 2;
-  else if (sub > 0) pct = -2;
-  else return null;
-  const gmpRs = Math.round((price * pct) / 100);
-  const lot = getLotSize(ipo);
-  return { gmpRs, gmpPct: pct, lotPnl: lot ? gmpRs * lot : null };
 }
 
 function SharpIpoLogo({

@@ -451,34 +451,41 @@ def list_listed_ipos(db: Session = Depends(get_db)):
 
     items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
 
-    # Best-effort parallel backfill of missing listing prices (persisted permanently to DB; thread-safe sessions)
+    # Non-blocking background backfill of missing listing prices so /listed ALWAYS responds in <50ms
     if "PYTEST_CURRENT_TEST" not in os.environ:
         missing_slugs = [
             i.slug for i in items if not (i.listing_result and i.listing_result.listing_price)
-        ][:24]
-        if missing_slugs:
+        ][:20]
+        if missing_slugs and not _cache.get("ipo_listed_backfill_running"):
+            import threading
             from concurrent.futures import ThreadPoolExecutor
             from app.core.database import SessionLocal
             from app.services.nse_ipo_sync import enrich_ipo_details_from_ipoji
 
-            def _enrich_worker(s_slug: str) -> None:
-                s_db = SessionLocal()
-                try:
-                    obj = s_db.query(IPOMaster).filter(IPOMaster.slug == s_slug).first()
-                    if obj:
-                        enrich_ipo_details_from_ipoji(s_db, obj)
-                except Exception:
-                    try:
-                        s_db.rollback()
-                    except Exception:
-                        pass
-                finally:
-                    s_db.close()
+            _cache.set("ipo_listed_backfill_running", True, ttl_seconds=180)
 
-            with ThreadPoolExecutor(max_workers=6) as pool:
-                list(pool.map(_enrich_worker, missing_slugs))
-            db.expire_all()
-            items = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
+            def _bg_backfill(slugs_batch: List[str]) -> None:
+                try:
+                    def _enrich_worker(s_slug: str) -> None:
+                        s_db = SessionLocal()
+                        try:
+                            obj = s_db.query(IPOMaster).filter(IPOMaster.slug == s_slug).first()
+                            if obj:
+                                enrich_ipo_details_from_ipoji(s_db, obj)
+                        except Exception:
+                            try:
+                                s_db.rollback()
+                            except Exception:
+                                pass
+                        finally:
+                            s_db.close()
+
+                    with ThreadPoolExecutor(max_workers=6) as pool:
+                        list(pool.map(_enrich_worker, slugs_batch))
+                finally:
+                    _cache.set("ipo_listed_backfill_running", False, ttl_seconds=1)
+
+            threading.Thread(target=_bg_backfill, args=(missing_slugs,), daemon=True).start()
 
     serialized = [_serialize_summary(i) for i in items]
 
@@ -563,7 +570,7 @@ def list_listed_ipos(db: Session = Depends(get_db)):
             for m, vals in sorted(monthly.items())
         ],
     }
-    _cache.set("ipo_listed_resp_v2", payload, ttl_seconds=120)
+    _cache.set("ipo_listed_resp_v2", payload, ttl_seconds=900)
     return payload
 
 

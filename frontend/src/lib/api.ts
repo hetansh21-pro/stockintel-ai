@@ -69,10 +69,10 @@ function _getCachePolicy(cleanPath: string): CachePolicy {
     cleanPath.startsWith("/api/ipo/listed") ||
     cleanPath.startsWith("/api/ipo/analytics/")
   ) {
-    return { freshMs: 30_000, staleMs: 5 * 60_000 };
+    return { freshMs: 60_000, staleMs: 2 * 60 * 60_000 };
   }
   if (cleanPath.startsWith("/api/ipo/")) {
-    return { freshMs: 30_000, staleMs: 5 * 60_000 };
+    return { freshMs: 60_000, staleMs: 2 * 60 * 60_000 };
   }
   if (cleanPath.startsWith("/api/stocks/")) {
     return { freshMs: 3 * 60_000, staleMs: 6 * 60 * 60_000 };
