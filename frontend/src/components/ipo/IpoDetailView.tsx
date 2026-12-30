@@ -503,7 +503,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
               </div>
               <div className={`text-xs sm:text-sm font-bold font-mono-num mt-0.5 whitespace-nowrap ${autoGmp.hasIssuePrice ? toneText : ""}`}>
                 {autoGmp.hasIssuePrice
-                  ? `${autoGmp.estGmpRs >= 0 ? "+" : ""}₹${autoGmp.estGmpRs.toFixed(1)}`
+                  ? `${autoGmp.estGmpRs >= 0 ? "+" : ""}₹${autoGmp.estGmpRs.toFixed(2)}`
                   : "—"}
               </div>
             </button>
@@ -574,7 +574,7 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 <div>
                   <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>Est. GMP</div>
                   <div className={`font-mono-num font-bold text-sm ${toneText}`}>
-                    {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)} ({autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(1)}%)
+                    {autoGmp.estGmpRs >= 0 ? "+" : ""}₹{autoGmp.estGmpRs.toFixed(2)} ({autoGmp.estGainPct >= 0 ? "+" : ""}{autoGmp.estGainPct.toFixed(2)}%)
                   </div>
                 </div>
                 <div>
@@ -586,7 +586,9 @@ export function IpoDetailView({ slug }: { slug: string }) {
                 <div>
                   <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>1-Lot Profit</div>
                   <div className={`font-mono-num font-bold text-sm ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                    {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
+                    {ipo.price_band.lot_size && ipo.price_band.lot_size > 0
+                      ? `${autoGmp.profitPerLot >= 0 ? "+" : ""}₹${autoGmp.profitPerLot.toLocaleString("en-IN")}`
+                      : "—"}
                   </div>
                 </div>
                 <button
@@ -1187,9 +1189,15 @@ export function IpoDetailView({ slug }: { slug: string }) {
                     </div>
                   </div>
                   <div className="rounded-sm border p-3.5" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-elevated)" }}>
-                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>Est. Profit (1 Lot · {autoGmp.lotSize} sh)</div>
+                    <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                      {ipo.price_band.lot_size && ipo.price_band.lot_size > 0
+                        ? `Est. Profit (1 Lot · ${autoGmp.lotSize} sh)`
+                        : "Est. Profit (1 Lot)"}
+                    </div>
                     <div className={`text-xl font-bold font-mono-num mt-0.5 ${autoGmp.profitPerLot >= 0 ? "text-emerald-500" : "text-rose-500"}`}>
-                      {autoGmp.profitPerLot >= 0 ? "+" : ""}₹{autoGmp.profitPerLot.toLocaleString("en-IN")}
+                      {ipo.price_band.lot_size && ipo.price_band.lot_size > 0
+                        ? `${autoGmp.profitPerLot >= 0 ? "+" : ""}₹${autoGmp.profitPerLot.toLocaleString("en-IN")}`
+                        : "—"}
                     </div>
                     <div className="text-[10px] font-mono-num mt-0.5" style={{ color: "var(--text-muted)" }}>
                       Inv: ₹{autoGmp.minInvestment.toLocaleString("en-IN", { maximumFractionDigits: 0 })}

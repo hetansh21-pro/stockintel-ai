@@ -169,8 +169,8 @@ function getAutoGmp(ipo: IPOSummary): { gmpRs: number; gmpPct: number; lotPnl: n
     if (!est.hasIssuePrice) return null;
     const realLot = getLotSize(ipo);
     return {
-      gmpRs: +est.estGmpRs.toFixed(1),
-      gmpPct: +est.estGainPct.toFixed(1),
+      gmpRs: +est.estGmpRs.toFixed(2),
+      gmpPct: +est.estGainPct.toFixed(2),
       lotPnl: realLot && realLot > 0 ? est.profitPerLot : null,
     };
   } catch {
@@ -480,7 +480,7 @@ export function IpoHub() {
                   <div className="text-right">
                     <div className="text-[9px] font-sans uppercase" style={{ color: "var(--text-muted)" }}>Est. GMP</div>
                     <div className={`font-bold leading-tight ${gmp ? (gmp.gmpRs > 0 ? "text-emerald-500" : gmp.gmpRs < 0 ? "text-rose-500" : "") : ""}`}>
-                      {gmp ? `${gmp.gmpRs >= 0 ? "+" : ""}₹${gmp.gmpRs} (${gmp.gmpPct >= 0 ? "+" : ""}${gmp.gmpPct}%)` : "—"}
+                      {gmp ? `${gmp.gmpRs >= 0 ? "+" : ""}₹${gmp.gmpRs.toFixed(2)} (${gmp.gmpPct >= 0 ? "+" : ""}${gmp.gmpPct.toFixed(2)}%)` : "—"}
                     </div>
                     {gmp && gmp.lotPnl != null && (
                       <div className={`text-[9px] font-semibold leading-tight ${gmp.lotPnl > 0 ? "text-emerald-500/90" : gmp.lotPnl < 0 ? "text-rose-500/90" : ""}`} style={gmp.lotPnl === 0 ? { color: "var(--text-muted)" } : undefined}>
@@ -545,7 +545,7 @@ export function IpoHub() {
                       {gmp ? (
                         <div>
                           <div>
-                            {gmp.gmpRs >= 0 ? "+" : ""}₹{gmp.gmpRs} ({gmp.gmpPct >= 0 ? "+" : ""}{gmp.gmpPct}%)
+                            {gmp.gmpRs >= 0 ? "+" : ""}₹{gmp.gmpRs.toFixed(2)} ({gmp.gmpPct >= 0 ? "+" : ""}{gmp.gmpPct.toFixed(2)}%)
                           </div>
                           {gmp.lotPnl != null && (
                             <div className="text-[10px] font-semibold opacity-85">
