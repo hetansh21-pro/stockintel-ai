@@ -989,6 +989,230 @@ def _invalidate_gmp_cache(slug: str) -> None:
         _cache.delete(f"ipo_gmp_hist_v1:{slug}:{d}")
 
 
+GMP_VS_LISTING_DISCLAIMER = (
+    "Grey Market Premium is an unofficial indicator and does not guarantee the actual IPO listing price. "
+    "Historical comparison is for informational and educational purposes only."
+)
+
+
+class AdminListingPricePayload(BaseModel):
+    slug: str = Field(..., min_length=1, max_length=128)
+    listing_price: float = Field(..., gt=0)
+    listing_date: Optional[str] = None
+    exchange_source: str = Field(default="NSE", max_length=64)
+
+
+@router.get("/gmp-vs-listing")
+def get_gmp_vs_listing_comparison(
+    range: str = Query(default="all", description="last7 | last30 | 3m | 6m | 1y | all"),
+    search: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    """Dynamic IPO GMP (final pre-listing quote only) vs Actual NSE/BSE Listing Price comparison."""
+    from app.core.cache import cache as _cache
+    from app.models.ipo_models import IPOGmpEntry
+
+    rng = range.strip().lower()
+    if rng not in ("last7", "last30", "3m", "6m", "1y", "all"):
+        rng = "all"
+    q_norm = search.strip().lower()
+    ck = f"ipo_gmp_vs_listing_v1:{rng}:{q_norm}"
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        cached = _cache.get(ck)
+        if cached is not None:
+            return cached
+
+    ipos = db.query(IPOMaster).filter(IPOMaster.status == "listed").all()
+    all_gmp = (
+        db.query(IPOGmpEntry)
+        .order_by(IPOGmpEntry.gmp_date.asc(), IPOGmpEntry.collected_at.asc(), IPOGmpEntry.id.asc())
+        .all()
+    )
+    gmp_by_ipo: Dict[int, List[IPOGmpEntry]] = {}
+    for g in all_gmp:
+        gmp_by_ipo.setdefault(g.ipo_id, []).append(g)
+
+    rows: List[Dict[str, Any]] = []
+    for ipo in ipos:
+        if q_norm and q_norm not in ipo.company_name.lower() and not (ipo.symbol and q_norm in ipo.symbol.lower()):
+            continue
+
+        lr = ipo.listing_result
+        listing_date = (lr.listing_date if lr and lr.listing_date else None) or (
+            ipo.dates.listing_date if ipo.dates else None
+        )
+        issue_price = (lr.issue_price if lr and lr.issue_price else None) or _resolve_ipo_issue_price(ipo)
+        actual_price = round(float(lr.listing_price), 2) if (lr and lr.listing_price and float(lr.listing_price) > 0) else None
+        exch_src = (lr.exchange_source if lr and lr.exchange_source else ipo.exchange) or "NSE"
+        is_bse = "bse" in exch_src.lower() and "nse" not in exch_src.lower()
+
+        # STRICT RULE: Only use the final reported GMP quotation ON OR BEFORE the actual listing date
+        eligible_gmps = gmp_by_ipo.get(ipo.id, [])
+        if listing_date:
+            eligible_gmps = [g for g in eligible_gmps if g.gmp_date <= listing_date[:10]]
+        last_gmp_obj = eligible_gmps[-1] if eligible_gmps else None
+
+        last_gmp = round(float(last_gmp_obj.reported_gmp), 2) if last_gmp_obj else None
+        gmp_dt = last_gmp_obj.gmp_date if last_gmp_obj else None
+        gmp_ts = last_gmp_obj.collected_at.isoformat() if (last_gmp_obj and last_gmp_obj.collected_at) else None
+        gmp_source = last_gmp_obj.source_name if last_gmp_obj else None
+        gmp_source_ref = last_gmp_obj.source_ref if last_gmp_obj else None
+
+        expected_price = round(issue_price + last_gmp, 2) if (issue_price and last_gmp is not None) else None
+        expected_gain_pct = round((last_gmp / issue_price) * 100.0, 2) if (issue_price and last_gmp is not None) else None
+
+        actual_gain = round(actual_price - issue_price, 2) if (issue_price and actual_price is not None) else None
+        actual_gain_pct = round((actual_gain / issue_price) * 100.0, 2) if (issue_price and actual_gain is not None) else None
+
+        diff = round(actual_price - expected_price, 2) if (actual_price is not None and expected_price is not None) else None
+        error_pct = (
+            round((abs(actual_price - expected_price) / issue_price) * 100.0, 2)
+            if (issue_price and actual_price is not None and expected_price is not None)
+            else None
+        )
+
+        direction_correct: Optional[bool] = None
+        if last_gmp is not None and actual_gain is not None:
+            if (last_gmp > 0 and actual_gain > 0) or (last_gmp < 0 and actual_gain < 0) or (last_gmp == 0 and actual_gain == 0):
+                direction_correct = True
+            else:
+                direction_correct = False
+
+        category = None
+        if diff is not None:
+            if diff > 50:
+                category = "above_50"
+            elif diff >= 1:
+                category = "above_1_50"
+            elif abs(diff) < 1:
+                category = "equal"
+            elif diff >= -50:
+                category = "below_1_50"
+            else:
+                category = "below_50"
+
+        rows.append(
+            {
+                "id": ipo.id,
+                "slug": ipo.slug,
+                "company_name": ipo.company_name,
+                "symbol": ipo.symbol,
+                "ipo_type": ipo.ipo_type,
+                "exchange": ipo.exchange,
+                "listing_date": listing_date,
+                "issue_price": issue_price,
+                "last_gmp": last_gmp,
+                "gmp_date": gmp_dt,
+                "gmp_collected_at": gmp_ts,
+                "gmp_source": gmp_source,
+                "gmp_source_ref": gmp_source_ref,
+                "expected_listing_price": expected_price,
+                "expected_gain_pct": expected_gain_pct,
+                "actual_nse_price": None if is_bse else actual_price,
+                "actual_bse_price": actual_price if is_bse else None,
+                "actual_listing_price": actual_price,
+                "exchange_source": exch_src,
+                "actual_listing_gain": actual_gain,
+                "actual_listing_gain_pct": actual_gain_pct,
+                "difference": diff,
+                "prediction_error_pct": error_pct,
+                "direction_correct": direction_correct,
+                "difference_category": category,
+                "source_url": ipo.source_url,
+                "has_full_comparison": diff is not None,
+            }
+        )
+
+    rows.sort(key=lambda r: (1 if r["has_full_comparison"] else 0, r["listing_date"] or ""), reverse=True)
+
+    # Apply date / count filter
+    today_dt = datetime.now(timezone.utc).date()
+    if rng == "last7":
+        rows = rows[:7]
+    elif rng == "last30":
+        rows = rows[:30]
+    elif rng in ("3m", "6m", "1y"):
+        days_map = {"3m": 90, "6m": 180, "1y": 365}
+        cutoff = (today_dt - timedelta(days=days_map[rng])).isoformat()
+        rows = [r for r in rows if r["listing_date"] and r["listing_date"][:10] >= cutoff]
+
+    compared = [r for r in rows if r["has_full_comparison"]]
+    pos_gmp = sum(1 for r in compared if (r["last_gmp"] or 0) > 0)
+    neg_gmp = sum(1 for r in compared if (r["last_gmp"] or 0) < 0)
+    dir_hits = sum(1 for r in compared if r["direction_correct"] is True)
+    above_exp = sum(1 for r in compared if (r["difference"] or 0) > 0)
+    below_exp = sum(1 for r in compared if (r["difference"] or 0) < 0)
+
+    cat_counts = {
+        "above_50": sum(1 for r in compared if r["difference_category"] == "above_50"),
+        "above_1_50": sum(1 for r in compared if r["difference_category"] == "above_1_50"),
+        "equal": sum(1 for r in compared if r["difference_category"] == "equal"),
+        "below_1_50": sum(1 for r in compared if r["difference_category"] == "below_1_50"),
+        "below_50": sum(1 for r in compared if r["difference_category"] == "below_50"),
+    }
+
+    payload = {
+        "disclaimer": GMP_VS_LISTING_DISCLAIMER,
+        "range": rng,
+        "count": len(rows),
+        "analytics": {
+            "total_compared": len(compared),
+            "positive_gmp_count": pos_gmp,
+            "negative_gmp_count": neg_gmp,
+            "avg_gmp_rs": round(statistics.mean([r["last_gmp"] for r in compared if r["last_gmp"] is not None]), 2) if compared else None,
+            "avg_actual_gain_pct": round(statistics.mean([r["actual_listing_gain_pct"] for r in compared if r["actual_listing_gain_pct"] is not None]), 2) if compared else None,
+            "avg_abs_error_pct": round(statistics.mean([r["prediction_error_pct"] for r in compared if r["prediction_error_pct"] is not None]), 2) if compared else None,
+            "directional_accuracy_pct": round((dir_hits / len(compared)) * 100.0, 2) if compared else None,
+            "above_expected_count": above_exp,
+            "below_expected_count": below_exp,
+        },
+        "categories": [
+            {"key": "above_50", "label": "More than ₹50 above expected", "count": cat_counts["above_50"]},
+            {"key": "above_1_50", "label": "₹1–₹50 above expected", "count": cat_counts["above_1_50"]},
+            {"key": "equal", "label": "Equal to expected price", "count": cat_counts["equal"]},
+            {"key": "below_1_50", "label": "₹1–₹50 below expected", "count": cat_counts["below_1_50"]},
+            {"key": "below_50", "label": "More than ₹50 below expected", "count": cat_counts["below_50"]},
+        ],
+        "items": rows,
+    }
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        _cache.set(ck, payload, ttl_seconds=60)
+    return payload
+
+
+@router.post("/admin/listing-price")
+def admin_update_listing_price(
+    body: AdminListingPricePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.core.cache import cache as _cache
+
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == body.slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+    lr = ipo.listing_result
+    if not lr:
+        lr = IPOListingResult(ipo_id=ipo.id)
+        db.add(lr)
+        ipo.listing_result = lr
+    lr.listing_price = round(float(body.listing_price), 2)
+    issue_p = _resolve_ipo_issue_price(ipo)
+    if issue_p and issue_p > 0:
+        lr.issue_price = issue_p
+        lr.listing_gain_pct = round(((lr.listing_price - issue_p) / issue_p) * 100.0, 2)
+    if body.listing_date:
+        lr.listing_date = body.listing_date[:10]
+    lr.exchange_source = body.exchange_source.strip() or "NSE"
+    ipo.status = "listed"
+    db.commit()
+    _cache.delete("ipo_listed_resp_v2")
+    _cache.delete("ipo_gmp_dashboard_v1")
+    for rng in ("last7", "last30", "3m", "6m", "1y", "all"):
+        _cache.delete(f"ipo_gmp_vs_listing_v1:{rng}:")
+    return {"ok": True, "slug": ipo.slug, "listing_price": lr.listing_price, "listing_gain_pct": lr.listing_gain_pct}
+
+
 @router.get("/gmp/dashboard")
 def get_gmp_dashboard(db: Session = Depends(get_db)):
     """Public GMP Dashboard API — returns only real saved quotations (never fabricated)."""

@@ -18,6 +18,7 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 import { prefetchIpoDetail } from "@/lib/ipoDetailCache";
 import { pick4 } from "@/lib/i18n";
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
+import { IpoGmpVsListingTab } from "@/components/ipo/IpoGmpVsListingTab";
 
 type TabId =
   | "overview"
@@ -26,6 +27,7 @@ type TabId =
   | "closed"
   | "allotment"
   | "listed"
+  | "gmp_vs_listing"
   | "analysis"
   | "historical"
   | "watchlist";
@@ -108,6 +110,7 @@ const TABS: { id: TabId; en: string; hi: string; hindi: string; gu: string }[] =
   { id: "closed", en: "Closed", hi: "Closed", hindi: "बंद", gu: "બંધ" },
   { id: "allotment", en: "Allotment", hi: "Allotment", hindi: "अलॉटमेंट", gu: "એલોટમેન્ટ" },
   { id: "listed", en: "Listed", hi: "Listed", hindi: "लिस्टेड", gu: "લિસ્ટેડ" },
+  { id: "gmp_vs_listing", en: "GMP vs Listing", hi: "GMP vs Listing", hindi: "GMP बनाम लिस्टिंग", gu: "GMP વિ લિસ્ટિંગ" },
   { id: "analysis", en: "Analysis", hi: "Analysis", hindi: "विश्लेषण", gu: "વિશ્લેષણ" },
   { id: "historical", en: "Historical", hi: "Historical", hindi: "ऐतिहासिक", gu: "ઐતિહાસિક" },
   { id: "watchlist", en: "Watchlist", hi: "Watchlist", hindi: "वॉचलिस्ट", gu: "વોચલિસ્ટ" },
@@ -884,6 +887,8 @@ export function IpoHub() {
           )}
 
           {/* 4. LISTED */}
+          {tab === "gmp_vs_listing" && <IpoGmpVsListingTab />}
+
           {tab === "listed" && (
             <div className="space-y-2.5">
               <div className="grid grid-cols-3 border divide-x rounded-sm overflow-hidden" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
