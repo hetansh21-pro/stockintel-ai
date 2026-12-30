@@ -33,6 +33,7 @@ interface ComparisonRow {
   listing_date: string | null;
   issue_price: number | null;
   last_gmp: number | null;
+  gmp_kind: "reported" | "model_est" | null;
   gmp_date: string | null;
   gmp_collected_at: string | null;
   gmp_source: string | null;
@@ -425,7 +426,22 @@ export function IpoGmpVsListingTab() {
                     </td>
                     <td className="py-2.5 px-2.5 text-right font-mono-num whitespace-nowrap">{fmtRs(r.issue_price)}</td>
                     <td className={`py-2.5 px-2.5 text-right font-mono-num whitespace-nowrap font-semibold ${r.last_gmp !== null ? (r.last_gmp > 0 ? "text-emerald-500" : r.last_gmp < 0 ? "text-rose-500" : "") : "text-[var(--text-muted)]"}`}>
-                      {r.last_gmp !== null ? fmtRs(r.last_gmp, true) : "Not Available"}
+                      {r.last_gmp !== null ? (
+                        <div className="inline-flex flex-col items-end gap-0.5">
+                          <span>{fmtRs(r.last_gmp, true)}</span>
+                          <span
+                            className={`text-[9px] font-sans font-semibold px-1.5 py-0 rounded-sm border ${
+                              r.gmp_kind === "reported"
+                                ? "text-emerald-500 border-emerald-500/30 bg-emerald-500/10"
+                                : "text-blue-400 border-blue-500/30 bg-blue-500/10"
+                            }`}
+                          >
+                            {r.gmp_kind === "reported" ? "Reported" : "Model Est."}
+                          </span>
+                        </div>
+                      ) : (
+                        "Not Available"
+                      )}
                     </td>
                     <td className="py-2.5 px-2.5 text-right font-mono-num whitespace-nowrap">
                       {r.expected_listing_price !== null ? fmtRs(r.expected_listing_price) : "Not Available"}

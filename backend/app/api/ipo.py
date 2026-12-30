@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import os
 import re
 import statistics
@@ -987,11 +988,91 @@ def _invalidate_gmp_cache(slug: str) -> None:
     _cache.delete("ipo_gmp_dashboard_v1")
     for d in ("7", "15", "30", "all"):
         _cache.delete(f"ipo_gmp_hist_v1:{slug}:{d}")
+    _cache.delete_prefix("ipo_gmp_vs_listing_v2:")
+
+
+def _compute_model_gmp_rs(ipo: IPOMaster, issue_price: Optional[float]) -> Optional[float]:
+    """Exact backend mirror of frontend `computeAutoGmpEstimate()` (ipoGmpEstimator.ts).
+
+    Used ONLY as a clearly labeled fallback (`gmp_kind='model_est'`) when no real
+    pre-listing reported `IPOGmpEntry` quote exists in the database.
+    """
+    if not issue_price or issue_price <= 0:
+        return None
+
+    latest_sub = (
+        sorted(ipo.subscriptions, key=lambda s: s.recorded_at or datetime.min)[-1]
+        if ipo.subscriptions
+        else None
+    )
+    qib = latest_sub.qib_x if latest_sub else None
+    nii = latest_sub.nii_x if latest_sub else None
+    ret = latest_sub.retail_x if latest_sub else None
+    tot = latest_sub.total_x if latest_sub else None
+
+    weighted_sub: Optional[float] = None
+    if qib is not None and nii is not None and ret is not None:
+        weighted_sub = 0.5 * float(qib) + 0.3 * float(nii) + 0.2 * float(ret)
+    elif tot is not None and float(tot) > 0:
+        weighted_sub = float(tot)
+    elif qib or nii or ret:
+        parts = [float(v) for v in (qib, nii, ret) if v is not None and float(v) > 0]
+        weighted_sub = (sum(parts) / len(parts)) if parts else 0.0
+
+    has_subscription = weighted_sub is not None and weighted_sub > 0
+
+    # 1. Subscription demand (primary driver)
+    demand_pct = 0.0
+    if weighted_sub is not None and weighted_sub > 0:
+        demand_pct = min(55.0, math.log10(1.0 + weighted_sub * 1.4) * 20.0)
+        if weighted_sub < 0.35:
+            demand_pct = max(-2.0, demand_pct - 4.0)
+    demand_pct = round(demand_pct, 2)
+
+    # 2. Fresh issue vs OFS mix
+    iss = ipo.issue_details
+    fresh = iss.fresh_issue_cr if iss else None
+    ofs = iss.ofs_cr if iss else None
+    fresh_pct = 0.0
+    if fresh is not None and ofs is not None:
+        total_mix = float(fresh) + float(ofs)
+        if total_mix > 0:
+            ratio = float(fresh) / total_mix
+            fresh_pct = ratio * 5.0 - 2.0
+    elif fresh is not None and float(fresh) > 0:
+        fresh_pct = 2.5
+    fresh_pct = round(fresh_pct, 2)
+
+    # 3. Issue size / float scarcity
+    sz = iss.issue_size_cr if iss else None
+    size_pct = 0.0
+    if sz is not None and float(sz) > 0:
+        sz_f = float(sz)
+        if sz_f < 150.0:
+            size_pct = 2.0 if (ipo.ipo_type or "").upper() == "SME" else 3.0
+        elif sz_f < 500.0:
+            size_pct = 1.5
+    size_pct = round(size_pct, 2)
+
+    # 4. Internal research score adjustment (if available)
+    latest_score = (
+        sorted(ipo.scores, key=lambda s: s.calculated_at or datetime.min)[-1]
+        if ipo.scores
+        else None
+    )
+    score_pct = 0.0
+    if latest_score and latest_score.overall_score is not None:
+        score_pct = round(((float(latest_score.overall_score) - 50.0) / 50.0) * 6.0, 2)
+
+    raw_pct = demand_pct + fresh_pct + size_pct + score_pct
+    est_gain_pct = max(-15.0, min(70.0, raw_pct if has_subscription else max(0.0, raw_pct * 0.6)))
+    return round((float(issue_price) * est_gain_pct) / 100.0, 2)
 
 
 GMP_VS_LISTING_DISCLAIMER = (
     "Grey Market Premium is an unofficial indicator and does not guarantee the actual IPO listing price. "
-    "Historical comparison is for informational and educational purposes only."
+    "Reported quotes are labeled 'Reported'; when no pre-listing quote is logged, the website's calculated "
+    "subscription/fundamental model estimate is shown as 'Model Est.'. Historical comparison is for informational and educational purposes only."
 )
 
 
@@ -1008,7 +1089,7 @@ def get_gmp_vs_listing_comparison(
     search: str = Query(default=""),
     db: Session = Depends(get_db),
 ):
-    """Dynamic IPO GMP (final pre-listing quote only) vs Actual NSE/BSE Listing Price comparison."""
+    """Dynamic IPO GMP (final pre-listing quote, or clearly labeled Model Est. fallback) vs Actual NSE/BSE Listing Price comparison."""
     from app.core.cache import cache as _cache
     from app.models.ipo_models import IPOGmpEntry
 
@@ -1016,7 +1097,7 @@ def get_gmp_vs_listing_comparison(
     if rng not in ("last7", "last30", "3m", "6m", "1y", "all"):
         rng = "all"
     q_norm = search.strip().lower()
-    ck = f"ipo_gmp_vs_listing_v1:{rng}:{q_norm}"
+    ck = f"ipo_gmp_vs_listing_v2:{rng}:{q_norm}"
     if "PYTEST_CURRENT_TEST" not in os.environ:
         cached = _cache.get(ck)
         if cached is not None:
@@ -1052,11 +1133,22 @@ def get_gmp_vs_listing_comparison(
             eligible_gmps = [g for g in eligible_gmps if g.gmp_date <= listing_date[:10]]
         last_gmp_obj = eligible_gmps[-1] if eligible_gmps else None
 
-        last_gmp = round(float(last_gmp_obj.reported_gmp), 2) if last_gmp_obj else None
-        gmp_dt = last_gmp_obj.gmp_date if last_gmp_obj else None
-        gmp_ts = last_gmp_obj.collected_at.isoformat() if (last_gmp_obj and last_gmp_obj.collected_at) else None
-        gmp_source = last_gmp_obj.source_name if last_gmp_obj else None
-        gmp_source_ref = last_gmp_obj.source_ref if last_gmp_obj else None
+        gmp_kind: Optional[str] = None
+        if last_gmp_obj is not None:
+            last_gmp = round(float(last_gmp_obj.reported_gmp), 2)
+            gmp_dt = last_gmp_obj.gmp_date
+            gmp_ts = last_gmp_obj.collected_at.isoformat() if last_gmp_obj.collected_at else None
+            gmp_source = last_gmp_obj.source_name
+            gmp_source_ref = last_gmp_obj.source_ref
+            gmp_kind = "reported"
+        else:
+            model_gmp = _compute_model_gmp_rs(ipo, issue_price)
+            last_gmp = model_gmp
+            gmp_dt = None
+            gmp_ts = None
+            gmp_source = "Model Est. GMP" if model_gmp is not None else None
+            gmp_source_ref = None
+            gmp_kind = "model_est" if model_gmp is not None else None
 
         expected_price = round(issue_price + last_gmp, 2) if (issue_price and last_gmp is not None) else None
         expected_gain_pct = round((last_gmp / issue_price) * 100.0, 2) if (issue_price and last_gmp is not None) else None
@@ -1102,6 +1194,7 @@ def get_gmp_vs_listing_comparison(
                 "listing_date": listing_date,
                 "issue_price": issue_price,
                 "last_gmp": last_gmp,
+                "gmp_kind": gmp_kind,
                 "gmp_date": gmp_dt,
                 "gmp_collected_at": gmp_ts,
                 "gmp_source": gmp_source,
@@ -1208,8 +1301,7 @@ def admin_update_listing_price(
     db.commit()
     _cache.delete("ipo_listed_resp_v2")
     _cache.delete("ipo_gmp_dashboard_v1")
-    for rng in ("last7", "last30", "3m", "6m", "1y", "all"):
-        _cache.delete(f"ipo_gmp_vs_listing_v1:{rng}:")
+    _cache.delete_prefix("ipo_gmp_vs_listing_v2:")
     return {"ok": True, "slug": ipo.slug, "listing_price": lr.listing_price, "listing_gain_pct": lr.listing_gain_pct}
 
 

@@ -68,3 +68,16 @@ def test_ipo_public_endpoints_and_security_gates():
         # Watchlist requires authentication
         wl = client.get("/api/ipo/watchlist")
         assert wl.status_code == 401
+
+
+def test_gmp_cache_prefix_invalidation():
+    from app.api.ipo import _invalidate_gmp_cache
+    from app.core.cache import cache
+
+    cache.set("ipo_gmp_dashboard_v1", {"ok": True}, ttl_seconds=60)
+    cache.set("ipo_gmp_hist_v1:test-ipo:all", {"ok": True}, ttl_seconds=60)
+
+    _invalidate_gmp_cache("test-ipo")
+
+    assert cache.get("ipo_gmp_dashboard_v1") is None
+    assert cache.get("ipo_gmp_hist_v1:test-ipo:all") is None

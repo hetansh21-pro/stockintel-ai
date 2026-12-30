@@ -61,5 +61,16 @@ class CacheManager:
                 pass
         self._memory.pop(key, None)
 
+    def delete_prefix(self, prefix: str) -> None:
+        if self._redis is not None:
+            try:
+                keys = list(self._redis.scan_iter(match=f"{prefix}*"))
+                if keys:
+                    self._redis.delete(*keys)
+            except Exception:
+                pass
+        for k in [key for key in self._memory.keys() if key.startswith(prefix)]:
+            self._memory.pop(k, None)
+
 
 cache = CacheManager()
