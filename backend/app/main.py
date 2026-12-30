@@ -82,11 +82,14 @@ def _seed_demo_account():
 
 
 def _sync_ipos_with_ipoji_safety():
+    from concurrent.futures import ThreadPoolExecutor
     from datetime import datetime, timezone
-    from app.models.ipo_models import IPOMaster
+    from app.models.ipo_models import IPOMaster, IPOProfileSnapshot
+    from app.services.ipoji_profile import fetch_ipoji_full_profile
     from app.services.nse_ipo_sync import (
         _sync_from_ipoji_fallback,
         deduplicate_ipo_records,
+        enrich_ipo_details_from_ipoji,
         sync_live_nse_ipos,
     )
 
@@ -98,13 +101,47 @@ def _sync_ipos_with_ipoji_safety():
             today_iso = datetime.now(timezone.utc).date().isoformat()
             _sync_from_ipoji_fallback(db, today_iso)
             deduplicate_ipo_records(db)
+
+        # Pre-warm full inner company data (Details, Lot Size, Reservation, Valuations, Financials,
+        # Subscription, Risks, About, Promoters, Peers) into PostgreSQL + Redis so opening ANY IPO is instant!
+        existing_snaps = {s.slug for s in db.query(IPOProfileSnapshot.slug).all()}
+        priority_slugs = [
+            row.slug
+            for row in db.query(IPOMaster)
+            .filter(IPOMaster.status.in_(("open", "closed", "upcoming", "listed")))
+            .all()
+            if row.slug not in existing_snaps
+        ][:20]
     except Exception:
+        priority_slugs = []
         try:
             db.rollback()
         except Exception:
             pass
     finally:
         db.close()
+
+    if priority_slugs:
+        def _prewarm_one(s_slug: str) -> None:
+            s_db = SessionLocal()
+            try:
+                obj = s_db.query(IPOMaster).filter(IPOMaster.slug == s_slug).first()
+                if obj:
+                    enrich_ipo_details_from_ipoji(s_db, obj)
+                    fetch_ipoji_full_profile(obj)
+            except Exception:
+                try:
+                    s_db.rollback()
+                except Exception:
+                    pass
+            finally:
+                s_db.close()
+
+        try:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(_prewarm_one, priority_slugs))
+        except Exception:
+            pass
 
 
 def _warm_caches():
