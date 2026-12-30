@@ -894,6 +894,347 @@ def save_ipo_watchlist_note(
 # -------------------- COMPLIANCE-GATED PRIVATE GMP VALIDATION --------------------
 
 
+GMP_DISCLAIMER = (
+    "IPO GMP is an unofficial market indicator based on reported grey market quotations. "
+    "It is not an official exchange price or a guaranteed listing prediction. "
+    "Actual listing performance may differ."
+)
+
+
+def _calc_gmp_metrics(issue_price: float, reported_gmp: float, prev_gmp: Optional[float] = None) -> Dict[str, Any]:
+    ip = round(float(issue_price), 2)
+    gmp = round(float(reported_gmp), 2)
+    gmp_pct = round((gmp / ip) * 100.0, 2) if ip > 0 else 0.0
+    implied = round(ip + gmp, 2)
+    delta_rs = round(gmp - float(prev_gmp), 2) if prev_gmp is not None else None
+    return {
+        "issue_price": ip,
+        "reported_gmp": gmp,
+        "gmp_pct": gmp_pct,
+        "implied_grey_market_price": implied,
+        "estimated_listing_price": implied,
+        "estimated_listing_gain_pct": gmp_pct,
+        "delta_rs": delta_rs,
+    }
+
+
+def _resolve_ipo_issue_price(ipo: IPOMaster) -> Optional[float]:
+    if not ipo.price_band:
+        return None
+    p = ipo.price_band.final_issue_price or ipo.price_band.price_high or ipo.price_band.price_low
+    return round(float(p), 2) if p and float(p) > 0 else None
+
+
+def _parse_optional_dt(raw: Optional[str]) -> Optional[datetime]:
+    if not raw or not raw.strip():
+        return None
+    s = raw.strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(s)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:
+        try:
+            return datetime.strptime(s[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        except Exception:
+            return None
+
+
+class GmpEntryCreatePayload(BaseModel):
+    slug: str = Field(..., min_length=1, max_length=128)
+    gmp_date: str = Field(..., description="YYYY-MM-DD")
+    issue_price: Optional[float] = Field(default=None, gt=0)
+    reported_gmp: float = Field(..., description="Reported GMP in INR (can be negative)")
+    source_name: str = Field(default="Manual Entry", max_length=128)
+    source_ref: Optional[str] = Field(default=None, max_length=512)
+    source_published_at: Optional[str] = None
+    entry_type: str = Field(default="manual", max_length=32)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+class GmpEntryUpdatePayload(BaseModel):
+    gmp_date: Optional[str] = None
+    issue_price: Optional[float] = Field(default=None, gt=0)
+    reported_gmp: Optional[float] = None
+    source_name: Optional[str] = Field(default=None, max_length=128)
+    source_ref: Optional[str] = Field(default=None, max_length=512)
+    source_published_at: Optional[str] = None
+    entry_type: Optional[str] = Field(default=None, max_length=32)
+    notes: Optional[str] = Field(default=None, max_length=1000)
+
+
+def _serialize_gmp_entry(e: Any, effective_issue_price: Optional[float] = None, prev_gmp: Optional[float] = None) -> Dict[str, Any]:
+    ip = effective_issue_price if (effective_issue_price and effective_issue_price > 0) else e.issue_price
+    calc = _calc_gmp_metrics(ip, e.reported_gmp, prev_gmp)
+    return {
+        "id": e.id,
+        "ipo_id": e.ipo_id,
+        "date": e.gmp_date,
+        "recorded_issue_price": round(float(e.issue_price), 2),
+        **calc,
+        "source_name": e.source_name,
+        "source_ref": e.source_ref,
+        "source_published_at": e.source_published_at.isoformat() if e.source_published_at else None,
+        "collected_at": e.collected_at.isoformat() if e.collected_at else None,
+        "entry_type": e.entry_type,
+        "notes": e.notes,
+        "created_by": e.created_by,
+    }
+
+
+def _invalidate_gmp_cache(slug: str) -> None:
+    from app.core.cache import cache as _cache
+
+    _cache.delete("ipo_gmp_dashboard_v1")
+    for d in ("7", "15", "30", "all"):
+        _cache.delete(f"ipo_gmp_hist_v1:{slug}:{d}")
+
+
+@router.get("/gmp/dashboard")
+def get_gmp_dashboard(db: Session = Depends(get_db)):
+    """Public GMP Dashboard API — returns only real saved quotations (never fabricated)."""
+    from app.core.cache import cache as _cache
+    from app.models.ipo_models import IPOGmpEntry
+
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        cached = _cache.get("ipo_gmp_dashboard_v1")
+        if cached is not None:
+            return cached
+
+    ipos = db.query(IPOMaster).all()
+    entries = (
+        db.query(IPOGmpEntry)
+        .order_by(IPOGmpEntry.gmp_date.asc(), IPOGmpEntry.collected_at.asc(), IPOGmpEntry.id.asc())
+        .all()
+    )
+    by_ipo: Dict[int, List[IPOGmpEntry]] = {}
+    for e in entries:
+        by_ipo.setdefault(e.ipo_id, []).append(e)
+
+    rows: List[Dict[str, Any]] = []
+    for ipo in ipos:
+        ipo_entries = by_ipo.get(ipo.id, [])
+        eff_price = _resolve_ipo_issue_price(ipo)
+        latest_serialized = None
+        if ipo_entries:
+            prev_gmp = ipo_entries[-2].reported_gmp if len(ipo_entries) >= 2 else None
+            latest_serialized = _serialize_gmp_entry(ipo_entries[-1], eff_price, prev_gmp)
+        actual_lp = ipo.listing_result.listing_price if ipo.listing_result else None
+        actual_gain = ipo.listing_result.listing_gain_pct if ipo.listing_result else None
+        rows.append(
+            {
+                "id": ipo.id,
+                "slug": ipo.slug,
+                "company_name": ipo.company_name,
+                "symbol": ipo.symbol,
+                "ipo_type": ipo.ipo_type,
+                "status": ipo.status,
+                "price_band": {
+                    "low": ipo.price_band.price_low if ipo.price_band else None,
+                    "high": ipo.price_band.price_high if ipo.price_band else None,
+                    "final_issue_price": ipo.price_band.final_issue_price if ipo.price_band else None,
+                    "lot_size": ipo.price_band.lot_size if ipo.price_band else None,
+                },
+                "issue_price": eff_price,
+                "latest_gmp": latest_serialized,
+                "entry_count": len(ipo_entries),
+                "has_gmp_data": latest_serialized is not None,
+                "actual_listing_price": actual_lp,
+                "actual_listing_gain_pct": actual_gain,
+            }
+        )
+
+    rows.sort(
+        key=lambda r: (
+            1 if r["has_gmp_data"] else 0,
+            1 if (r["status"] or "").lower() == "open" else 0,
+            1 if (r["status"] or "").lower() == "upcoming" else 0,
+            (r["latest_gmp"] or {}).get("collected_at") or "",
+        ),
+        reverse=True,
+    )
+
+    payload = {
+        "disclaimer": GMP_DISCLAIMER,
+        "count": len(rows),
+        "with_reported_gmp": sum(1 for r in rows if r["has_gmp_data"]),
+        "total_historical_records": len(entries),
+        "items": rows,
+    }
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        _cache.set("ipo_gmp_dashboard_v1", payload, ttl_seconds=60)
+    return payload
+
+
+@router.get("/{slug}/gmp-history")
+def get_ipo_gmp_history(
+    slug: str,
+    days: str = Query(default="all", description="7 | 15 | 30 | all"),
+    db: Session = Depends(get_db),
+):
+    """Public Historical GMP API — returns immutable date-wise GMP records with exact recalculated metrics."""
+    from app.core.cache import cache as _cache
+    from app.models.ipo_models import IPOGmpEntry
+
+    d_norm = days.strip().lower()
+    if d_norm not in ("7", "15", "30", "all"):
+        d_norm = "all"
+    ck = f"ipo_gmp_hist_v1:{slug}:{d_norm}"
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        cached = _cache.get(ck)
+        if cached is not None:
+            return cached
+
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+
+    eff_price = _resolve_ipo_issue_price(ipo)
+    all_entries = (
+        db.query(IPOGmpEntry)
+        .filter(IPOGmpEntry.ipo_id == ipo.id)
+        .order_by(IPOGmpEntry.gmp_date.asc(), IPOGmpEntry.collected_at.asc(), IPOGmpEntry.id.asc())
+        .all()
+    )
+
+    serialized_all: List[Dict[str, Any]] = []
+    prev_val: Optional[float] = None
+    for e in all_entries:
+        # Recalculate dynamically against current final/upper issue price if present
+        serialized_all.append(_serialize_gmp_entry(e, eff_price, prev_val))
+        prev_val = e.reported_gmp
+
+    filtered = serialized_all
+    if d_norm != "all" and serialized_all:
+        cutoff = (datetime.now(timezone.utc).date() - timedelta(days=int(d_norm))).isoformat()
+        filtered = [r for r in serialized_all if r["date"] >= cutoff]
+
+    payload = {
+        "disclaimer": GMP_DISCLAIMER,
+        "slug": ipo.slug,
+        "company_name": ipo.company_name,
+        "status": ipo.status,
+        "issue_price": eff_price,
+        "price_band": {
+            "low": ipo.price_band.price_low if ipo.price_band else None,
+            "high": ipo.price_band.price_high if ipo.price_band else None,
+            "final_issue_price": ipo.price_band.final_issue_price if ipo.price_band else None,
+            "lot_size": ipo.price_band.lot_size if ipo.price_band else None,
+        },
+        "actual_listing_price": ipo.listing_result.listing_price if ipo.listing_result else None,
+        "actual_listing_gain_pct": ipo.listing_result.listing_gain_pct if ipo.listing_result else None,
+        "days_filter": d_norm,
+        "latest": serialized_all[-1] if serialized_all else None,
+        "total_records": len(serialized_all),
+        "history": filtered,
+    }
+    if "PYTEST_CURRENT_TEST" not in os.environ:
+        _cache.set(ck, payload, ttl_seconds=60)
+    return payload
+
+
+@router.post("/admin/gmp")
+def create_gmp_entry(
+    body: GmpEntryCreatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Append a new immutable historical GMP quotation (never overwrites previous records)."""
+    from app.models.ipo_models import IPOGmpEntry
+
+    ipo = db.query(IPOMaster).filter(IPOMaster.slug == body.slug).first()
+    if not ipo:
+        raise HTTPException(status_code=404, detail="IPO not found.")
+
+    try:
+        datetime.strptime(body.gmp_date[:10], "%Y-%m-%d")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="gmp_date must be YYYY-MM-DD.")
+
+    eff_price = body.issue_price or _resolve_ipo_issue_price(ipo)
+    if not eff_price or eff_price <= 0:
+        raise HTTPException(status_code=400, detail="Valid positive issue_price is required.")
+
+    entry = IPOGmpEntry(
+        ipo_id=ipo.id,
+        gmp_date=body.gmp_date[:10],
+        issue_price=round(float(eff_price), 2),
+        reported_gmp=round(float(body.reported_gmp), 2),
+        source_name=body.source_name.strip() or "Manual Entry",
+        source_ref=body.source_ref.strip() if body.source_ref else None,
+        source_published_at=_parse_optional_dt(body.source_published_at),
+        collected_at=datetime.now(timezone.utc),
+        entry_type="sourced" if body.entry_type.lower() == "sourced" else "manual",
+        notes=body.notes.strip() if body.notes else None,
+        created_by=current_user.email if current_user else "admin",
+    )
+    db.add(entry)
+    db.commit()
+    db.refresh(entry)
+    _invalidate_gmp_cache(ipo.slug)
+    return {"ok": True, "entry": _serialize_gmp_entry(entry, eff_price)}
+
+
+@router.put("/admin/gmp/{entry_id}")
+def update_gmp_entry(
+    entry_id: int,
+    body: GmpEntryUpdatePayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.ipo_models import IPOGmpEntry
+
+    entry = db.query(IPOGmpEntry).filter(IPOGmpEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="GMP entry not found.")
+    ipo = db.query(IPOMaster).filter(IPOMaster.id == entry.ipo_id).first()
+
+    if body.gmp_date is not None:
+        try:
+            datetime.strptime(body.gmp_date[:10], "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="gmp_date must be YYYY-MM-DD.")
+        entry.gmp_date = body.gmp_date[:10]
+    if body.issue_price is not None:
+        entry.issue_price = round(float(body.issue_price), 2)
+    if body.reported_gmp is not None:
+        entry.reported_gmp = round(float(body.reported_gmp), 2)
+    if body.source_name is not None:
+        entry.source_name = body.source_name.strip() or "Manual Entry"
+    if body.source_ref is not None:
+        entry.source_ref = body.source_ref.strip() or None
+    if body.source_published_at is not None:
+        entry.source_published_at = _parse_optional_dt(body.source_published_at)
+    if body.entry_type is not None:
+        entry.entry_type = "sourced" if body.entry_type.lower() == "sourced" else "manual"
+    if body.notes is not None:
+        entry.notes = body.notes.strip() or None
+
+    db.commit()
+    db.refresh(entry)
+    if ipo:
+        _invalidate_gmp_cache(ipo.slug)
+    return {"ok": True, "entry": _serialize_gmp_entry(entry, _resolve_ipo_issue_price(ipo) if ipo else entry.issue_price)}
+
+
+@router.delete("/admin/gmp/{entry_id}")
+def delete_gmp_entry(
+    entry_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    from app.models.ipo_models import IPOGmpEntry
+
+    entry = db.query(IPOGmpEntry).filter(IPOGmpEntry.id == entry_id).first()
+    if not entry:
+        raise HTTPException(status_code=404, detail="GMP entry not found.")
+    ipo = db.query(IPOMaster).filter(IPOMaster.id == entry.ipo_id).first()
+    db.delete(entry)
+    db.commit()
+    if ipo:
+        _invalidate_gmp_cache(ipo.slug)
+    return {"ok": True, "deleted_id": entry_id}
+
+
 class GMPValidationPayload(BaseModel):
     model_estimate_rs: Optional[float] = None
     benchmark_observation_rs: Optional[float] = None

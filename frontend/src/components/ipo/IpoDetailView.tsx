@@ -44,6 +44,7 @@ import { fmtCr, fmtDate, fmtPriceBand, fmtSub, type IPODetailPayload } from "@/l
 import { computeAutoGmpEstimate } from "@/lib/ipoGmpEstimator";
 import { fetchIpoDetailFast, getCachedIpoDetail, setCachedIpoDetail } from "@/lib/ipoDetailCache";
 import { IpoOverviewFullSections, type IpoJiProfile } from "@/components/ipo/IpoOverviewFullSections";
+import { IpoGmpTracker } from "@/components/ipo/IpoGmpTracker";
 
 type DetailTab =
   | "overview"
@@ -1123,9 +1124,13 @@ export function IpoDetailView({ slug }: { slug: string }) {
         )
       )}
 
-      {/* H. AUTO-CALCULATED MODEL GMP + COMPLIANCE-GATED VALIDATION */}
+      {/* H. REPORTED GMP TRACKER + AUTO-CALCULATED MODEL ESTIMATE */}
       {tab === "gmp" && (
         <div className="space-y-4">
+          <IpoGmpTracker
+            slug={slug}
+            defaultIssuePrice={ipo.price_band.final_issue_price || ipo.price_band.high || ipo.price_band.low}
+          />
           <div className="rounded-sm border p-5 space-y-4" style={{ background: "var(--bg-surface)", borderColor: "var(--border-subtle)" }}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>

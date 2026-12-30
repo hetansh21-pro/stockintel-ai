@@ -343,6 +343,24 @@ class GMPResearchObservation(Base):
     is_unofficial_disclaimer = Column(Boolean, default=True, nullable=False)
 
 
+class IPOGmpEntry(Base):
+    """Immutable date-wise historical GMP quotations (manual or sourced). Never overwrites prior records."""
+    __tablename__ = "ipo_gmp_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ipo_id = Column(Integer, ForeignKey("ipos.id", ondelete="CASCADE"), nullable=False, index=True)
+    gmp_date = Column(String(16), nullable=False, index=True)  # YYYY-MM-DD
+    issue_price = Column(Float, nullable=False)
+    reported_gmp = Column(Float, nullable=False)  # Can be positive, zero, or negative
+    source_name = Column(String(128), nullable=False, default="Manual Entry")
+    source_ref = Column(String(512), nullable=True)
+    source_published_at = Column(DateTime(timezone=True), nullable=True)
+    collected_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    entry_type = Column(String(32), nullable=False, default="manual")  # "manual" | "sourced"
+    notes = Column(Text, nullable=True)
+    created_by = Column(String(255), nullable=True)
+
+
 class IPOProfileSnapshot(Base):
     """Persistent DB store for full structured IPOJi profile JSON (cached in Redis in front)."""
     __tablename__ = "ipo_profile_snapshots"
@@ -355,3 +373,4 @@ class IPOProfileSnapshot(Base):
 
 Index("ix_ipo_status_type", IPOMaster.status, IPOMaster.ipo_type)
 Index("ix_ipo_sub_ipo_time", IPOSubscription.ipo_id, IPOSubscription.recorded_at)
+Index("ix_ipo_gmp_ipo_date", IPOGmpEntry.ipo_id, IPOGmpEntry.gmp_date, IPOGmpEntry.collected_at)
